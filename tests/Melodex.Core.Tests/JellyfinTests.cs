@@ -142,6 +142,11 @@ public sealed class JellyfinTests : IDisposable
         Assert.Equal(jellyfin.Id, (await connectors.GetActiveAsync(default))!.Value.Instance.Id);
         db.ChangeTracker.Clear();
         Assert.Null(await db.LibraryFiles.Select(f => f.MediaServerTrackId).SingleAsync());
+
+        // One whose plugin has gone is as good as none (#264).
+        db.PluginInstances.Add(new PluginInstance { PluginId = "melodex.connector.gone", Type = PluginType.Connector, Name = "Gone", Priority = -1, ContractVersion = "1.0" });
+        await db.SaveChangesAsync();
+        Assert.Null(await connectors.GetActiveAsync(default));
     }
 
     private (JellyfinConnector, FakeJellyfin) Create(string settings = """{ "url": "http://jellyfin:8096/", "apiKey": "key" }""", FakeJellyfin? server = null)

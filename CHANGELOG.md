@@ -8,6 +8,8 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 - On a phone, the current lyric is no longer cut off on the right as it grows (#260).
 - On WebKit browsers (iOS), pages no longer zoom into text boxes when typing (#269).
+- Without a media server, Melodex no longer warns that upgrades may lose stars, plays and playlists, and a filed song's
+  status no longer says there's no media server to tell. A media server whose plugin was removed counts as none (#264).
 
 ## [2.0.1] - 2026-11-27
 
