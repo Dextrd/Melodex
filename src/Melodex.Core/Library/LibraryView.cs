@@ -101,8 +101,8 @@ public sealed partial class LibraryView(MelodexDbContext db, SettingsService set
                 .Select(f => new OwnedFile(f.Id, f.Path, f.TrackId!.Value, f.EditionId, LibraryFile.QualityOf(f.Codec, f.BitrateKbps, f.BitDepth, f.SampleRate, f.CutoffHz))).ToListAsync(ct);
         var owned = files.Select(f => f.TrackId).ToHashSet();
 
-        // Different recordings sharing an ISRC are the same song as far as owning it goes: a song here is owned when
-        // a recording with one of its ISRCs is in the library.
+        // Different recordings sharing an ISRC are the same song as far as owning it goes (see SameSong): a song here is
+        // owned when a recording with one of its ISRCs is in the library.
         // Worked out from the files, which are few, rather than from every song listed, which on a big library are many.
         var isrcs = db.Crosswalk.Where(m => m.EntityKind == EntityKind.Track && m.Provider == Providers.Isrc);
         var filedTracks = db.LibraryFiles.Where(f => f.TrackId != null).Select(f => f.TrackId!.Value);
@@ -490,7 +490,10 @@ public sealed partial class LibraryView(MelodexDbContext db, SettingsService set
             return null;
         var ids = await db.Crosswalk.Where(m => m.EntityKind == EntityKind.Track && m.EntityId == id)
             .Select(m => new ProviderId(m.Provider, m.Value)).ToListAsync(ct);
-        var files = await db.LibraryFiles.Include(f => f.Edition).Where(f => f.TrackId == id).OrderBy(f => f.Path).ToListAsync(ct);
+        // Its files, and those of a recording sharing an ISRC with it, as the album page counts it yours by those too.
+        var same = (await SameSong.RecordingsAsync(db, [id], ct))[id];
+        var files = await db.LibraryFiles.Include(f => f.Edition).Where(f => f.TrackId != null && same.Contains(f.TrackId.Value))
+            .OrderBy(f => f.TrackId != id).ThenBy(f => f.Path).ToListAsync(ct);
         var filed = files.Select(f => f.EditionId).OfType<Guid>().ToHashSet();
         var on = await db.EditionTracks.Include(et => et.Edition).ThenInclude(e => e.Album).Where(et => et.TrackId == id).ToListAsync(ct);
         var albums = (await GetAlbumSummariesAsync(on.Select(et => et.Edition.AlbumId).Distinct().ToList(), ct)).ToDictionary(a => a.Id);

@@ -267,9 +267,8 @@ public sealed partial class RadioService(MelodexDbContext db, DiscoveryService d
     /// <summary>The songs, those you have first when there are any: a radio's seeds should be ones you know.</summary>
     private async Task<IReadOnlyList<Guid>> OwnedFirstAsync(List<Guid> tracks, CancellationToken ct)
     {
-        var owned = await db.LibraryFiles.Where(f => f.TrackId != null && tracks.Contains(f.TrackId.Value)).Select(f => f.TrackId!.Value).Distinct()
-            .ToListAsync(ct);
-        return owned.Count > 0 ? owned : tracks;
+        var owned = await SameSong.OwnedAsync(db, tracks, ct);
+        return owned.Count > 0 ? tracks.Where(owned.ContainsKey).ToList() : tracks;
     }
 
     /// <summary>Songs you have, at random: by these artists, or by anyone when there are none.</summary>
@@ -288,7 +287,7 @@ public sealed partial class RadioService(MelodexDbContext db, DiscoveryService d
     /// <summary>Those of these songs you have, at random.</summary>
     private async Task<IReadOnlyList<DiscoveredSong>> OwnedAmongAsync(IReadOnlyList<Guid> tracks, int take, CancellationToken ct)
     {
-        var owned = db.LibraryFiles.Where(f => f.TrackId != null && tracks.Contains(f.TrackId.Value)).Select(f => f.TrackId!.Value).Distinct();
+        var owned = (await SameSong.OwnedAsync(db, tracks, ct)).Keys.ToList();
         var found = await db.Tracks.AsNoTracking().Where(t => owned.Contains(t.Id) && !t.Ignored).OrderBy(_ => EF.Functions.Random()).Take(take)
             .Select(t => new { t.Id, t.Title, t.ArtistCredit, t.ArtistId, t.Duration }).ToListAsync(ct);
         return found.Select(t => new DiscoveredSong(t.Id, t.Title, t.ArtistCredit, t.ArtistId, null, null, null, t.Duration?.TotalSeconds, true, 0, [Library]))
@@ -303,9 +302,12 @@ public sealed partial class RadioService(MelodexDbContext db, DiscoveryService d
 
     private sealed record Heard(Guid Id, string Title, string ArtistCredit, bool Owned);
 
-    private async Task<List<Heard>> TracksOfAsync(List<Guid> tracks, CancellationToken ct) =>
-        await db.Tracks.AsNoTracking().Where(t => tracks.Contains(t.Id))
-            .Select(t => new Heard(t.Id, t.Title, t.ArtistCredit, db.LibraryFiles.Any(f => f.TrackId == t.Id))).ToListAsync(ct);
+    private async Task<List<Heard>> TracksOfAsync(List<Guid> tracks, CancellationToken ct)
+    {
+        var owned = await SameSong.OwnedAsync(db, tracks, ct);
+        return (await db.Tracks.AsNoTracking().Where(t => tracks.Contains(t.Id)).Select(t => new { t.Id, t.Title, t.ArtistCredit }).ToListAsync(ct))
+            .Select(t => new Heard(t.Id, t.Title, t.ArtistCredit, owned.ContainsKey(t.Id))).ToList();
+    }
 
     /// <summary>A song whatever version it is: its title without anything in brackets after it, and its artist.</summary>
     private static string SongKey(string title, string artist) =>
