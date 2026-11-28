@@ -8,6 +8,8 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 - On a phone, the current lyric is no longer cut off on the right as it grows (#260).
 - On WebKit browsers (iOS), pages no longer zoom into text boxes when typing (#269).
+- On a phone, a Listen now song's row no longer breaks while it's added to the library: its badge says "Adding…" and
+  the title gives way to it (#265).
 
 ## [2.0.1] - 2026-11-27
 
