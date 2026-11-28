@@ -4,6 +4,10 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+### Added
+
+- The full-screen player's song title goes to the song's page, and the queue's ⋯ menu has Go to song (#267).
+
 ### Fixed
 
 - On a phone, the current lyric is no longer cut off on the right as it grows (#260).

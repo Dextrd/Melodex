@@ -91,6 +91,12 @@ public sealed class PlayerEntry
 
     public string? ArtistHref => ArtistId is { } artist ? $"artists/{artist}" : null;
 
+    /// <summary>
+    /// Where the song's page is (#267): only for a song in the catalogue, as a file of your own or one an upgrade replaced
+    /// has the file's ID for its track.
+    /// </summary>
+    public string? TrackHref => FileId is null && HeldId is null ? $"tracks/{TrackId}" : null;
+
     public string? AlbumHref => AlbumId is { } album ? $"{(FileId is null ? "albums" : "local/albums")}/{album}" : null;
 
     /// <summary>A song a radio or the discovery plugins found: played from the library if you have it, else fetched when it's near.</summary>
