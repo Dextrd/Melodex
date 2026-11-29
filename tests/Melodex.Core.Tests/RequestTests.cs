@@ -852,7 +852,7 @@ public sealed class RequestTests(RequestFixture fixture, ITestOutputHelper outpu
             var done = await UpgradeAsync(fileId, trackId);
 
             Assert.Equal(RequestState.InLibrary, done.State);
-            Assert.Matches("^Upgraded from MP3 [0-9]+ to PCM [0-9/.]+\\. ", done.Detail!);
+            Assert.Matches("^Upgraded from MP3 [0-9]+ to PCM [0-9/.]+\\.$", done.Detail!);
             // The same library file, in the old one's place less its extension; the old one is held in staging.
             var replace = Assert.Single(fixture.Importer.Replaces, r => r.Path == oldPath);
             Assert.EndsWith("/better.wav", replace.Staged);
