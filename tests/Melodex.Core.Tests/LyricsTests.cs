@@ -80,14 +80,16 @@ public sealed class LibraryLyricsTests(RequestFixture fixture)
     private async Task<TaskInfo> WaitForLyricsAsync()
     {
         var deadline = DateTime.UtcNow.AddMinutes(1);
+        IReadOnlyList<TaskInfo> tasks = [];
         while (DateTime.UtcNow < deadline)
         {
-            var tasks = await Api.ListTasksAsync();
+            tasks = await Api.ListTasksAsync();
             if (!tasks.Any(t => t.Active))
                 return tasks.First(t => t.Title == LyricsTask.Title);
             await Task.Delay(50);
         }
-        throw new TimeoutException();
+        // What's still going, so a failure says what it waited on.
+        throw new TimeoutException(string.Join("; ", tasks.Where(t => t.Active).Select(t => $"{t.Kind} {t.Title} {t.State}: {t.Progress}")));
     }
 
     private async Task SaveAsync(LibrarySettings settings)
