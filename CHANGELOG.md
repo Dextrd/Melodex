@@ -10,6 +10,8 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 - On WebKit browsers (iOS), pages no longer zoom into text boxes when typing (#269).
 - Without a media server, Melodex no longer warns that upgrades may lose stars, plays and playlists, and a filed song's
   status no longer says there's no media server to tell. A media server whose plugin was removed counts as none (#264).
+- A song you have on another album, as a different recording with the same ISRC, no longer shows as missing on its
+  own page or in mixes and radio, and plays from that file (#261).
 
 ## [2.0.1] - 2026-11-27
 

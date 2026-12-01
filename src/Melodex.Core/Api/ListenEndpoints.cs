@@ -137,8 +137,10 @@ public static class ListenEndpoints
 
         api.MapGet("/tracks/{id:guid}/play", async (Guid id, Guid? edition, MelodexDbContext db, StreamSigner signer, CancellationToken ct) =>
             {
-                var file = await db.LibraryFiles.Where(f => f.TrackId == id)
-                    .OrderByDescending(f => edition != null && f.EditionId == edition).ThenBy(f => f.Path)
+                // Its own file first, else one of a recording sharing an ISRC with it (#261).
+                var same = (await SameSong.RecordingsAsync(db, [id], ct))[id];
+                var file = await db.LibraryFiles.Where(f => f.TrackId != null && same.Contains(f.TrackId.Value))
+                    .OrderByDescending(f => f.TrackId == id).ThenByDescending(f => edition != null && f.EditionId == edition).ThenBy(f => f.Path)
                     .Select(f => new
                     {
                         f.Id, f.Path, f.Duration, f.EditionId, f.Track!.Title, f.Track.ArtistCredit, f.Track.ArtistId,
