@@ -354,6 +354,7 @@ public sealed class DiscoveryService(MelodexDbContext db, DiscoveryPlugins plugi
     public async Task<IReadOnlyList<DiscoveredSong>> WithAlbumsAsync(IReadOnlyList<DiscoveredSong> found, CancellationToken ct)
     {
         var ids = found.Select(f => f.TrackId).ToList();
+        var yours = await SameSong.OwnedAsync(db, ids, ct);
         var owned = (await db.LibraryFiles.Where(f => f.TrackId != null && ids.Contains(f.TrackId.Value))
             .Select(f => new { TrackId = f.TrackId!.Value, f.EditionId }).ToListAsync(ct)).ToLookup(f => f.TrackId, f => f.EditionId);
         var appearances = (await db.EditionTracks.Where(et => ids.Contains(et.TrackId))
@@ -373,7 +374,7 @@ public sealed class DiscoveryService(MelodexDbContext db, DiscoveryPlugins plugi
                 .FirstOrDefault();
             return f with
             {
-                Owned = mine.Count > 0,
+                Owned = yours.ContainsKey(id),
                 AlbumId = on?.AlbumId,
                 AlbumTitle = on?.Title ?? f.AlbumTitle,
                 CoverUrl = on is null ? null : LibraryView.CoverUrl(on.AlbumId, mine.Contains(on.EditionId) ? on.EditionId : null),
