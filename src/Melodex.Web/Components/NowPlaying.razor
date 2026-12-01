@@ -79,7 +79,7 @@
                 }
                 else
                 {
-                    <div class="np-title ticker">@now.Title</div>
+                    <div class="np-title ticker">@if (now.TrackHref is { } song) { <a class="plain" href="@song" @onclick="CloseAsync">@now.Title</a> } else { @now.Title }</div>
                     <div class="muted ticker">
                         @if (now.ArtistId is { } artist) { <a class="muted" href="artists/@artist" @onclick="CloseAsync">@now.ArtistCredit</a> } else { @now.ArtistCredit }
                     </div>

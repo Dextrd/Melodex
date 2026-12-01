@@ -100,9 +100,10 @@
                 <button type="button" role="menuitem" disabled="@MoveLast" @onclick="() => Do(() => OnMove.InvokeAsync(1))"><Icon Name="down" />Move down</button>
                 <button type="button" role="menuitem" disabled="@MoveLast" @onclick="() => Do(() => OnMove.InvokeAsync(int.MaxValue))"><Icon Name="bottom" />Move to the bottom</button>
             }
-            @if (AlbumHref is not null || ArtistHref is not null)
+            @if (TrackHref is not null || AlbumHref is not null || ArtistHref is not null)
             {
                 <hr />
+                @if (TrackHref is not null) { <button type="button" role="menuitem" @onclick="() => Go(TrackHref)"><Icon Name="song" />Go to song</button> }
                 @if (AlbumHref is not null) { <button type="button" role="menuitem" @onclick="() => Go(AlbumHref)"><Icon Name="album" />Go to album</button> }
                 @if (ArtistHref is not null) { <button type="button" role="menuitem" @onclick="() => Go(ArtistHref)"><Icon Name="artist" />Go to artist</button> }
             }
@@ -177,6 +178,9 @@
 
     /// <summary>An album or artist in the library to look for better copies of.</summary>
     [Parameter] public FormatScope? Upgrade { get; set; }
+
+    /// <summary>The song's page, where the menu isn't already on it.</summary>
+    [Parameter] public string? TrackHref { get; set; }
 
     [Parameter] public string? AlbumHref { get; set; }
 
