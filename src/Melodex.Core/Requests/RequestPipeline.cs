@@ -501,7 +501,7 @@ public sealed class RequestPipeline(
         }
 
         // Notify
-        var detail = await NotifyAsync(request, files, ct);
+        var detail = await NotifyAsync(request, files, ct) ?? $"Filed {Plural(files.Count, "file", "files")}";
         await SetAsync(request, RequestStatus.InLibrary, detail, ct);
         logger.LogInformation(Diagnostics.LogEvents.Success, "[{Request}] In the library: {Detail}", request.Title, detail);
         return Outcome.Imported;
@@ -572,10 +572,10 @@ public sealed class RequestPipeline(
         DeleteStaging(job);
         await DeleteOtherStagingAsync(request.Id, job.Id, ct);
 
-        var detail = await NotifyAsync(request, [upgraded], ct);
-        detail = request.Replace
-            ? $"Replaced the {was.Label} file with a new {upgraded.Quality.Label} one. {detail}"
-            : $"Upgraded from {was.Label} to {upgraded.Quality.Label}. {detail}";
+        var told = await NotifyAsync(request, [upgraded], ct) is { } notified ? $" {notified}" : "";
+        var detail = request.Replace
+            ? $"Replaced the {was.Label} file with a new {upgraded.Quality.Label} one.{told}"
+            : $"Upgraded from {was.Label} to {upgraded.Quality.Label}.{told}";
         await SetAsync(request, RequestStatus.InLibrary, detail, ct);
         logger.LogInformation(Diagnostics.LogEvents.Success, "[{Request}] {Detail}", request.Title, detail);
         return Outcome.Imported;
@@ -745,12 +745,15 @@ public sealed class RequestPipeline(
         return recorded;
     }
 
-    /// <summary>Tells the media server, then waits until it has every file. Not finding them in time isn't a failure.</summary>
-    private async Task<string> NotifyAsync(Request request, List<LibraryFile> files, CancellationToken ct)
+    /// <summary>
+    /// Tells the media server, then waits until it has every file. Not finding them in time isn't a failure. Null without
+    /// a media server, as there's nothing to say about one (#264).
+    /// </summary>
+    private async Task<string?> NotifyAsync(Request request, List<LibraryFile> files, CancellationToken ct)
     {
         var active = await connectors.GetActiveAsync(ct);
         if (active is not { } connector)
-            return $"Filed {Plural(files.Count, "file", "files")}; no media server is set up to tell";
+            return null;
 
         await SetAsync(request, RequestStatus.Notifying, $"Waiting for {connector.Instance.Name} to pick it up", ct);
         try

@@ -973,6 +973,15 @@ tr.playing td:nth-child(2) { color: var(--accent); font-weight: 600; }
 .listen-table col.fold-col { width: 2rem; }
 .listen-table td.fold-col { padding-right: 0; }
 .listen-table .chevron-button { border: none; background: none; padding: 0; width: 1.2rem; height: 2rem; display: grid; place-items: center; cursor: pointer; }
+/* A song's title, and beside it while it's added to the library a badge that's never cut off: the title gives way (#265).
+   On a phone the badge is short and no taller than the title, so the row keeps its height. */
+.listen-table .listen-title { display: flex; align-items: center; gap: .4rem; min-width: 0; }
+.listen-table .listen-title > a { min-width: 0; }
+.listen-table .listen-title .badge { flex: none; }
+@media (max-width: 640px) {
+    .listen-table .listen-title .badge { font-size: .7rem; padding: 0 .4rem; }
+    .listen-table .listen-title .badge .show-narrow { display: inline; }
+}
 
 /* Loading: a spinner beside what's loading. */
 .loading { display: flex; align-items: center; justify-content: center; gap: .6rem; padding: 2rem; color: var(--muted); }

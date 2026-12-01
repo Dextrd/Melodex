@@ -106,9 +106,12 @@ else
                 <td class="num muted">@number</td>
             }
             <td>
-                <div class="ellipsis">
-                    <a class="plain" href="tracks/@item.TrackId">@item.Title</a>
-                    @if (item.State == ListenNowState.Importing) { <span class="badge active small">Adding to library</span> }
+                <div class="listen-title">
+                    <a class="plain ellipsis" href="tracks/@item.TrackId">@item.Title</a>
+                    @if (item.State == ListenNowState.Importing)
+                    {
+                        <span class="badge active small"><span class="hide-narrow">Adding to library</span><span class="show-narrow">Adding…</span></span>
+                    }
                 </div>
                 <div class="muted small ellipsis">
                     @if (number is null)
