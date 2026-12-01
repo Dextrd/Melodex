@@ -4,6 +4,8 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+## [2.0.2] - 2026-12-01
+
 ### Added
 
 - The full-screen player's song title goes to the song's page, and the queue's ⋯ menu has Go to song (#267).
