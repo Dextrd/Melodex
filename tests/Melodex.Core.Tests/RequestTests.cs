@@ -852,7 +852,7 @@ public sealed class RequestTests(RequestFixture fixture, ITestOutputHelper outpu
             var done = await UpgradeAsync(fileId, trackId);
 
             Assert.Equal(RequestState.InLibrary, done.State);
-            Assert.Matches("^Upgraded from MP3 [0-9]+ to PCM [0-9/.]+\\. ", done.Detail!);
+            Assert.Matches("^Upgraded from MP3 [0-9]+ to PCM [0-9/.]+\\.$", done.Detail!);
             // The same library file, in the old one's place less its extension; the old one is held in staging.
             var replace = Assert.Single(fixture.Importer.Replaces, r => r.Path == oldPath);
             Assert.EndsWith("/better.wav", replace.Staged);
@@ -1045,10 +1045,11 @@ public sealed class RequestTests(RequestFixture fixture, ITestOutputHelper outpu
     }
 
     [TestLibraryFact]
-    public async Task Upgrades_warn_without_a_media_server_that_keeps_stars_and_plays()
+    public async Task Upgrades_give_no_warning_without_a_media_server()
     {
+        // Nothing to lose stars or plays in (#264).
         var status = await Api.GetUpgradesAsync();
-        Assert.StartsWith("No media server is connected", status.Warning);
+        Assert.Null(status.Warning);
         Assert.True(status.Settings.Scheduled);
         Assert.Equal([DayOfWeek.Monday], status.Settings.Days);
         Assert.Equal((5, OldFiles.Hold, 14), (status.Settings.AtATime, status.Settings.OldFiles, status.Settings.HoldDays));

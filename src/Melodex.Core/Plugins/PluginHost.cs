@@ -167,8 +167,18 @@ public sealed class ConnectorPlugins(MelodexDbContext db, PluginHost host)
             .FirstOrDefaultAsync(cancellationToken);
         if (instance is null)
             return null;
+        IMediaServerConnector connector;
+        try
+        {
+            connector = host.Get<IMediaServerConnector>(instance);
+        }
+        catch (Exception e) when (e is InvalidOperationException or KeyNotFoundException)
+        {
+            // Its plugin can't be started, for instance after it was removed: as good as none (#264).
+            return null;
+        }
         await NoteActiveAsync(instance, cancellationToken);
-        return (instance, host.Get<IMediaServerConnector>(instance));
+        return (instance, connector);
     }
 
     /// <summary>Every media server that's set up and syncs playlists, on or not: each user can keep a login for each.</summary>

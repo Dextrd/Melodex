@@ -313,12 +313,13 @@ public sealed class Upgrades(
     /// <summary>
     /// Why an upgrade may lose a song's stars, ratings, play counts and playlists in the media server, or null when it
     /// keeps them: Navidrome 0.55 and later gives a song the same ID when its file is replaced by one tagged the same.
+    /// Without a media server there's nothing to lose (#264).
     /// </summary>
     public async Task<string?> WarningAsync(CancellationToken ct)
     {
         const string keeps = "Navidrome 0.55 or later keeps a song's stars, ratings, play counts and playlists when it's upgraded";
         if (await connectors.GetActiveAsync(ct) is not { } active)
-            return $"No media server is connected, so Melodex can't tell whether the app you listen with keeps what you've done with a song when it's upgraded. {keeps}; other apps may treat it as a new song.";
+            return null;
         ServerIdentity? server = null;
         try
         {
