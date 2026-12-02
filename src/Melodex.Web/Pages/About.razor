@@ -61,14 +61,18 @@
         artist pictures from <a href="https://commons.wikimedia.org" target="_blank" rel="noopener">Wikimedia Commons</a>, Deezer
         and <a href="https://fanart.tv" target="_blank" rel="noopener">fanart.tv</a>; lyrics from
         <a href="https://lrclib.net" target="_blank" rel="noopener">LRCLIB</a>. Imported YouTube Music playlists' videos named by
-        <a href="https://www.youtube.com" target="_blank" rel="noopener">YouTube</a>'s oEmbed.
+        <a href="https://www.youtube.com" target="_blank" rel="noopener">YouTube</a>'s oEmbed. Plays sent on to, and similar
+        artists, similar songs and recommendations from, <a href="https://listenbrainz.org" target="_blank" rel="noopener">ListenBrainz</a> and
+        <a href="https://www.last.fm" target="_blank" rel="noopener">Last.fm</a>.
     </p>
     <p class="muted small">
         Music fetched with <a href="https://prowlarr.com" target="_blank" rel="noopener">Prowlarr</a> and
         <a href="https://www.qbittorrent.org" target="_blank" rel="noopener">qBittorrent</a>, from what you've bought on
         <a href="https://bandcamp.com" target="_blank" rel="noopener">Bandcamp</a>, from
         <a href="https://www.qobuz.com" target="_blank" rel="noopener">Qobuz</a> and
-        <a href="https://tidal.com" target="_blank" rel="noopener">Tidal</a>, from YouTube Music with
+        <a href="https://tidal.com" target="_blank" rel="noopener">Tidal</a>, from
+        <a href="https://www.slsknet.org" target="_blank" rel="noopener">Soulseek</a> with
+        <a href="https://github.com/slskd/slskd" target="_blank" rel="noopener">slskd</a>, from YouTube Music with
         <a href="https://github.com/yt-dlp/yt-dlp" target="_blank" rel="noopener">yt-dlp</a>, from the
         <a href="https://archive.org" target="_blank" rel="noopener">Internet Archive</a>, or from an inbox folder of your own.
         Files tagged and filed by <a href="https://beets.io" target="_blank" rel="noopener">beets</a>, checked for lossy music
@@ -76,16 +80,21 @@
         <a href="https://libsndfile.github.io/libsndfile/" target="_blank" rel="noopener">libsndfile</a>, and played through
         <a href="https://www.navidrome.org" target="_blank" rel="noopener">Navidrome</a>,
         <a href="https://jellyfin.org" target="_blank" rel="noopener">Jellyfin</a> or
-        <a href="https://www.plex.tv" target="_blank" rel="noopener">Plex</a>.
+        <a href="https://www.plex.tv" target="_blank" rel="noopener">Plex</a>, or any player that speaks the
+        <a href="https://opensubsonic.netlify.app" target="_blank" rel="noopener">OpenSubsonic</a> API.
     </p>
     <p class="muted small">
         Made with <a href="https://dotnet.microsoft.com" target="_blank" rel="noopener">.NET</a>, Blazor,
         <a href="https://sqlite.org" target="_blank" rel="noopener">SQLite</a> and
         <a href="https://github.com/mono/taglib-sharp" target="_blank" rel="noopener">TagLib#</a>. Songs decoded for the visualiser,
-        and Opus songs repackaged for Safari, by <a href="https://ffmpeg.org" target="_blank" rel="noopener">FFmpeg</a>,
-        under the LGPL.
+        Opus songs repackaged for Safari, and songs transcoded for Subsonic players, by
+        <a href="https://ffmpeg.org" target="_blank" rel="noopener">FFmpeg</a>, under the LGPL, with
+        <a href="https://lame.sourceforge.io" target="_blank" rel="noopener">LAME</a>, under the LGPL, and
+        <a href="https://opus-codec.org" target="_blank" rel="noopener">libopus</a>, under the BSD licence.
     </p>
 </section>
+
+<FactoryResetPanel />
 
 @code {
     private const string Repository = "https://github.com/dextrd/Melodex";

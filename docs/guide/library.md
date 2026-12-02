@@ -11,6 +11,76 @@ An album, artist or song opened from a list shows what that list already knew wh
 in order, with the ones you have filled in and the others shimmering, or an artist's albums that you have. Buttons that
 need the whole page stay greyed until it's there, and while MusicBrainz is still being asked about it.
 
+## Stars and ratings
+
+Star a song, album or artist you have from its page, or from **⋯** wherever it's listed, and rate songs and albums 1 to
+5 on their pages; choose the rating they have to take it away. The star beside the Library page's filter shows only
+what you've starred, in each view, and **Your rating** sorts albums and tracks by your ratings. Everyone has their
+own, and they're the same in [Subsonic players](subsonic-players.md).
+
+## For you
+
+The Library opens on **For you**, made from what you play, and different for everyone:
+
+- **Your mixes**: up to four daily mixes, each around one of the artists you play most, lately counting most, with up
+  to two others you play that are like them. They're mostly songs you have, by those artists and like them, with the
+  [radio's](requests-and-listening.md#radio) share of songs you don't, and they're made again each day. Each is named
+  for its artists' [genres](#genres), from the catalogue, or the [discovery plugins](plugins.md#discovery) for an
+  artist it has none for: "Trip hop & dub", say, or "Trip hop mix" when one genre fits best, and after its first
+  artist when nothing knows their genres. **Weekly
+  discoveries**, made each Monday, is only songs you don't have, like what you've played lately, with ListenBrainz's
+  recommendations for you among them once your ListenBrainz account is linked. Mixes are picked as a radio picks its
+  songs, so a song you skipped quickly stays out.
+- **Artists for you** and **Albums for you**: like those you play most, and not in your library.
+- **Back to your albums**: albums you have and played before, but not in the last two months, and a few you've never
+  played.
+- **Recommended by ListenBrainz**, once your ListenBrainz account is linked.
+
+Play a mix from its tile, or open it to see its songs. Songs you don't have are fetched to listen to as they come up.
+**Keep** copies a mix into a playlist of yours, named after it and the day it was made, with the same picture, and
+synced to Navidrome like any other; songs you don't have hold their place in it until they're in your library. The
+button then says **Kept**: press it again to delete that playlist, with a warning if you've changed it since. Once the
+mix is made again, the playlist is yours alone, and stays. With the Request permission, it
+then asks whether to get those songs now. Tick **Don't ask again** and that browser won't ask again; you can still get
+them from the playlist with its **Get** button. The mix itself changes the next day, or week. **Radio** carries on from a mix without end.
+
+A new person, or one who hasn't played much yet, sees little here until they have. Without the Listen permission the
+Library opens on its other views, as it always did.
+
+## History
+
+The Library's **History** tab lists the songs you've played, the latest first, with where you played them from: an
+album, a playlist, or a [Subsonic player](subsonic-players.md). A song counts once it's played for half its length or
+four minutes, whichever comes first, however much you skip about in it. **Songs**, **Albums** and **Artists** list what
+you've played most this week, this month, this year or all time. Take a play out with its **×**. Everyone has their
+own history.
+
+To send your plays to [ListenBrainz](https://listenbrainz.org) or [Last.fm](https://www.last.fm) too, link them under
+**Scrobbling** on your account page: it lists the services the admin set up as [scrobbling plugins](plugins.md#scrobbling).
+ListenBrainz takes the user token from your ListenBrainz settings. Last.fm asks you to allow Melodex and sends you
+back. Plays
+that can't be sent, because the service is down or the link no longer works, wait and are sent once it's back or
+linked again. Only plays from after linking are sent.
+
+## Similar music
+
+An artist's page ends with **Similar artists**, an album's with **Similar albums**, and a song's page with **Similar
+songs**, from the [discovery plugins](plugins.md#discovery): ListenBrainz to start with. Similar artists and albums are
+one row of tiles you scroll sideways, with arrows either side on a computer. Open an artist to go to their page, or, for
+one the catalogue doesn't have, to search for them. Similar songs are only those the catalogue has, listed as search
+lists songs: play one you have, or listen to, get or wish for one you don't. Hover over any of them to see how alike it
+is and which plugins found it.
+
+No plugin suggests albums, so similar albums are found through what they do suggest: the albums that songs like a few
+of the album's songs come from, and, counting a little less, albums by artists like its artist, those you have first.
+Only albums proper are listed, not live recordings or compilations, and no more than two by any one artist.
+The album's artist's other albums are left out; they're on the artist's page.
+
+Each section of a song's page opens and closes from its title. The albums it's on, its lyrics and its files start open;
+**Similar songs** and **Replaced by an upgrade** start shut. Similar artists and similar albums start shut too. Whether
+open or shut, the plugins are asked as the page loads, so a section opens straight onto what they found, and says it's
+asking until then. What you open or shut is remembered in that browser.
+
 ## Quality
 
 Melodex knows each file's quality, written as it usually is: **FLAC 16/44.1** (lossless, 16 bits at 44.1 kHz, as a CD
@@ -34,9 +104,15 @@ scan.
 - **Match unmatched files again**: files under review and deferred ones, as well as changes.
 - **Match everything again**: every file from scratch, except those you matched, excluded or hid yourself. Over a big
   library this takes a while.
-- **Format the whole library**: see [Formatting](#formatting).
+- **Update catalogue**: look up every artist's discography, and the editions of their albums, so the missing view
+  knows what's out there.
 
-Scans and other long jobs show on **Activity**, where they can be paused, cancelled or moved in the queue.
+A scan doesn't update the catalogue itself: **Update the catalogue** is a scheduled task of its own, right after the
+scan in the daily window to start with, and the Scan menu's **Update catalogue** starts one whenever you like. It shows
+on Activity as a separate task.
+
+Scans and other long jobs show on **Activity**, where they can be paused, cancelled or moved in the queue, one by one
+or all at once.
 
 ## Review
 
@@ -55,7 +131,8 @@ sure the match is, the files' names, their paths or when they last changed; the 
 - **Approve** the suggested match, or **Search** for the right one.
 - **Exclude** it: it's never matched, and the library shows it as its own tags say. Use this for music no catalogue
   knows, such as your own recordings.
-- **Defer** it: it leaves the list, and each scan tries it again, matching it only when it's confident.
+- **Defer** it: it leaves the list, and each scan tries it again, matching it only when it's confident. Meanwhile, if
+  its tags name an artist and an album, it's in the library as they say, as an excluded file is.
 - **Hide** it: it leaves the library altogether.
 
 Songs from an import that couldn't be matched wait under **Matching** too, if you sent them there. Each shows the
@@ -73,12 +150,24 @@ Excluded files with a title and an artist are listed as their tags say: under th
 that name, or one of their own, with the picture embedded in the file or beside it (such as `folder.jpg`). Excluded
 files without them are listed under *Incomplete metadata* on Review.
 
-**Settings → General → File metadata** shows matched music that way too, wherever its files have them: **Use your
+**Settings → Library → File metadata** shows matched music that way too, wherever its files have them: **Use your
 files' tags** for titles, artists and albums, and **Use your files' cover art** for covers. Each is on its own.
+
+### Genres
+
+Most files have no genre tags, so after a scan Melodex looks up the genres of each album and artist you have in the
+catalogue: on MusicBrainz, the three its users voted for most. An artist MusicBrainz has none for takes ListenBrainz's.
+They're looked up again every 90 days, as people go on voting. A song has its file's own genres where it has some
+(what it came with, or what formatting wrote); otherwise its album's from the catalogue, or its artist's when the album
+has none. Album, artist and track pages show them beside the year or country.
+
+[Subsonic players](subsonic-players.md) list songs and albums by these genres, and [daily mixes](#for-you) are
+named for their artists' genres from the catalogue before the discovery plugins'. [Formatting](#formatting) writes
+them into the files.
 
 ## What counts as missing
 
-**Settings → General → Missing view** has a choice for each kind of release, in one list: the main types (albums,
+**Settings → Library → Missing view** has a choice for each kind of release, in one list: the main types (albums,
 EPs, singles, broadcasts) first, then the kinds a release can also be (live, compilations, remixes, demos, soundtracks,
 DJ mixes, mixtapes, spoken word, interviews, audiobooks, audio dramas, field recordings), and bootlegs. The **i**
 beside some says what they take in. Each can be:
@@ -106,8 +195,10 @@ a deluxe edition, a compilation) is fetched once or for each, and whether owning
 ## Formatting
 
 **Format** rewrites files' tags and covers from the catalogue, and moves them to where your naming scheme says. It's on
-each artist, album and track page, and for the whole library in the Scan menu. It shows what will change first, and
-nothing is written until you confirm. Set the folder layout under **Settings → General**.
+each artist, album and track page, and for the whole library under **Tools → Formatting**. It shows what will change first, and
+nothing is written until you confirm. Set the folder layout under **Settings → Library → Library format**. **Genres** writes the
+catalogue's [genres](#genres) into files that have none of their own, or into every file the catalogue has some for,
+over its own, when you choose the catalogue's **over the file's own**.
 
 Moving files also leaves no folders behind with no music in them. A folder they leave with nothing but artwork, notes,
 rip logs and the like (or nothing at all, or only empty folders and the clutter computers leave, such as
@@ -119,6 +210,20 @@ before you confirm; a folder of an album's artwork beside its music, such as `Sc
 to a copy that then takes its place, so a song already playing carries on, but a song whose file has just been moved
 can't be found until the media server catches up. Melodex tells it what's changed every 20 seconds or so, and again
 at the end. Over a whole library, it's best to format when nobody's listening.
+
+## Even volume
+
+**Even volume** works out how loud each song is, and each album as a whole, and writes it into the files as
+ReplayGain, which Melodex's [player](requests-and-listening.md#even-volume), most Subsonic players and media servers
+use to play everything at about the same volume. It's under **Tools → Maintenance** for the whole library, and on each artist and
+album page. Like formatting, it only writes files matched to the catalogue, and asks before it starts; Activity shows
+each file and how loud it was. It takes a second or two a song, so a whole library takes a while.
+
+Loudness is measured as ReplayGain 2 does (EBU R128's way of hearing it), and each song is brought to -18 LUFS, which
+**Settings → Playback → Even volume** can change. Opus files get the R128 tags Opus players read instead. Files that
+have ReplayGain already, as many rips do, are left as they are, unless you tick **Work it out again for files that
+have it already**; an album that's gained a song is done again whole, as its album gain changes. While even volume is on,
+for each song or each album, new music is done as it's added.
 
 ## Choosing a cover
 
@@ -136,9 +241,10 @@ only into that song's files, so the rest of the album keeps the album's cover. C
 After each scan, Melodex looks for lyrics for every song you have that has none, through the lyrics plugins (LRCLIB
 out of the box). Each song's page says whether it has synced lyrics (each line with when it's sung, so the player can
 follow along), plain lyrics, or none, and where they're read from: an `.lrc` file beside the song, or its lyrics tag.
-**View** shows them line by line. With the **Format** permission, the page can also:
+Below that the lyrics are shown line by line, with when each is sung, in a box that scrolls past nine or so. With the
+**Format** permission, the page can also:
 
-- **Edit** them, from View: change any line or its time, add and remove lines, or edit them as text, for example to
+- **Edit** them: change any line or its time, add and remove lines, or edit them as text, for example to
   paste lyrics in. Tick **Timed** for synced lyrics; times are minutes and seconds, such as `1:02.50`. A song without
   lyrics has **Write** instead.
 - **Search** the lyrics plugins, for the song's own title and artist or words you type, and choose the lyrics yourself.
@@ -149,7 +255,7 @@ follow along), plain lyrics, or none, and where they're read from: an `.lrc` fil
 
 Whatever you save is written where the settings below say, replacing what was there.
 
-Set it up under **Settings → General → Lyrics**: whether scans look for lyrics, and where they go.
+Set it up under **Settings → Library → Lyrics**: whether scans look for lyrics, and where they go.
 
 - **Beside each song** (the default): an `.lrc` file with the song's name. Navidrome and most players read these, and
   the music files aren't changed.
@@ -161,8 +267,17 @@ again after a month. Lyrics move with their song when formatting moves it, and g
 
 ## Removing music
 
-The Library page can remove an artist, album or track. Either the files are deleted (with any folder left holding
-only artwork) and Navidrome is told, or they stay and are hidden, so Melodex stops counting them until they're put
-back on Review.
+The Library page can remove an artist, album or track, and a song's page each of its files (**Remove**, beside the
+file). Either the files are deleted (with any folder left holding only artwork) and Navidrome is told, or they stay and
+are hidden, so Melodex stops counting them until they're put back on Review.
+
+## Replacing a song
+
+A song fetched as the wrong recording, but in a quality good enough that an upgrade won't touch it, can be replaced:
+**Replace**, beside its file on the song's page. Melodex fetches a new file, passing over the one you have (the copy it
+was fetched from, and any byte-for-byte the same), matches it by the catalogue's length rather than the file's, and
+keeps it whatever its quality, as long as the profile allows it. It goes in the old file's place, tagged as it was, so
+the song keeps its place in the library and in every playlist. The old file is held or deleted as upgrades' are, so it
+can be put back from **Review → Upgraded**. It shows on Activity marked **Replace**.
 
 Next: [Users and permissions](users-and-permissions.md).

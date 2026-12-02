@@ -1,3 +1,4 @@
+using Melodex.Core.Subsonic;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Melodex.Client;
@@ -59,6 +60,13 @@ builder.Services.AddScoped<IndexPlugins>();
 builder.Services.AddScoped<ConnectorPlugins>();
 builder.Services.AddScoped<ArtworkPlugins>();
 builder.Services.AddScoped<LyricsPlugins>();
+builder.Services.AddScoped<DiscoveryPlugins>();
+builder.Services.AddScoped<ScrobblingPlugins>();
+builder.Services.AddScoped<DiscoveryService>();
+builder.Services.AddScoped<RadioService>();
+builder.Services.AddScoped<MixService>();
+builder.Services.AddHostedService<MixMaker>();
+builder.Services.AddScoped<ForYouService>();
 builder.Services.AddSingleton<ArtworkCache>();
 builder.Services.AddHostedService<ArtworkWarmer>();
 builder.Services.AddScoped<RetrievalPlugins>();
@@ -76,12 +84,16 @@ builder.Services.AddScoped<LibraryView>();
 builder.Services.AddScoped<LocalMusic>();
 builder.Services.AddScoped<LibraryRemover>();
 builder.Services.AddScoped<LibraryFormatter>();
+builder.Services.AddSingleton<LoudnessMeter>();
 builder.Services.AddScoped<CoverChooser>();
 builder.Services.AddScoped<LyricsFinder>();
 builder.Services.AddScoped<PlaylistService>();
+builder.Services.AddScoped<Melodex.Core.Wishlists.WishlistService>();
+builder.Services.AddScoped<MarkService>();
 builder.Services.AddScoped<ImportService>();
 builder.Services.AddScoped<ExportService>();
 builder.Services.AddSingleton<VideoLookup>();
+builder.Services.AddSingleton<Melodex.Core.Listening.ListenNowLyrics>();
 builder.Services.AddHttpClient(VideoLookup.HttpClientName, http => http.Timeout = TimeSpan.FromSeconds(15));
 builder.Services.AddScoped<ImportMatcher>();
 builder.Services.AddSingleton<PlaylistCovers>();
@@ -96,9 +108,12 @@ builder.Services.AddSingleton<TaskCancellations>();
 builder.Services.AddScoped<TaskQueue>();
 builder.Services.AddScoped<ITaskHandler, LibraryScanTask>();
 builder.Services.AddScoped<ITaskHandler, ArtistRefreshTask>();
+builder.Services.AddScoped<ITaskHandler, CatalogueUpdateTask>();
 builder.Services.AddScoped<ITaskHandler, FormatTask>();
+builder.Services.AddScoped<ITaskHandler, ReplayGainTask>();
 builder.Services.AddScoped<ITaskHandler, LyricsTask>();
 builder.Services.AddScoped<ITaskHandler, SpectrumTask>();
+builder.Services.AddScoped<ITaskHandler, GenresTask>();
 builder.Services.AddScoped<ITaskHandler, BarsTask>();
 builder.Services.AddScoped<ITaskHandler, ImportTask>();
 builder.Services.AddHostedService<TaskWorker>();
@@ -118,10 +133,20 @@ builder.Services.AddScoped<RequestPlanner>();
 builder.Services.AddScoped<RequestPipeline>();
 builder.Services.AddScoped<Upgrades>();
 builder.Services.AddHostedService<UpgradeScheduler>();
+builder.Services.AddScoped<ScheduledTasks>();
+builder.Services.AddHostedService<ScheduleRunner>();
 builder.Services.AddSingleton<StreamSigner>();
-builder.Services.AddSingleton<BarsMaker>();
-builder.Services.AddSingleton<WebmCopies>();
+builder.Services.AddSingleton<SpectrumMaker>();
+// Subsonic players (#7).
+builder.Services.AddSingleton<Transcoder>();
+builder.Services.AddSingleton<SubsonicLibrary>();
+builder.Services.AddScoped<SubsonicAuth>();
+builder.Services.AddSingleton<StreamCopies>();
 builder.Services.AddScoped<ListenNowService>();
+// Listening history, sent on through the scrobbling plugins (#2, #236).
+builder.Services.AddScoped<PlayService>();
+builder.Services.AddSingleton<Scrobbler>();
+builder.Services.AddHostedService(services => services.GetRequiredService<Scrobbler>());
 builder.Services.AddHostedService<ListenNowSweeper>();
 builder.Services.AddHostedService<RequestWorker>();
 
@@ -149,6 +174,8 @@ using (var scope = app.Services.CreateScope())
     await IndexPlugins.EnsureDefaultAsync(db, scope.ServiceProvider.GetRequiredService<PluginCatalog>());
     await ArtworkPlugins.EnsureDefaultAsync(db, scope.ServiceProvider.GetRequiredService<PluginCatalog>());
     await LyricsPlugins.EnsureDefaultAsync(db, scope.ServiceProvider.GetRequiredService<PluginCatalog>());
+    await DiscoveryPlugins.EnsureDefaultAsync(db, scope.ServiceProvider.GetRequiredService<PluginCatalog>());
+    await ScrobblingPlugins.EnsureDefaultAsync(db, scope.ServiceProvider.GetRequiredService<PluginCatalog>());
     await app.Services.GetRequiredService<StreamSigner>().InitialiseAsync(db);
 }
 
@@ -211,13 +238,22 @@ api.MapPluginEndpoints();
 api.MapAccessEndpoints();
 api.MapWebhookEndpoints();
 api.MapPlaylistEndpoints();
+api.MapWishlistEndpoints();
+api.MapMarkEndpoints();
+api.MapPlayEndpoints();
+api.MapDiscoveryEndpoints();
+api.MapRadioEndpoints();
+api.MapForYouEndpoints();
 api.MapUpgradeEndpoints();
+api.MapScheduleEndpoints();
 api.MapToolEndpoints();
 
 // The web app: Blazor WebAssembly, served from the same origin and talking only to the public API.
 app.MapStaticAssets();
 // The page itself is checked on every visit, as /index.html is: kept by the browser, an old one would load the new
 // app without the scripts it now needs.
+app.MapSubsonicEndpoints();
+
 app.MapFallbackToFile("index.html", new StaticFileOptions
 {
     OnPrepareResponse = file => file.Context.Response.Headers.CacheControl = "no-cache",

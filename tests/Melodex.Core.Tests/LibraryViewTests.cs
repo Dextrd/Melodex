@@ -20,7 +20,7 @@ public sealed class LibraryViewTests : IDisposable
     public LibraryViewTests()
     {
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder
-            .UseSetting("Melodex:DataPath", _dataPath)
+            .UseSetting("Melodex:DataPath", _dataPath).UseSetting("Melodex:ScheduledTasks", "false")
             .UseSetting("Melodex:LibraryPath", TestLibrary.Music)
             .ConfigureServices(services => services.Configure<PluginHttpOptions>(http =>
             {
@@ -78,6 +78,33 @@ public sealed class LibraryViewTests : IDisposable
         Assert.False(scan.Active);
         // What it queues after it, such as checking lossless files, can still be going.
         Assert.DoesNotContain(await _api.ListTasksAsync(active: true), t => t.Kind == "library-scan");
+    }
+
+    [TestLibraryFact]
+    public async Task A_scan_leaves_the_catalogue_to_be_updated_as_its_own_task()
+    {
+        // Scanned on its own, the catalogue isn't touched; the Scan menu, or its schedule, updates it.
+        using (var scope = _factory.Services.CreateScope())
+            await scope.ServiceProvider.GetRequiredService<Melodex.Core.Library.SettingsService>().SaveLibraryAsync(new LibrarySettings { FetchLyrics = false }, default);
+        var scan = await _api.ScanLibraryAsync();
+        while (scan.Active)
+        {
+            await Task.Delay(100);
+            scan = (await _api.GetTaskAsync(scan.Id))!;
+        }
+        Assert.Equal(TaskState.Succeeded, scan.State);
+        Assert.DoesNotContain("catalogue", scan.Progress, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(await _api.ListTasksAsync(), t => t.Kind == "catalogue-update");
+
+        var update = await _api.UpdateCatalogueAsync();
+        Assert.Equal("Catalogue update", update.Title);
+        while (update.Active)
+        {
+            await Task.Delay(100);
+            update = (await _api.GetTaskAsync(update.Id))!;
+        }
+        Assert.Equal(TaskState.Succeeded, update.State);
+        Assert.EndsWith("artists updated", update.Progress);
     }
 
     [TestLibraryFact]
@@ -156,5 +183,6 @@ public sealed class LibraryViewTests : IDisposable
             task = (await _api.GetTaskAsync(task.Id))!;
         }
         Assert.True(task.State == TaskState.Succeeded, task.Error);
+        await _api.WaitForCatalogueAsync();
     }
 }

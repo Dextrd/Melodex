@@ -1,12 +1,6 @@
 @page "/settings/appearance"
 @layout SettingsLayout
-@inject AuthState Auth
 
 <PageTitle>Appearance · Melodex</PageTitle>
 
-@* Your own look, and for whoever may change settings, everyone's: what people see until they choose their own. *@
-<AppearancePanel />
-@if (Auth.May(UserPermissions.Settings))
-{
-    <AppearancePanel ForEveryone="true" />
-}
+<LookSettings />

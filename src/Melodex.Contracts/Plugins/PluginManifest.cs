@@ -21,6 +21,12 @@ public enum PluginType
 
     /// <summary>The words of songs, written beside or into the files in the library.</summary>
     Lyrics,
+
+    /// <summary>Music related to what someone plays: similar artists and songs, and recommendations.</summary>
+    Discovery,
+
+    /// <summary>Sends what people play to listening services, on accounts they link themselves.</summary>
+    Scrobbling,
 }
 
 /// <summary>
@@ -52,7 +58,7 @@ public sealed record PluginManifest
 
     /// <summary>
     /// Capability names from <see cref="Index.IndexCapabilities"/>, <see cref="Retrieval.RetrievalCapabilities"/>,
-    /// <see cref="Connectors.ConnectorCapabilities"/>, <see cref="Artwork.ArtworkCapabilities"/> or <see cref="Lyrics.LyricsCapabilities"/>. The core and API only offer what is declared here.
+    /// <see cref="Connectors.ConnectorCapabilities"/>, <see cref="Artwork.ArtworkCapabilities"/>, <see cref="Lyrics.LyricsCapabilities"/>, <see cref="Discovery.DiscoveryCapabilities"/> or <see cref="Scrobbling.ScrobblingCapabilities"/>. The core and API only offer what is declared here.
     /// </summary>
     public IReadOnlyList<string> Capabilities { get; init; } = [];
 

@@ -8,21 +8,24 @@
 | `src/Melodex.Core` | The core service: public API at `/api/v1`, data model, library scan and matching, task queue |
 | `src/Melodex.Plugins.MusicBrainz` | Built-in catalogue plugins: MusicBrainz releases, at its one request a second, and Cover Art Archive covers |
 | `src/Melodex.Plugins.Navidrome` | The built-in media-server connector for Navidrome, over the Subsonic API |
+| `src/Melodex.Plugins.Jellyfin`, `src/Melodex.Plugins.Plex` | The built-in media-server connectors for Jellyfin and Plex |
+| `src/Melodex.Plugins.ListenBrainz`, `src/Melodex.Plugins.LastFm` | Built-in discovery and scrobbling plugins for ListenBrainz and Last.fm |
 | `src/Melodex.Plugins.Wikimedia` | Built-in artwork plugin: artist photos from Wikimedia Commons, by MusicBrainz ID through Wikidata |
-| `src/Melodex.Plugins.Deezer` | Built-in artwork plugin: artist pictures from Deezer's public catalogue, by name |
+| `src/Melodex.Plugins.Deezer` | Built-in artwork and catalogue plugin: artist pictures, and releases MusicBrainz is missing, from Deezer's public catalogue |
 | `src/Melodex.Plugins.FanartTv` | Built-in artwork plugin: artist pictures from fanart.tv, with your own API key |
 | `src/Melodex.Plugins.Lrclib` | Built-in lyrics plugin: synced and plain lyrics from LRCLIB |
 | `src/Melodex.Client` | Typed client and models for the public API |
 | `src/Melodex.Web` | The web app (Blazor WebAssembly), served by the core and talking only to the public API |
 | `tests/Melodex.Core.Tests` | Tests, including the gate test against the test library |
 | `beets-worker` | The import engine: files staged downloads into the library with beets ([docs](import-worker.md)) |
-| `plugins/retriever-ytdlp` | Retrieval plugin: YouTube Music through yt-dlp |
-| `plugins/retriever-inbox` | Retrieval plugin: a folder you drop files into |
 | `tests/fixtures/musicbrainz` | Recorded MusicBrainz responses the gate test replays |
 | `docs/guide` | The user guide, also shown in the web app under Settings → Help |
 | `docs/contracts` | The plugin contracts, written down, including the retrieval OpenAPI spec |
 | `tools/testlib` | Generates a test music library from real MusicBrainz data, with an answer key |
-| `sandbox` | A throwaway stack (Navidrome, Melodex, the beets worker and both plugins) over a copy of the test library |
+| `sandbox` | A throwaway stack (Navidrome, Melodex, the beets worker and the retrieval plugins) over a copy of the test library |
+
+The retrieval plugins live in repositories of their own, `dextrd/melodex-retriever-<name>`. The sandbox runs their
+published images, or builds one from a checkout of its repository beside this one (or in `PLUGINS_DIR`).
 
 ## Building and testing
 

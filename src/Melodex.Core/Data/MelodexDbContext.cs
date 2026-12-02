@@ -91,6 +91,14 @@ public partial class MelodexDbContext(DbContextOptions<MelodexDbContext> options
     public DbSet<Playlist> Playlists => Set<Playlist>();
     public DbSet<PlaylistEntry> PlaylistEntries => Set<PlaylistEntry>();
     public DbSet<PlaylistFolder> PlaylistFolders => Set<PlaylistFolder>();
+    public DbSet<WishlistEntry> WishlistEntries => Set<WishlistEntry>();
+    public DbSet<Mark> Marks => Set<Mark>();
+    public DbSet<SavedPlayQueue> PlayQueues => Set<SavedPlayQueue>();
+    public DbSet<Play> Plays => Set<Play>();
+    public DbSet<ScrobbleAccount> ScrobbleAccounts => Set<ScrobbleAccount>();
+    public DbSet<ScrobbleSend> ScrobbleSends => Set<ScrobbleSend>();
+    public DbSet<RadioSkip> RadioSkips => Set<RadioSkip>();
+    public DbSet<Mix> Mixes => Set<Mix>();
     public DbSet<ListImport> Imports => Set<ListImport>();
     public DbSet<ImportLine> ImportLines => Set<ImportLine>();
 
@@ -212,6 +220,58 @@ public partial class MelodexDbContext(DbContextOptions<MelodexDbContext> options
         {
             e.HasOne<User>().WithMany().HasForeignKey(f => f.UserId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(f => new { f.UserId, f.Path }).IsUnique();
+        });
+
+        modelBuilder.Entity<WishlistEntry>(e =>
+        {
+            e.HasOne<User>().WithMany().HasForeignKey(w => w.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(w => new { w.UserId, w.TargetId }).IsUnique();
+        });
+
+        modelBuilder.Entity<Mark>(e =>
+        {
+            e.HasOne<User>().WithMany().HasForeignKey(m => m.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(m => new { m.UserId, m.Kind, m.ItemId }).IsUnique();
+        });
+
+        modelBuilder.Entity<SavedPlayQueue>(e =>
+        {
+            e.HasKey(q => q.UserId);
+            e.HasOne<User>().WithMany().HasForeignKey(q => q.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Play>(e =>
+        {
+            e.HasOne<User>().WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(p => new { p.UserId, p.PlayedAt });
+            e.HasIndex(p => new { p.UserId, p.TrackId });
+            e.HasIndex(p => p.Announced);
+        });
+
+        modelBuilder.Entity<RadioSkip>(e =>
+        {
+            e.HasOne<User>().WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(s => new { s.UserId, s.SkippedAt });
+        });
+
+        modelBuilder.Entity<Mix>(e =>
+        {
+            e.HasOne<User>().WithMany().HasForeignKey(m => m.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(m => new { m.UserId, m.Kind, m.Number });
+        });
+
+        modelBuilder.Entity<ScrobbleAccount>(e =>
+        {
+            e.HasOne<User>().WithMany().HasForeignKey(a => a.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<PluginInstance>().WithMany().HasForeignKey(a => a.PluginInstanceId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(a => new { a.UserId, a.PluginInstanceId }).IsUnique();
+        });
+
+        modelBuilder.Entity<ScrobbleSend>(e =>
+        {
+            e.HasOne(s => s.Play).WithMany().HasForeignKey(s => s.PlayId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(s => s.Account).WithMany().HasForeignKey(s => s.AccountId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(s => s.NextAttemptAt);
         });
 
         modelBuilder.Entity<PlaylistEntry>(e =>

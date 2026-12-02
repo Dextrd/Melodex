@@ -2,10 +2,13 @@
 @inject MelodexClient Api
 @inject AuthState Auth
 @inject NavigationManager Nav
+@inject ToolsMemory Memory
+@implements IDisposable
 
 <PageTitle>Import from @Name · Melodex</PageTitle>
 
 @* A music service's export of your data: what's in it, then which lists to import, each matched as a list import is. *@
+<ToolsPlace />
 <p class="small"><a href="tools">← Tools</a></p>
 <h1>Import from @Name</h1>
 
@@ -30,6 +33,29 @@ else
             ask for it. An email brings a zip within a few days.
         </p>
     }
+    else if (Service == ImportFormat.Deezer)
+    {
+        <p class="muted">
+            Deezer gives you a copy of your personal data, as a spreadsheet. Choose it, and then which of your playlists, favourite
+            tracks and favourite albums to import. Only those are read from it.
+        </p>
+        <p class="muted small service-steps">
+            To ask for it: on Deezer's website, open <strong>Account settings → Privacy settings</strong> and, under <strong>My personal
+            data</strong>, ask for it. An email brings a link to download it, usually within a day.
+        </p>
+    }
+    else if (Service == ImportFormat.AppleMusic)
+    {
+        <p class="muted">
+            Apple gives you a copy of your data. Choose the zip it sends with your Apple Music data in (Part 1, if it comes in parts), and
+            then which of your favourite songs, library songs and playlists to import. Only those are read from it.
+        </p>
+        <p class="muted small service-steps">
+            To ask for it: at <a href="https://privacy.apple.com" target="_blank" rel="noopener">privacy.apple.com</a>, choose <strong>Request a
+            copy of your data</strong>, tick <strong>Apple Media Services information</strong> and ask for it. An email brings a link to
+            download it, usually within a week.
+        </p>
+    }
     else
     {
         <p class="muted">
@@ -44,8 +70,9 @@ else
     }
     <p class="muted small"><a href="settings/help/tools#@Anchor">More in the guide</a>.</p>
     <div class="field">
-        <label class="field-label" for="service-files">The export's zip, or its files</label>
-        <InputFile id="service-files" OnChange="ReadAsync" multiple accept=".zip,.json,.csv,application/zip,application/json,text/csv" />
+        <label class="field-label" for="service-files">@(Service == ImportFormat.Deezer ? "The export's spreadsheet" : "The export's zip, or its files")</label>
+        <InputFile id="service-files" OnChange="ReadAsync" multiple
+                   accept=".zip,.json,.csv,.xlsx,application/zip,application/json,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
     </div>
     @if (_busy && _peek is null) { <Loading /> }
     @if (_error is not null)
@@ -108,13 +135,21 @@ else
     {
         ["spotify"] = ImportFormat.Spotify,
         ["youtube-music"] = ImportFormat.YouTubeMusic,
+        ["deezer"] = ImportFormat.Deezer,
+        ["apple-music"] = ImportFormat.AppleMusic,
     };
 
     [Parameter] public string Slug { get; set; } = "";
 
     private ImportFormat? Service => Services.TryGetValue(Slug, out var service) ? service : null;
     private string Name => Service is { } service ? ServiceNames.Of(service) : "a music service";
-    private string Anchor => Service == ImportFormat.Spotify ? "importing-from-spotify" : "importing-from-youtube-music";
+    private string Anchor => Service switch
+    {
+        ImportFormat.Spotify => "importing-from-spotify",
+        ImportFormat.Deezer => "importing-from-deezer",
+        ImportFormat.AppleMusic => "importing-from-apple-music",
+        _ => "importing-from-youtube-music",
+    };
 
     /// <summary>The page for importing a service's export.</summary>
     public static string Link(ImportFormat service) => $"tools/import/{Services.First(s => s.Value == service).Key}";
@@ -127,6 +162,39 @@ else
     private HashSet<string> _chosen = [];
     private string _folder = "", _likedName = "Liked Songs";
 
+    // The export read and what was chosen from it, kept for the session until it's imported.
+    private sealed record Draft(List<(string Name, byte[] Bytes)> Files, ServicePeek? Peek, HashSet<string> Chosen, string Folder, bool FolderEdited, string LikedName);
+
+    private string? _slug;
+
+    // Each service's page has its own; going from one to another keeps the one left.
+    protected override void OnParametersSet()
+    {
+        if (Slug == _slug)
+            return;
+        if (_slug is not null)
+            KeepDraft(_slug);
+        _slug = Slug;
+        (_error, _otherService) = (null, null);
+        (_files, _peek, _chosen, _folder, _folderEdited, _likedName) = Memory.Recall<Draft>($"tools/import/{Slug}") is { } draft
+            ? (draft.Files, draft.Peek, draft.Chosen, draft.Folder, draft.FolderEdited, draft.LikedName)
+            : ([], null, [], "", false, "Liked Songs");
+    }
+
+    private void KeepDraft(string slug)
+    {
+        if (_peek is null)
+            Memory.Forget($"tools/import/{slug}");
+        else
+            Memory.Keep($"tools/import/{slug}", new Draft(_files, _peek, _chosen, _folder, _folderEdited, _likedName));
+    }
+
+    public void Dispose()
+    {
+        if (_slug is not null)
+            KeepDraft(_slug);
+    }
+
     private List<ServiceList> Choosable => _peek?.Lists.Where(l => l.New > 0).ToList() ?? [];
 
     private async Task ReadAsync(InputFileChangeEventArgs e)
@@ -138,9 +206,13 @@ else
         var chosen = e.GetMultipleFiles(500);
         if (chosen.Sum(f => f.Size) > MaxExport)
         {
-            _error = Service == ImportFormat.Spotify
-                ? "That's more than 30 MB. Choose only the files with your library and playlists in: YourLibrary.json and the Playlist files."
-                : "That's more than 30 MB. Choose only the files with your library and playlists in: music library songs.csv and the playlists folder.";
+            _error = Service switch
+            {
+                ImportFormat.Spotify => "That's more than 30 MB. Choose only the files with your library and playlists in: YourLibrary.json and the Playlist files.",
+                ImportFormat.Deezer => "That's more than 30 MB, which Deezer's spreadsheet shouldn't be. Choose the one Deezer sent.",
+                ImportFormat.AppleMusic => "That's more than 30 MB. Choose only the zip with your Apple Music data in, or the Apple Music Library zips from it.",
+                _ => "That's more than 30 MB. Choose only the files with your library and playlists in: music library songs.csv and the playlists folder.",
+            };
             return;
         }
         _busy = true;
@@ -216,6 +288,8 @@ else
         try
         {
             var batch = await Api.CreateServiceImportAsync(Streams(), new CreateServiceImport(_chosen.ToList(), Folder(), _likedName));
+            // Sent: coming back starts afresh.
+            _peek = null;
             Nav.NavigateTo($"tools/import/batch/{batch.Id}");
         }
         catch (MelodexApiException ex)

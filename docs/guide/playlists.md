@@ -18,8 +18,9 @@ its songs in your library.
 A song that leaves your library stays in the playlist, greyed out, so it's there again if the song comes back.
 
 A playlist can also be made from a list of songs: an M3U playlist, a CSV, or lines you paste. See
-[importing from a list](tools.md#importing-from-a-list). Songs from it that you don't have hold their places, greyed
-out, until they arrive.
+[importing from a list](tools.md#importing-from-a-list), or by keeping a [mix](library.md#for-you). Songs from it that
+you don't have hold their places, greyed out, until they arrive. Their covers count toward the playlist's picture, and
+their **Listen** button and **⋯** menu still work: listen to one now, or get it.
 
 ## Finding them
 
@@ -28,18 +29,22 @@ come first: click one to see what's in it, and the names above the squares to go
 sort them by name, when they last changed, how many songs they have or how long they are. Melodex remembers your
 choices in that browser.
 
-**Pin** the ones you play most, from the pin beside each or on its page: they show in a row at the top, which the pin
-button in the toolbar hides and shows again. Pins are yours alone and stay in Melodex.
+Each playlist and folder has a **⋯** menu, in the list, on its square and on its page; right-click one, or press and
+hold it on a phone, to open it there. A playlist's has **Pin**, **Edit**, **Change its picture** and **Delete**; a
+folder's has **New playlist in it**, **Rename**, **Change its picture** and **Remove the folder**, which deletes every
+playlist in it, saying how many first.
+
+**Pin** the ones you play most, from the pin beside each or its menu: they show in a row at the top, which the pin button
+in the toolbar hides and shows again. Pins are yours alone and stay in Melodex.
 
 ## Pictures
 
 A playlist shows the covers of the albums in it, or four of them in a square once it has that many, which appear
 together once all four are in. Give it a
-picture of its own with **Picture** on its page (a JPEG, PNG, WebP or GIF, up to 10 MB), and take it away the same way
+picture of its own with **Change its picture** in its menu (a JPEG, PNG, WebP or GIF, up to 10 MB), and take it away the same way
 to have its albums' covers back.
 
-A folder shows a folder icon. Give it a picture of its own with the picture button beside it in the list, or on its
-square. Folders' pictures stay in Melodex, as media servers have no folders, and go with a folder when it's renamed.
+A folder shows a folder icon. Give it a picture of its own with **Change its picture** in its menu. Folders' pictures stay in Melodex, as media servers have no folders, and go with a folder when it's renamed.
 
 ## Folders
 
@@ -52,6 +57,9 @@ on the same server. Without a media server that syncs playlists, it's `/`.
 In the list, open and close folders, make a playlist in one with its **+**, and rename a folder to rename
 everything in it. Renaming a folder with the separator in the new name moves it into another; leaving the name empty
 takes what's in it out of the folder.
+
+A folder can also be made before anything is in it, with **New folder** when adding songs to playlists. It's kept in
+Melodex, empty, until you remove it, and shows like any other folder here.
 
 ## Syncing with your media server
 
@@ -66,7 +74,8 @@ Melodex. Plex's accounts are plex.tv's rather than the server's, so playlists do
    login for someone else in the same tab of their **Edit** dialog under **Settings → Users**. Each media server that
    syncs playlists has its own login there, whether or not it's the one in use.
 
-Syncing happens a few seconds after you change a playlist, every 10 minutes for changes made in the media server, and when you
+Syncing happens a few seconds after you change a playlist, every 10 minutes for changes made in the media server (set under
+[**Settings → Scheduled tasks**](configuration.md#scheduled-tasks)), and when you
 click the sync button on the Playlists tab. Each user only ever sees and changes their own playlists: Navidrome's
 public playlists from other users aren't brought over.
 

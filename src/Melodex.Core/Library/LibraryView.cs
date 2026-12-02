@@ -101,8 +101,8 @@ public sealed partial class LibraryView(MelodexDbContext db, SettingsService set
                 .Select(f => new OwnedFile(f.Id, f.Path, f.TrackId!.Value, f.EditionId, LibraryFile.QualityOf(f.Codec, f.BitrateKbps, f.BitDepth, f.SampleRate, f.CutoffHz))).ToListAsync(ct);
         var owned = files.Select(f => f.TrackId).ToHashSet();
 
-        // Different recordings sharing an ISRC are the same song as far as owning it goes: a song here is owned when
-        // a recording with one of its ISRCs is in the library.
+        // Different recordings sharing an ISRC are the same song as far as owning it goes (see SameSong): a song here is
+        // owned when a recording with one of its ISRCs is in the library.
         // Worked out from the files, which are few, rather than from every song listed, which on a big library are many.
         var isrcs = db.Crosswalk.Where(m => m.EntityKind == EntityKind.Track && m.Provider == Providers.Isrc);
         var filedTracks = db.LibraryFiles.Where(f => f.TrackId != null).Select(f => f.TrackId!.Value);
@@ -407,6 +407,10 @@ public sealed partial class LibraryView(MelodexDbContext db, SettingsService set
         {
             OwnShowing = s.Settings.ArtistShowing.ContainsKey(id),
             Songs = await SongsOnNoAlbumAsync(id, ct),
+            Genres = SongGenres.Lines(artist.Genres) is { Count: > 0 } genres
+                ? genres.Select(SongGenres.Name).ToList()
+                : SongGenres.Common((await db.LibraryFiles.Where(f => f.Track!.ArtistId == id && f.HiddenAt == null && f.Genres != null && f.Genres != "")
+                    .Select(f => f.Genres).ToListAsync(ct)).Select(SongGenres.Lines)).Take(SongGenres.Kept).ToList(),
         };
     }
 
@@ -469,7 +473,14 @@ public sealed partial class LibraryView(MelodexDbContext db, SettingsService set
             }
         }
 
-        return new AlbumDetail(Summarise(s, evaluation), album.Artist.Name, evaluation.OwnedEdition?.Id, shown?.Id, editionSummaries, tracks);
+        var fileGenres = await db.LibraryFiles.Where(f => f.EditionId != null && editionIds.Contains(f.EditionId.Value) && f.HiddenAt == null)
+            .Select(f => f.Genres).ToListAsync(ct);
+        return new AlbumDetail(Summarise(s, evaluation), album.Artist.Name, evaluation.OwnedEdition?.Id, shown?.Id, editionSummaries, tracks)
+        {
+            Genres = fileGenres.Count > 0
+                ? SongGenres.Common(fileGenres.Select(g => SongGenres.Of(g, album.Genres, album.Artist.Genres)))
+                : SongGenres.Of(null, album.Genres, album.Artist.Genres),
+        };
     }
 
     public async Task<TrackDetail?> GetTrackAsync(Guid id, CancellationToken ct)
@@ -479,15 +490,18 @@ public sealed partial class LibraryView(MelodexDbContext db, SettingsService set
             return null;
         var ids = await db.Crosswalk.Where(m => m.EntityKind == EntityKind.Track && m.EntityId == id)
             .Select(m => new ProviderId(m.Provider, m.Value)).ToListAsync(ct);
-        var files = await db.LibraryFiles.Include(f => f.Edition).Where(f => f.TrackId == id).OrderBy(f => f.Path).ToListAsync(ct);
+        // Its files, and those of a recording sharing an ISRC with it, as the album page counts it yours by those too.
+        var same = (await SameSong.RecordingsAsync(db, [id], ct))[id];
+        var files = await db.LibraryFiles.Include(f => f.Edition).Where(f => f.TrackId != null && same.Contains(f.TrackId.Value))
+            .OrderBy(f => f.TrackId != id).ThenBy(f => f.Path).ToListAsync(ct);
         var filed = files.Select(f => f.EditionId).OfType<Guid>().ToHashSet();
         var on = await db.EditionTracks.Include(et => et.Edition).ThenInclude(e => e.Album).Where(et => et.TrackId == id).ToListAsync(ct);
-        var statuses = (await GetAlbumSummariesAsync(on.Select(et => et.Edition.AlbumId).Distinct().ToList(), ct)).ToDictionary(a => a.Id, a => a.Status);
+        var albums = (await GetAlbumSummariesAsync(on.Select(et => et.Edition.AlbumId).Distinct().ToList(), ct)).ToDictionary(a => a.Id);
         var appearances = on
             .OrderBy(et => et.Edition.Album.FirstReleaseDate ?? "9999").ThenBy(et => et.Edition.Album.Title).ThenBy(et => et.Edition.ReleaseDate ?? "9999")
             .Select(et => new TrackAppearance(et.Edition.AlbumId, et.Edition.Album.Title, et.Edition.Album.Type, et.EditionId, et.Edition.Title,
                 et.Edition.ReleaseDate, et.Edition.Country, et.Disc, et.Number, et.Title, filed.Contains(et.EditionId),
-                statuses.GetValueOrDefault(et.Edition.AlbumId, AlbumStatus.Missing)))
+                albums.GetValueOrDefault(et.Edition.AlbumId)?.Status ?? AlbumStatus.Missing, albums.GetValueOrDefault(et.Edition.AlbumId)?.PartlyCovered == true))
             .ToList();
         // A cover chosen for the song itself, else its edition's.
         var cover = await db.Artwork.AnyAsync(a => a.EntityKind == EntityKind.Track && a.EntityId == id && a.Chosen, ct)
@@ -498,7 +512,13 @@ public sealed partial class LibraryView(MelodexDbContext db, SettingsService set
         return new TrackDetail(track.Id, track.Title, track.ArtistCredit, track.ArtistId, track.Artist.Name, track.Duration?.TotalSeconds, track.Ignored,
             ids, cover, appearances,
             files.Select(f => new TrackFile(f.Id, f.Path, f.Format, f.Duration?.TotalSeconds, f.Size, f.Edition?.AlbumId, f.EditionId,
-                TagsOf(FileTags.Parse(f.TagsJson)), f.FormattedAt, f.Lyrics, f.Quality)).ToList());
+                TagsOf(FileTags.Parse(f.TagsJson)), f.FormattedAt, f.Lyrics, f.Quality)).ToList())
+        {
+            Genres = SongGenres.Of(files.Select(f => f.Genres).FirstOrDefault(g => !string.IsNullOrEmpty(g)),
+                (files.FirstOrDefault(f => f.Edition is not null)?.Edition!.AlbumId ?? appearances.FirstOrDefault()?.AlbumId) is { } albumId
+                    ? await db.Albums.Where(a => a.Id == albumId).Select(a => a.Genres).FirstOrDefaultAsync(ct) : null,
+                track.Artist.Genres),
+        };
     }
 
     // The tags worth showing, in the order a tag editor would.

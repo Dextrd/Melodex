@@ -17,7 +17,7 @@ public sealed class IgnoreTests : IDisposable
     public IgnoreTests()
     {
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder
-            .UseSetting("Melodex:DataPath", _dataPath)
+            .UseSetting("Melodex:DataPath", _dataPath).UseSetting("Melodex:ScheduledTasks", "false")
             .UseSetting("Melodex:LibraryPath", TestLibrary.Music)
             .ConfigureServices(services => services.Configure<PluginHttpOptions>(http =>
             {
@@ -45,6 +45,7 @@ public sealed class IgnoreTests : IDisposable
             task = (await _api.GetTaskAsync(task.Id))!;
         }
         Assert.True(task.State == TaskState.Succeeded, task.Error);
+        await _api.WaitForCatalogueAsync();
 
         var partial = await FindAsync(a => a.Status == AlbumStatus.Partial);
         Assert.NotNull(partial);

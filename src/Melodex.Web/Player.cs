@@ -20,10 +20,28 @@ public sealed class PlayerEntry
     /// <summary>A file of your own that no catalogue knows: it's played as the file, and its album is a local one.</summary>
     public Guid? FileId { get; init; }
 
+    /// <summary>A file an upgrade replaced, played from where it's held to compare it with the better copy (#239). Not kept in listening history.</summary>
+    public Guid? HeldId { get; init; }
+
     /// <summary>The listen-now track, for a track you don't have.</summary>
-    public Guid? ListenId { get; init; }
+    public Guid? ListenId { get; set; }
+
+    /// <summary>The ReplayGain of the file it plays, once it's been asked for (#23).</summary>
+    public SongGain? Gain { get; set; }
+
+    /// <summary>
+    /// A track you don't have, put in the queue with its album: it's only fetched to listen to once it's near the song
+    /// playing, so playing one song of a long album doesn't fetch all of it (#174).
+    /// </summary>
+    public bool Missing { get; init; }
+
+    /// <summary>Being asked for now, so it isn't asked for twice.</summary>
+    internal bool Asking { get; set; }
 
     public ListenNowState? ListenState { get; set; }
+
+    /// <summary>What it was played from, for listening history.</summary>
+    public PlaySource? From { get; set; }
 
     /// <summary>Why it can't be played, or what's happening to it.</summary>
     public string? Detail { get; set; }
@@ -31,12 +49,21 @@ public sealed class PlayerEntry
     /// <summary>It failed, expired or the browser can't play it, so the queue skips it.</summary>
     public bool Unplayable { get; set; }
 
-    public bool Waiting => ListenState is ListenNowState.Requested or ListenNowState.Fetching;
+    public bool Waiting => ListenState is ListenNowState.Requested or ListenNowState.Fetching || Missing && ListenId is null && !Unplayable;
+
+    /// <summary>A track you don't have, not asked for yet.</summary>
+    public bool Unfetched => Missing && ListenId is null && !Unplayable;
 
     public static PlayerEntry Owned(TrackRow track, AlbumSummary album, Guid? editionId) => new()
     {
         TrackId = track.TrackId, EditionId = editionId, Title = track.Title, ArtistCredit = track.ArtistCredit, ArtistId = album.ArtistId,
         AlbumId = album.Id, AlbumTitle = album.Title, CoverUrl = album.CoverUrl, DurationSeconds = track.DurationSeconds,
+    };
+
+    public static PlayerEntry ToFetch(TrackRow track, AlbumSummary album, Guid? editionId) => new()
+    {
+        TrackId = track.TrackId, EditionId = editionId, Title = track.Title, ArtistCredit = track.ArtistCredit, ArtistId = album.ArtistId,
+        AlbumId = album.Id, AlbumTitle = album.Title, CoverUrl = album.CoverUrl, DurationSeconds = track.DurationSeconds, Missing = true,
     };
 
     public static PlayerEntry Owned(SearchTrack track) => new()
@@ -60,11 +87,27 @@ public sealed class PlayerEntry
 
     /// <summary>Where its album's page is.</summary>
     /// <summary>What a playlist keeps of it: the song, or a file of your own; nothing for one only listened to.</summary>
-    public IReadOnlyList<PlaylistItem>? Keep => ListenId is not null ? null : FileId is { } file ? [new PlaylistItem(FileId: file)] : [new PlaylistItem(TrackId)];
+    public IReadOnlyList<PlaylistItem>? Keep => ListenId is not null || Missing ? null : FileId is { } file ? [new PlaylistItem(FileId: file)] : [new PlaylistItem(TrackId)];
 
     public string? ArtistHref => ArtistId is { } artist ? $"artists/{artist}" : null;
 
+    /// <summary>
+    /// Where the song's page is (#267): only for a song in the catalogue, as a file of your own or one an upgrade replaced
+    /// has the file's ID for its track.
+    /// </summary>
+    public string? TrackHref => FileId is null && HeldId is null ? $"tracks/{TrackId}" : null;
+
     public string? AlbumHref => AlbumId is { } album ? $"{(FileId is null ? "albums" : "local/albums")}/{album}" : null;
+
+    /// <summary>A song a radio or the discovery plugins found: played from the library if you have it, else fetched when it's near.</summary>
+    public static PlayerEntry Discovered(DiscoveredSong song) => new()
+    {
+        TrackId = song.TrackId, Title = song.Title, ArtistCredit = song.ArtistCredit, ArtistId = song.ArtistId, AlbumId = song.AlbumId,
+        AlbumTitle = song.AlbumTitle, CoverUrl = song.CoverUrl, DurationSeconds = song.DurationSeconds, Missing = !song.Owned,
+    };
+
+    /// <summary>The radio it was queued by: what that was started from.</summary>
+    public Guid? RadioSeed => From is { Kind: PlaySourceKind.Radio, Id: { } seed } ? seed : null;
 
     public static PlayerEntry Listening(ListenNowInfo item) => new()
     {
@@ -121,6 +164,9 @@ public sealed class Player : IAsyncDisposable
     private DotNetObjectReference<Player>? _self;
     private Timer? _poll;
     private int _starting;
+    // The start still finding where its song is, if one is: until it's loaded, what the song before does (ending, or
+    // running on into the one it had next) is no longer news, or the queue would move on past the chosen song.
+    private int _choosing;
 
     public Player(MelodexClient api, IJSRuntime js, ServerEvents events, Preferences prefs)
     {
@@ -133,6 +179,8 @@ public sealed class Player : IAsyncDisposable
         Changed += () => _ = SaveAsync();
         Changed += () => _ = PrepareNextAsync();
         Changed += () => _ = WarmAroundAsync();
+        Changed += () => _ = FetchAroundAsync();
+        Changed += () => _ = TopUpAsync();
     }
 
     /// <summary>The queue changed, or what's playing did.</summary>
@@ -159,6 +207,9 @@ public sealed class Player : IAsyncDisposable
 
     /// <summary>There's a song to go on to: a later one, or the first again when repeating.</summary>
     public bool HasNext => Current + 1 < _queue.Count || Repeat != RepeatMode.Off && _queue.Count > 0;
+
+    /// <summary>There's a song to go back to: the one playing, from its start, or the last one once the queue has run out (#241).</summary>
+    public bool HasPrevious => _queue.Count > 0;
     public bool Playing { get; private set; }
     public double Position { get; private set; }
     public double Duration { get; private set; }
@@ -208,7 +259,8 @@ public sealed class Player : IAsyncDisposable
     /// <summary>
     /// The lyrics of what's playing, as its file in the library has them; none for a song only fetched to listen to.
     /// </summary>
-    public async Task<TrackLyrics> LyricsAsync(PlayerEntry entry, bool fresh = false)
+    /// <returns>Null while a song fetched to listen to is still having its lyrics looked for, or isn't ready yet.</returns>
+    public async Task<TrackLyrics?> LyricsAsync(PlayerEntry entry, bool fresh = false)
     {
         var key = (entry.TrackId, entry.FileId);
         if (!fresh && _lyrics.TryGetValue(key, out var known))
@@ -217,9 +269,17 @@ public sealed class Player : IAsyncDisposable
         TrackLyrics lyrics;
         try
         {
-            lyrics = entry.FileId is { } file ? await _api.GetFileLyricsAsync(file)
-                : entry.ListenState is null or ListenNowState.InLibrary ? await _api.GetTrackLyricsAsync(entry.TrackId)
-                : none;
+            if (entry.FileId is { } file)
+                lyrics = await _api.GetFileLyricsAsync(file);
+            else if (entry.ListenState is null or ListenNowState.InLibrary)
+                lyrics = await _api.GetTrackLyricsAsync(entry.TrackId);
+            // Looked for once it's ready to play: until then, and while they're looked for, they're on their way.
+            else if (entry.ListenId is not { } listen || entry.ListenState is not (ListenNowState.Playable or ListenNowState.Importing))
+                return entry.ListenState is ListenNowState.Failed or ListenNowState.Expired ? none : null;
+            else if (await _api.GetListeningLyricsAsync(listen) is { } found)
+                lyrics = found;
+            else
+                return null;
         }
         catch (HttpRequestException e) when (e.StatusCode == System.Net.HttpStatusCode.NotFound)
         {
@@ -255,39 +315,100 @@ public sealed class Player : IAsyncDisposable
         if (await _api.GetAlbumAsync(albumId) is { } album)
             await QueueAlbumAsync(album, next);
         else if (await _api.GetLocalAlbumAsync(albumId) is { } own)
-            await AddAsync(own.Tracks.Select(t => PlayerEntry.Owned(t, own)).ToList(), next);
+            await AddAsync(own.Tracks.Select(t => PlayerEntry.Owned(t, own)).ToList(), next, new PlaySource(PlaySourceKind.Album, own.Id, own.Title));
     }
 
-    /// <summary>The album's tracks in order: tracks you have, and the missing ones fetched to listen to.</summary>
-    private async Task<(List<PlayerEntry> Entries, int Start)> AlbumEntriesAsync(AlbumDetail album, Guid? fromTrack)
+    /// <summary>
+    /// The album's tracks in order: tracks you have, and the missing ones, fetched to listen to as they come near the
+    /// song playing.
+    /// </summary>
+    private Task<(List<PlayerEntry> Entries, int Start)> AlbumEntriesAsync(AlbumDetail album, Guid? fromTrack)
     {
         Error = null;
         var tracks = album.Tracks.Where(t => t.Status is TrackStatus.Owned or TrackStatus.OwnedElsewhere or TrackStatus.Missing).ToList();
-        var listening = new Dictionary<Guid, ListenNowInfo>();
-        if (tracks.Any(t => t.Status == TrackStatus.Missing))
-        {
-            try
-            {
-                foreach (var item in await _api.StartListeningAsync(new StartListen(RequestKind.Album, album.Album.Id, album.ShownEditionId, fromTrack)))
-                    listening[item.TrackId] = item;
-            }
-            catch (MelodexApiException e)
-            {
-                Error = e.Message;
-            }
-        }
         var entries = new List<PlayerEntry>();
         var start = 0;
         foreach (var track in tracks)
         {
             if (track.TrackId == fromTrack)
                 start = entries.Count;
-            if (track.Status != TrackStatus.Missing)
-                entries.Add(PlayerEntry.Owned(track, album.Album, album.ShownEditionId));
-            else if (listening.TryGetValue(track.TrackId, out var item))
-                entries.Add(PlayerEntry.Listening(item));
+            entries.Add(track.Status == TrackStatus.Missing
+                ? PlayerEntry.ToFetch(track, album.Album, album.ShownEditionId)
+                : PlayerEntry.Owned(track, album.Album, album.ShownEditionId));
         }
-        return (entries, start);
+        Tag(entries, new PlaySource(PlaySourceKind.Album, album.Album.Id, album.Album.Title));
+        return Task.FromResult((entries, start));
+    }
+
+    // How far either side of the song playing missing songs are fetched to listen to, from the fetch settings.
+    private (int Ahead, int Behind)? _window;
+    private DateTime _windowAt;
+
+    /// <summary>
+    /// Asks for the missing songs near the one playing to be fetched to listen to: the one playing first, then the few
+    /// after and before it, as the fetch settings say. Others wait until the queue comes near them.
+    /// </summary>
+    private async Task FetchAroundAsync()
+    {
+        if (Current < 0 || !_queue.Any(e => e.Unfetched))
+            return;
+        if (_window is null || DateTime.UtcNow - _windowAt > TimeSpan.FromMinutes(10))
+        {
+            _windowAt = DateTime.UtcNow;
+            try
+            {
+                var fetch = await _api.GetFetchSettingsAsync();
+                _window = (fetch.ListenNowAhead, fetch.ListenNowBehind);
+            }
+            catch (Exception e) when (e is HttpRequestException or MelodexApiException)
+            {
+                _window ??= (3, 2);
+            }
+        }
+        var (ahead, behind) = _window.Value;
+        var near = Enumerable.Range(0, ahead + 1).Select(i => Current + i)
+            .Concat(Enumerable.Range(1, behind).Select(i => Current - i))
+            .Where(i => i >= 0 && i < _queue.Count)
+            .Select(i => _queue[i])
+            .Where(e => e.Unfetched && !e.Asking)
+            .ToList();
+        if (near.Count == 0)
+            return;
+        foreach (var entry in near)
+            entry.Asking = true;
+        foreach (var entry in near)
+            await AskAsync(entry);
+        Changed?.Invoke();
+        // The song playing may have been waiting on this.
+        if (Now is { } now && near.Contains(now))
+            await StartAsync();
+    }
+
+    private async Task AskAsync(PlayerEntry entry)
+    {
+        try
+        {
+            var items = await _api.StartListeningAsync(new StartListen(RequestKind.Track, entry.TrackId, entry.EditionId));
+            if (items.FirstOrDefault(i => i.TrackId == entry.TrackId) is { } item)
+            {
+                entry.ListenId = item.Id;
+                entry.Update(item);
+            }
+            else
+            {
+                entry.Unplayable = true;
+                entry.Detail = "It couldn't be fetched.";
+            }
+        }
+        catch (Exception e) when (e is HttpRequestException or MelodexApiException)
+        {
+            entry.Unplayable = true;
+            entry.Detail = e.Message;
+        }
+        finally
+        {
+            entry.Asking = false;
+        }
     }
 
     /// <summary>Plays an album from a list, loading its tracks first. Albums of your own files are found too.</summary>
@@ -296,7 +417,7 @@ public sealed class Player : IAsyncDisposable
         if (await _api.GetAlbumAsync(albumId) is { } album)
             await PlayAlbumAsync(album);
         else if (await _api.GetLocalAlbumAsync(albumId) is { } own)
-            await PlayAsync(own.Tracks.Select(t => PlayerEntry.Owned(t, own)).ToList());
+            await PlayAsync(own.Tracks.Select(t => PlayerEntry.Owned(t, own)).ToList(), from: new PlaySource(PlaySourceKind.Album, own.Id, own.Title));
     }
 
     /// <summary>Fetches a track you don't have to listen to, and plays it now or after the queue.</summary>
@@ -332,19 +453,139 @@ public sealed class Player : IAsyncDisposable
         }
     }
 
+    // ---- Radio (#4) ----
+
+    /// <summary>How many songs a radio keeps queued after the one playing, and how many it asks for at a time.</summary>
+    private const int RadioAhead = 3, RadioTake = 5;
+
+    /// <summary>A radio's song skipped this soon counts against it and songs like it.</summary>
+    private const double QuickSkip = 30;
+
+    private bool _toppingUp;
+    private RadioSettings? _radioSettings;
+    private DateTime _radioSettingsAt;
+    // Songs a radio couldn't be started from (a file of your own no catalogue knows, say), so autoplay doesn't keep asking.
+    private readonly HashSet<Guid> _noRadio = [];
+
+    /// <summary>Plays a mix made for you (#5) from the song at this place; those you don't have are fetched to listen to.</summary>
+    public Task PlayMixAsync(MixDetail mix, int start = 0) =>
+        PlayAsync(mix.Songs.Select(PlayerEntry.Discovered).ToList(), start, new PlaySource(PlaySourceKind.Mix, mix.Mix.Id, mix.Mix.Name));
+
+    /// <summary>
+    /// Replaces the queue with a radio started from a song, album, artist or playlist, and plays it. It keeps itself
+    /// topped up as it plays, and never runs out.
+    /// </summary>
+    public async Task StartRadioAsync(Guid seedId)
+    {
+        Error = null;
+        try
+        {
+            if (await _api.NextRadioAsync(new RadioNext(seedId, [], RadioTake)) is not { Songs.Count: > 0 } batch)
+            {
+                Error = "There's nothing to make a radio from yet.";
+                Changed?.Invoke();
+                return;
+            }
+            await PlayAsync(batch.Songs.Select(PlayerEntry.Discovered).ToList(), from: RadioSource(seedId, batch));
+        }
+        catch (Exception e) when (e is HttpRequestException or MelodexApiException)
+        {
+            Error = e.Message;
+            Changed?.Invoke();
+        }
+    }
+
+    private static PlaySource RadioSource(Guid seedId, RadioBatch batch) => new(PlaySourceKind.Radio, seedId, $"{batch.Name} radio");
+
+    /// <summary>
+    /// Keeps a radio a few songs ahead of the one playing. A queue that isn't a radio, on its last song with nothing
+    /// repeating, carries on as one from that song when autoplay is on.
+    /// </summary>
+    private async Task TopUpAsync()
+    {
+        if (_toppingUp || _owner is null || Now is null || _queue.Count - Current - 1 >= RadioAhead)
+            return;
+        var last = _queue[^1];
+        Guid seed;
+        if (last.RadioSeed is { } radio)
+            seed = radio;
+        else if (Current == _queue.Count - 1 && Repeat == RepeatMode.Off && !_noRadio.Contains(last.TrackId) && last.FileId is null
+                 && (await RadioSettingsAsync()).Autoplay)
+            seed = last.TrackId;
+        else
+            return;
+        _toppingUp = true;
+        try
+        {
+            // What this radio has queued, so none comes again; the latest steer what's next.
+            var recent = _queue.Where(e => e.RadioSeed == seed).Select(e => e.TrackId).TakeLast(100).ToList();
+            if (last.RadioSeed is null)
+                recent.Add(last.TrackId);
+            var batch = await _api.NextRadioAsync(new RadioNext(seed, recent, RadioTake));
+            if (batch is not { Songs.Count: > 0 })
+            {
+                _noRadio.Add(seed);
+                return;
+            }
+            if (_queue.Count == 0 || !ReferenceEquals(_queue[^1], last))
+                return;
+            await AddAsync(batch.Songs.Select(PlayerEntry.Discovered).ToList(), from: RadioSource(seed, batch));
+        }
+        catch (Exception e) when (e is HttpRequestException or MelodexApiException)
+        {
+            // Tried again with the next change.
+        }
+        finally
+        {
+            _toppingUp = false;
+        }
+    }
+
+    /// <summary>This person's radio settings, asked for again every so often.</summary>
+    public async Task<RadioSettings> RadioSettingsAsync()
+    {
+        if (_radioSettings is null || DateTime.UtcNow - _radioSettingsAt > TimeSpan.FromMinutes(10))
+        {
+            _radioSettingsAt = DateTime.UtcNow;
+            try
+            {
+                _radioSettings = await _api.GetRadioSettingsAsync();
+            }
+            catch (Exception e) when (e is HttpRequestException or MelodexApiException)
+            {
+                _radioSettings ??= new RadioSettings(Autoplay: false);
+            }
+        }
+        return _radioSettings;
+    }
+
+    /// <summary>The radio settings were changed here: they count at once.</summary>
+    public void RadioSettingsChanged(RadioSettings settings) => (_radioSettings, _radioSettingsAt) = (settings, DateTime.UtcNow);
+
+    /// <summary>A radio's song skipped in its first half minute: radios steer away from it and songs like it.</summary>
+    private void NoteSkip()
+    {
+        if (_owner is not null && Now is { RadioSeed: not null, Waiting: false, Unplayable: false } now && Playing && Position < QuickSkip
+            && Duration - Position > 5)
+            _ = TellAsync(() => _api.SkipRadioSongAsync(now.TrackId));
+    }
+
     /// <summary>
     /// Replaces the queue and starts playing it. When shuffling, the song started from comes first and the rest follow
     /// in a random order; started from the beginning, all of it is in a random order.
     /// </summary>
-    public async Task PlayAsync(IReadOnlyList<PlayerEntry> entries, int start = 0)
+    public async Task PlayAsync(IReadOnlyList<PlayerEntry> entries, int start = 0, PlaySource? from = null)
     {
+        Trace($"play {entries.Count} songs from {start}: {(start >= 0 && start < entries.Count ? entries[start].Title : "")}");
         await LoadModesAsync();
+        Tag(entries, from);
         _queue.Clear();
         _queue.AddRange(entries);
         Current = entries.Count == 0 ? -1 : Math.Clamp(start, 0, entries.Count - 1);
         _ordered = null;
         _resumeAt = null;
-        if (Shuffle && Current >= 0)
+        // A radio comes in its own order: what it was started from first.
+        if (Shuffle && Current >= 0 && from?.Kind != PlaySourceKind.Radio)
         {
             _ordered = [.. _queue];
             var first = start > 0 ? _queue[Current] : null;
@@ -359,9 +600,10 @@ public sealed class Player : IAsyncDisposable
     }
 
     /// <summary>Adds to the end of the queue, or after what's playing, starting it if nothing's playing.</summary>
-    public async Task AddAsync(IReadOnlyList<PlayerEntry> entries, bool next = false)
+    public async Task AddAsync(IReadOnlyList<PlayerEntry> entries, bool next = false, PlaySource? from = null)
     {
         await LoadModesAsync();
+        Tag(entries, from);
         if (next && Now is { } now)
         {
             _queue.InsertRange(Current + 1, entries);
@@ -378,6 +620,15 @@ public sealed class Player : IAsyncDisposable
             return;
         }
         Changed?.Invoke();
+    }
+
+    // Where the songs were played from, for those that don't already say.
+    private static void Tag(IReadOnlyList<PlayerEntry> entries, PlaySource? from)
+    {
+        if (from is null)
+            return;
+        foreach (var entry in entries)
+            entry.From ??= from;
     }
 
     /// <summary>
@@ -444,12 +695,24 @@ public sealed class Player : IAsyncDisposable
     }
 
     /// <summary>On to the next song, or round to the first when repeating the queue.</summary>
-    public Task NextAsync() => JumpAsync(Current + 1 >= _queue.Count && Repeat != RepeatMode.Off ? 0 : Current + 1);
+    public Task NextAsync()
+    {
+        Trace("next");
+        NoteSkip();
+        return JumpAsync(Current + 1 >= _queue.Count && Repeat != RepeatMode.Off ? 0 : Current + 1);
+    }
 
     /// <summary>Back to the start of this track, or to the one before if it's only just started.</summary>
     public async Task PreviousAsync()
     {
-        if (Position > 3 && _audio is not null)
+        Trace("previous");
+        if (Now is null)
+        {
+            // The queue ran out: back to its last song.
+            if (_queue.Count > 0)
+                await JumpAsync(_queue.Count - 1);
+        }
+        else if (Position > 3 && _audio is not null)
             await SeekAsync(0);
         else
             await JumpAsync(Current == 0 && Repeat != RepeatMode.Off ? _queue.Count - 1 : Math.Max(Current - 1, 0));
@@ -466,6 +729,9 @@ public sealed class Player : IAsyncDisposable
         if (index != Current)
             _resumeAt = null;
         Current = index;
+        Trace($"jump to {index}: {Now?.Title}");
+        // Shown chosen at once, while it's found: quick skips each show, rather than all at once when they're done.
+        Changed?.Invoke();
         await StartAsync();
     }
 
@@ -550,8 +816,45 @@ public sealed class Player : IAsyncDisposable
     private PlayerEntry? _prepared;
     private int _preparedToken;
     private double? _preparedLength;
-    private GaplessPlayback? _gapless;
-    private DateTime _gaplessAt;
+    private PlaybackSettings? _playback;
+    private DateTime _playbackAt;
+
+    // Playback's settings, asked for again every so often, or once they're saved here.
+    private async Task<PlaybackSettings> PlaybackAsync()
+    {
+        if (_playback is null || DateTime.UtcNow - _playbackAt > TimeSpan.FromMinutes(10))
+        {
+            _playbackAt = DateTime.UtcNow;
+            try
+            {
+                _playback = (await _api.GetPlaybackAsync());
+            }
+            catch (Exception e) when (e is HttpRequestException or MelodexApiException)
+            {
+                _playback ??= new PlaybackSettings { Gapless = GaplessPlayback.Off };
+            }
+        }
+        return _playback;
+    }
+
+    /// <summary>Playback's settings were saved: they count from the next song.</summary>
+    public void PlaybackChanged(PlaybackSettings settings) => (_playback, _playbackAt) = (settings, DateTime.UtcNow);
+
+    /// <summary>How much the song's volume is turned down, or up, to even it out, as the settings say: 1 to leave it.</summary>
+    private double Level(PlayerEntry entry)
+    {
+        var levelling = _playback?.Levelling ?? VolumeLevelling.Track;
+        if (levelling == VolumeLevelling.Off || entry.Gain is not { } gain)
+            return 1;
+        var (db, peak) = levelling == VolumeLevelling.Album && gain.AlbumGain is not null || gain.TrackGain is null
+            ? (gain.AlbumGain, gain.AlbumPeak)
+            : (gain.TrackGain, gain.TrackPeak);
+        if (db is null)
+            return 1;
+        // Never so far up that its loudest moment is past full scale.
+        var factor = Math.Pow(10, db.Value / 20);
+        return peak is > 0 ? Math.Min(factor, 1 / peak.Value) : factor;
+    }
 
     /// <summary>The song to load ahead, if the settings say this one and the next run into each other.</summary>
     private PlayerEntry? GaplessNext(GaplessPlayback gapless)
@@ -569,19 +872,7 @@ public sealed class Player : IAsyncDisposable
     {
         if (_audio is null)
             return;
-        if (_gapless is null || DateTime.UtcNow - _gaplessAt > TimeSpan.FromMinutes(10))
-        {
-            _gaplessAt = DateTime.UtcNow;
-            try
-            {
-                _gapless = (await _api.GetPlaybackAsync()).Gapless;
-            }
-            catch (Exception e) when (e is HttpRequestException or MelodexApiException)
-            {
-                _gapless ??= GaplessPlayback.Off;
-            }
-        }
-        var next = GaplessNext(_gapless.Value);
+        var next = GaplessNext((await PlaybackAsync()).Gapless);
         if (ReferenceEquals(next, _prepared))
             return;
         _prepared = next;
@@ -602,7 +893,7 @@ public sealed class Player : IAsyncDisposable
                 return;
             }
             _preparedLength = length;
-            await _audio.InvokeVoidAsync("prepare", url, new { title = next.Title, artist = next.ArtistCredit, album = next.AlbumTitle, cover = next.CoverUrl }, token, length);
+            await _audio.InvokeVoidAsync("prepare", url, Meta(next), token, length, Level(next));
         }
         catch (JSException)
         {
@@ -628,7 +919,8 @@ public sealed class Player : IAsyncDisposable
     private async Task WarmNextAsync()
     {
         var next = Repeat == RepeatMode.One ? -1 : Current + 1 < _queue.Count ? Current + 1 : Repeat == RepeatMode.All ? 0 : -1;
-        if (next < 0 || next == Current || _queue[next] is not { Unplayable: false } entry)
+        // A held original has no bars of its own to make.
+        if (next < 0 || next == Current || _queue[next] is not { Unplayable: false, HeldId: null } entry)
             return;
         try
         {
@@ -636,7 +928,7 @@ public sealed class Player : IAsyncDisposable
                 ? (await _api.GetListeningAsync(id))?.StreamUrl
                 : (await (entry.FileId is { } file ? _api.GetFilePlayInfoAsync(file) : _api.GetPlayInfoAsync(entry.TrackId, entry.EditionId)))?.StreamUrl;
             if (url is not null)
-                await _api.WarmBarsAsync(url);
+                await _api.WarmSpectrumAsync(url);
         }
         catch (Exception e) when (e is HttpRequestException or MelodexApiException or TaskCanceledException)
         {
@@ -649,50 +941,68 @@ public sealed class Player : IAsyncDisposable
     {
         // A newer start (a click, or the next track) wins over one still waiting on the API.
         var attempt = ++_starting;
-        while (Now is { } entry)
+        _choosing = attempt;
+        try
         {
-            var (url, mediaType, length) = await SourceAsync(entry);
-            if (attempt != _starting)
-                return;
-            if (url is not null)
+            while (Now is { } entry)
             {
-                var audio = await AudioAsync();
-                if (await audio.InvokeAsync<bool>("canPlay", mediaType))
+                var sourcing = SourceAsync(entry);
+                // Shown at its start while it's found, the song before stopped: left playing, quick skips each played a
+                // moment of a song passed by, whose own was found first.
+                if (!sourcing.IsCompleted && _audio is not null)
+                    await _audio.InvokeVoidAsync("hold", Meta(entry), entry.DurationSeconds);
+                var (url, mediaType, length) = await sourcing;
+                if (attempt != _starting)
+                    return;
+                Trace($"{entry.Title}: {(url is null ? "no stream" : "a stream")}{(entry.Waiting ? ", waiting" : "")}{(entry.Unplayable ? $", unplayable: {entry.Detail}" : "")}");
+                if (url is not null)
                 {
-                    Position = 0;
-                    _length = length;
-                    Duration = length ?? entry.DurationSeconds ?? 0;
-                    // Loaded ahead again as it plays: a start of the next song that this overtook took the spare with it.
-                    _prepared = null;
-                    await audio.InvokeVoidAsync("load", url, new { title = entry.Title, artist = entry.ArtistCredit, album = entry.AlbumTitle, cover = entry.CoverUrl }, length);
-                    if (_visualising)
-                        _ = WarmNextAsync();
-                    if (_resumeAt is { } at)
+                    var audio = await AudioAsync();
+                    if (await audio.InvokeAsync<bool>("canPlay", mediaType))
                     {
-                        Position = at;
-                        await audio.InvokeVoidAsync("seek", at);
+                        Position = 0;
+                        _length = length;
+                        Duration = length ?? entry.DurationSeconds ?? 0;
+                        // Loaded ahead again as it plays: a start of the next song that this overtook took the spare with it.
+                        _prepared = null;
+                        Begin(entry, _resumeAt ?? 0);
+                        await PlaybackAsync();
+                        await audio.InvokeVoidAsync("load", url, Meta(entry), length, Level(entry));
+                        if (_visualising)
+                            _ = WarmNextAsync();
+                        if (_resumeAt is { } at)
+                        {
+                            Position = at;
+                            await audio.InvokeVoidAsync("seek", at);
+                        }
+                        _resumeAt = null;
+                        break;
                     }
-                    _resumeAt = null;
+                    entry.Unplayable = true;
+                    entry.Detail = $"Your browser can't play this file ({mediaType}).";
+                }
+                if (entry.Waiting)
+                {
+                    // Paused here until the server says it's ready; polling too, in case events are down. It's shown as what's
+                    // playing meanwhile, the phone's controls too.
+                    if (_audio is not null)
+                        await _audio.InvokeVoidAsync("hold", Meta(entry), entry.DurationSeconds);
+                    Playing = false;
+                    _poll ??= new Timer(_ => _ = RefreshListeningAsync(), null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
                     break;
                 }
-                entry.Unplayable = true;
-                entry.Detail = $"Your browser can't play this file ({mediaType}).";
+                if (Current + 1 >= _queue.Count)
+                {
+                    await StopAsync();
+                    return;
+                }
+                Current++;
             }
-            if (entry.Waiting)
-            {
-                // Paused here until the server says it's ready; polling too, in case events are down.
-                if (_audio is not null)
-                    await _audio.InvokeVoidAsync("stop");
-                Playing = false;
-                _poll ??= new Timer(_ => _ = RefreshListeningAsync(), null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
-                break;
-            }
-            if (Current + 1 >= _queue.Count)
-            {
-                await StopAsync();
-                return;
-            }
-            Current++;
+        }
+        finally
+        {
+            if (_choosing == attempt)
+                _choosing = 0;
         }
         Changed?.Invoke();
     }
@@ -708,7 +1018,10 @@ public sealed class Player : IAsyncDisposable
         if (!_fetching.TryGetValue(entry, out var fetching))
         {
             fetching = FetchAndKeepAsync(entry);
-            _fetching.AddOrUpdate(entry, fetching);
+            // One that's answered already (a song not yet asked for has nothing to fetch) has forgotten itself: kept, its
+            // answer would be given for ever, and the song passed over once it could play.
+            if (!fetching.IsCompleted)
+                _fetching.AddOrUpdate(entry, fetching);
         }
         return await fetching;
     }
@@ -758,6 +1071,9 @@ public sealed class Player : IAsyncDisposable
 
     private async Task<(string? Url, string? MediaType, double? Length)> FetchSourceAsync(PlayerEntry entry)
     {
+        // Asked for when it's near the song playing, and played once it's fetched.
+        if (entry.Unfetched)
+            return (null, null, null);
         try
         {
             if (entry.ListenId is { } id)
@@ -774,13 +1090,17 @@ public sealed class Player : IAsyncDisposable
                     return (null, null, null);
                 // Added since: play it from the library.
             }
-            if (await (entry.FileId is { } file ? _api.GetFilePlayInfoAsync(file) : _api.GetPlayInfoAsync(entry.TrackId, entry.EditionId)) is { } play)
+            var info = entry.HeldId is { } held ? _api.GetHeldPlayInfoAsync(held)
+                : entry.FileId is { } file ? _api.GetFilePlayInfoAsync(file)
+                : _api.GetPlayInfoAsync(entry.TrackId, entry.EditionId);
+            if (await info is { } play)
             {
                 entry.DurationSeconds = play.DurationSeconds ?? entry.DurationSeconds;
+                entry.Gain = play.Gain;
                 return (play.StreamUrl, play.MediaType, play.DurationSeconds);
             }
             entry.Unplayable = true;
-            entry.Detail = "It's no longer in your library.";
+            entry.Detail = entry.HeldId is null ? "It's no longer in your library." : "It's been deleted or put back.";
         }
         catch (HttpRequestException e)
         {
@@ -792,6 +1112,7 @@ public sealed class Player : IAsyncDisposable
 
     private async Task StopAsync()
     {
+        Trace("stop");
         _starting++;
         Current = -1;
         Playing = false;
@@ -803,8 +1124,33 @@ public sealed class Player : IAsyncDisposable
         Changed?.Invoke();
     }
 
-    /// <summary>Whether songs can run into each other in this browser: not on iPhones and iPads (#107).</summary>
+    /// <summary>Whether songs can run into each other in this browser: not on iPhones and iPads before iOS 17.1 (#107, #109).</summary>
     public async Task<bool> GaplessWorksAsync() => await (await AudioAsync()).InvokeAsync<bool>("gaplessWorks");
+
+    /// <summary>Whether songs' volume can be evened out in this browser: not on iPhones and iPads, whose volume is the phone's own (#23).</summary>
+    public async Task<bool> VolumeWorksAsync() => await (await AudioAsync()).InvokeAsync<bool>("volumeWorks");
+
+    // What the phone's controls and the script are told of a song.
+    private static object Meta(PlayerEntry entry) => new { title = entry.Title, artist = entry.ArtistCredit, album = entry.AlbumTitle, cover = entry.CoverUrl };
+
+    // The player's steps, in the trail the script keeps of a phone's stream, put in the server's log if the stream goes
+    // wrong there (#109).
+    private void Trace(string step)
+    {
+        if (_audio is { } audio)
+            _ = CallQuietlyAsync(audio, "trace", step);
+    }
+
+    private static async Task CallQuietlyAsync(IJSObjectReference audio, string name, string text)
+    {
+        try
+        {
+            await audio.InvokeVoidAsync(name, text);
+        }
+        catch (Exception e) when (e is JSException or JSDisconnectedException or ObjectDisposedException or TaskCanceledException)
+        {
+        }
+    }
 
     private async Task<IJSObjectReference> AudioAsync()
     {
@@ -823,6 +1169,8 @@ public sealed class Player : IAsyncDisposable
     {
         if (type is "listen" or "connected")
             _ = RefreshListeningAsync();
+        if (type is "queue" or "connected")
+            _ = PickUpAsync();
     }
 
     private async Task RefreshListeningAsync()
@@ -846,7 +1194,7 @@ public sealed class Player : IAsyncDisposable
         foreach (var entry in _queue)
             if (entry.ListenId is { } id && byId.TryGetValue(id, out var item))
                 entry.Update(item);
-        if (!_queue.Any(e => e.Waiting))
+        if (!_queue.Any(e => e.ListenId is not null && e.Waiting))
             StopPolling();
         if (wasWaiting && Now is { Waiting: false })
             await StartAsync();
@@ -871,10 +1219,11 @@ public sealed class Player : IAsyncDisposable
         else if (duration > 0)
             Duration = duration;
         TimeChanged?.Invoke();
-        // Where it's got to is kept every few seconds, to pick up from after a reload.
-        if ((int)position / 5 != _savedSecond)
+        Hear(position);
+        // Where it's got to is kept every so often, to pick up from after a reload or on a phone.
+        if ((int)position / 15 != _savedSecond)
         {
-            _savedSecond = (int)position / 5;
+            _savedSecond = (int)position / 15;
             _ = SaveAsync();
         }
     }
@@ -893,14 +1242,77 @@ public sealed class Player : IAsyncDisposable
         _ => Task.CompletedTask,
     };
 
-    // ---- Kept per person in this browser ----
+    // ---- Listening history (#2) ----
 
+    // The song being listened to, how much of it has been heard, and where it had got to; and whether it's been recorded.
+    private PlayerEntry? _hearing;
+    private double _heard;
+    private double _heardTo;
+    private bool _recorded;
+
+    /// <summary>A song started, from the start or picked up part way: it's playing now, and counts once enough is heard.</summary>
+    private void Begin(PlayerEntry entry, double at)
+    {
+        (_hearing, _heard, _heardTo, _recorded) = (entry, 0, at, false);
+        if (_owner is not null)
+            _ = TellAsync(() => _api.SetNowPlayingAsync(PlayOf(entry, DateTime.UtcNow)));
+    }
+
+    /// <summary>
+    /// Counts what's been heard, not where it's got to, so a seek doesn't make a play; once it's half the song or four
+    /// minutes, it's a play.
+    /// </summary>
+    private void Hear(double position)
+    {
+        if (_hearing is not { } entry || !ReferenceEquals(entry, Now))
+            return;
+        var step = position - _heardTo;
+        _heardTo = position;
+        // A jump either way is a seek; the time comes about four times a second as it plays.
+        if (step is > 0 and < 2 && Playing)
+            _heard += step;
+        if (_recorded || _owner is null || entry.HeldId is not null || Duration <= 0 || _heard < Math.Min(Duration / 2, 240))
+            return;
+        _recorded = true;
+        var started = DateTime.UtcNow.AddSeconds(-position);
+        _ = TellAsync(() => _api.RecordPlayAsync(PlayOf(entry, started)));
+    }
+
+    private RecordPlay PlayOf(PlayerEntry e, DateTime at) => new(
+        e.TrackId, e.FileId, e.Title, e.ArtistCredit, e.ArtistId, e.AlbumId, e.AlbumTitle, e.CoverUrl, e.DurationSeconds ?? (Duration > 0 ? Duration : null),
+        at, e.From);
+
+    private static async Task TellAsync(Func<Task> call)
+    {
+        try
+        {
+            await call();
+        }
+        catch (Exception e) when (e is HttpRequestException or MelodexApiException)
+        {
+            // Someone who may not listen keeps no history; and one lost play isn't worth bothering anyone with.
+        }
+    }
+
+    // ---- Kept per person, on the server ----
+
+    // Where the queue was kept before it moved to the server (#7): read once, to move it there.
     private sealed record Saved(List<PlayerEntry> Queue, int Current, double Position, List<int>? Ordered);
 
     private string SavedKey => $"player.queue.{_owner:N}";
 
+    // What was saved or picked up last, so the same isn't saved again and a queue isn't sent back where it came from;
+    // and when this browser saved it, so its own save isn't taken for another's.
+    private string? _lastKept;
+    private DateTime? _savedAt;
+    // Pick-ups started, so only the latest is taken up (#232).
+    private int _pickUps;
+    private Task? _saving;
+    private bool _saveAgain;
+
     /// <summary>
-    /// Picks up the queue this person left in this browser, paused where they were, and starts the keyboard shortcuts.
+    /// Picks up the queue this person left, here, in another browser or in a Subsonic player, paused where they were,
+    /// and starts the keyboard shortcuts.
     /// </summary>
     public async Task AttachAsync(Guid? userId)
     {
@@ -911,25 +1323,144 @@ public sealed class Player : IAsyncDisposable
         await LoadModesAsync();
         if (_queue.Count > 0)
             return;
+        if (await LoadQueueAsync() is { } queue)
+        {
+            Adopt(queue);
+            return;
+        }
+        // Kept in this browser before: moved to the server now.
         var saved = await _prefs.GetAsync<Saved?>(SavedKey, null);
+        await _prefs.SetAsync<Saved?>(SavedKey, null);
         if (saved is not { Queue.Count: > 0 } || saved.Current < 0 || saved.Current >= saved.Queue.Count)
             return;
-        _queue.AddRange(saved.Queue);
-        // The order it was given in, while shuffled, as places in the queue.
-        _ordered = saved.Ordered?.Where(i => i >= 0 && i < _queue.Count).Select(i => _queue[i]).ToList();
-        Current = saved.Current;
-        Position = saved.Position;
-        Duration = Now!.DurationSeconds ?? 0;
-        _resumeAt = saved.Position;
-        Changed?.Invoke();
+        Adopt(saved.Queue, saved.Current, saved.Position, saved.Ordered);
+        await SaveAsync();
     }
 
-    private async Task SaveAsync()
+    private async Task<PlayQueue?> LoadQueueAsync()
+    {
+        try
+        {
+            return await _api.GetPlayQueueAsync();
+        }
+        catch (Exception e) when (e is HttpRequestException or MelodexApiException)
+        {
+            // Someone who may not listen has none.
+            return null;
+        }
+    }
+
+    private void Adopt(PlayQueue queue)
+    {
+        _lastKept = Kept(queue.Items, queue.Current, queue.Position, queue.Ordered);
+        Adopt(queue.Items.Select(Entry).ToList(), queue.Current, queue.Position, queue.Ordered);
+    }
+
+    private void Adopt(List<PlayerEntry> entries, int current, double position, IReadOnlyList<int>? ordered)
+    {
+        _queue.Clear();
+        _queue.AddRange(entries);
+        // The order it was given in, while shuffled, as places in the queue.
+        _ordered = ordered?.Where(i => i >= 0 && i < _queue.Count).Select(i => _queue[i]).ToList();
+        Current = current >= 0 && current < _queue.Count ? current : _queue.Count > 0 ? 0 : -1;
+        Position = position;
+        Duration = Now?.DurationSeconds ?? 0;
+        _resumeAt = Now is null ? null : position;
+        _length = null;
+        Changed?.Invoke();
+        _ = RefreshListeningAsync();
+    }
+
+    /// <summary>
+    /// The queue was saved somewhere: picked up here unless something's playing, so a phone can carry on from where the
+    /// browser left off and the browser from the phone, without either interrupting the other.
+    /// </summary>
+    private async Task PickUpAsync()
+    {
+        if (_owner is null || Playing || _starting > 0)
+            return;
+        // A tab in the background can be held back from taking up the answers till it's shown again, then take them up
+        // one after another: each but the latest is out of date, and would replay another device's playback (#232).
+        var pickUp = ++_pickUps;
+        var queue = await LoadQueueAsync();
+        if (pickUp != _pickUps || Playing || queue is not null && queue.ChangedAt == _savedAt)
+            return;
+        if (queue is null)
+        {
+            if (_queue.Count == 0)
+                return;
+            _lastKept = Kept([], -1, 0, null);
+            await StopForPickUpAsync();
+            Adopt([], -1, 0, null);
+            return;
+        }
+        if (Kept(queue.Items, queue.Current, queue.Position, queue.Ordered) == _lastKept)
+            return;
+        await StopForPickUpAsync();
+        if (pickUp == _pickUps)
+            Adopt(queue);
+    }
+
+    // What's loaded in the audio element belongs to the queue being replaced.
+    private async Task StopForPickUpAsync()
+    {
+        if (_audio is not null)
+            await _audio.InvokeVoidAsync("stop");
+    }
+
+    private static PlayQueueItem Item(PlayerEntry e) => new(
+        e.TrackId, e.Title, e.ArtistCredit, e.FileId, e.EditionId, e.ArtistId, e.AlbumId, e.AlbumTitle, e.CoverUrl, e.DurationSeconds, e.Missing, e.ListenId,
+        e.From);
+
+    private static PlayerEntry Entry(PlayQueueItem i) => new()
+    {
+        TrackId = i.TrackId, Title = i.Title, ArtistCredit = i.ArtistCredit, FileId = i.FileId, EditionId = i.EditionId, ArtistId = i.ArtistId,
+        AlbumId = i.AlbumId, AlbumTitle = i.AlbumTitle, CoverUrl = i.CoverUrl, DurationSeconds = i.DurationSeconds, Missing = i.Missing, ListenId = i.ListenId,
+        From = i.From,
+    };
+
+    // A queue as it's kept, to tell whether it's changed: where in a song is to the second.
+    private static string Kept(IReadOnlyList<PlayQueueItem> items, int current, double position, IReadOnlyList<int>? ordered) =>
+        System.Text.Json.JsonSerializer.Serialize(new { items, current, position = Math.Floor(position), ordered }, MelodexJson.Options);
+
+    /// <summary>Keeps the queue on the server, once whatever's being saved now has been.</summary>
+    private Task SaveAsync()
     {
         if (_owner is null)
-            return;
-        var ordered = _ordered?.Select(e => _queue.IndexOf(e)).ToList();
-        await _prefs.SetAsync(SavedKey, _queue.Count == 0 ? null : new Saved([.. _queue], Current, _resumeAt ?? Position, ordered));
+            return Task.CompletedTask;
+        if (_saving is { IsCompleted: false })
+        {
+            _saveAgain = true;
+            return _saving;
+        }
+        return _saving = SaveWhileChangedAsync();
+    }
+
+    private async Task SaveWhileChangedAsync()
+    {
+        do
+        {
+            _saveAgain = false;
+            // Changes come in bursts: one save for each.
+            await Task.Delay(300);
+            var items = _queue.Select(Item).ToList();
+            var current = _queue.Count == 0 ? -1 : Current;
+            var position = _resumeAt ?? Position;
+            var ordered = _ordered?.Select(e => _queue.IndexOf(e)).ToList();
+            var kept = Kept(items, current, position, ordered);
+            if (kept == _lastKept)
+                continue;
+            try
+            {
+                var saved = await _api.SavePlayQueueAsync(new SavePlayQueue(items, current, position, ordered));
+                _lastKept = kept;
+                _savedAt = saved?.ChangedAt;
+            }
+            catch (Exception e) when (e is HttpRequestException or MelodexApiException)
+            {
+                // Tried again with the next change.
+            }
+        } while (_saveAgain);
     }
 
     [JSInvokable]
@@ -947,6 +1478,9 @@ public sealed class Player : IAsyncDisposable
     [JSInvokable]
     public Task OnAdvanced(int token)
     {
+        Trace($"advanced to {token} (prepared {_preparedToken}){(_choosing != 0 ? ", ignored while choosing" : "")}");
+        if (_choosing != 0)
+            return Task.CompletedTask;
         if (token != _preparedToken || _prepared is not { } entry || _queue.IndexOf(entry) is var index && index < 0)
             return NextAsync();
         _starting++;
@@ -955,17 +1489,25 @@ public sealed class Player : IAsyncDisposable
         Position = 0;
         _length = _preparedLength;
         Duration = _preparedLength ?? entry.DurationSeconds ?? 0;
+        Begin(entry, 0);
         Changed?.Invoke();
         return Task.CompletedTask;
     }
 
     /// <summary>A song finished: the same again when repeating one, otherwise the next.</summary>
     [JSInvokable]
-    public Task OnEnded() => Repeat == RepeatMode.One && Now is not null ? StartAsync() : NextAsync();
+    public Task OnEnded()
+    {
+        Trace($"ended {Now?.Title}{(_choosing != 0 ? ", ignored while choosing" : "")}");
+        return _choosing != 0 ? Task.CompletedTask : Repeat == RepeatMode.One && Now is not null ? StartAsync() : NextAsync();
+    }
 
     [JSInvokable]
     public Task OnError(string message)
     {
+        Trace($"error {message}{(_choosing != 0 ? ", ignored while choosing" : "")}");
+        if (_choosing != 0)
+            return Task.CompletedTask;
         if (Now is { } entry)
         {
             entry.Unplayable = true;
@@ -976,7 +1518,11 @@ public sealed class Player : IAsyncDisposable
     }
 
     [JSInvokable]
-    public Task OnRemote(string action) => action == "next" ? NextAsync() : PreviousAsync();
+    public Task OnRemote(string action)
+    {
+        Trace($"remote {action}");
+        return action == "next" ? NextAsync() : PreviousAsync();
+    }
 
     public async ValueTask DisposeAsync()
     {

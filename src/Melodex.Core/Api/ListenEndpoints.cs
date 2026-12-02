@@ -44,36 +44,55 @@ public static class ListenEndpoints
             .WithName("GetListening").WithSummary("One listen-now track, with a fresh stream URL while it's playable.")
             .Produces<ListenNowInfo>().Produces(StatusCodes.Status404NotFound);
 
-        listen.MapGet("/{id:guid}/stream", async (Guid id, long? exp, string? sig, [FromQuery(Name = "as")] string? asked, HttpContext http,
-                MelodexDbContext db, ListenNowService service, StreamSigner signer, WebmCopies webm, CancellationToken ct) =>
+        listen.MapGet("/{id:guid}/stream", async (Guid id, long? exp, string? sig, [FromQuery(Name = "as")] string? asked, string? keep, HttpContext http,
+                MelodexDbContext db, ListenNowService service, StreamSigner signer, StreamCopies copies, CancellationToken ct) =>
             {
                 if (!signer.Verify(ListenNowService.StreamPath(id), exp ?? 0, sig))
                     return Results.StatusCode(StatusCodes.Status403Forbidden);
                 if (await db.ListenNowItems.FindAsync([id], ct) is not { } item || service.FullPath(item) is not { } file || !File.Exists(file))
                     return Results.NotFound();
                 await service.TouchAsync(item, ct);
-                return await webm.ServeAsync(file, item.Codec, asked, ct);
+                return await copies.ServeAsync(file, item.Codec, asked, keep, ct);
             })
             .AllowAnyone()
             .WithName("StreamListening")
             .WithSummary("The file, with range requests for seeking. Needs the signature from its stream URL. Each play keeps it for the expiry setting from then. "
-                + "With as=webm, Opus in an Ogg file comes in WebM instead, for Safari, which gets its time wrong.")
+                + "With as=webm, Opus in an Ogg file comes in WebM instead, for Safari, which gets its time wrong. "
+                + "With as=mp4, the song comes in fragmented MP4, for Media Source Extensions: its own sound if it's AAC or named in keep (such as keep=flac,opus), otherwise AAC.")
             .Produces(StatusCodes.Status200OK).Produces(StatusCodes.Status206PartialContent).Produces(StatusCodes.Status403Forbidden).Produces(StatusCodes.Status404NotFound);
 
-        listen.MapGet("/{id:guid}/bars", async (Guid id, long? exp, string? sig, bool? warm, HttpContext http, MelodexDbContext db, ListenNowService service,
-                StreamSigner signer, BarsMaker maker, SettingsService settings, CancellationToken ct) =>
+        foreach (var version in new[] { 2, 1 })
+            listen.MapGet(version == 2 ? "/{id:guid}/spectrum" : "/{id:guid}/bars", async (Guid id, long? exp, string? sig, bool? warm, int? bands,
+                    HttpContext http, MelodexDbContext db, ListenNowService service, StreamSigner signer, SpectrumMaker maker, SettingsService settings,
+                    CancellationToken ct) =>
+                {
+                    if (!signer.Verify(ListenNowService.StreamPath(id), exp ?? 0, sig))
+                        return Results.StatusCode(StatusCodes.Status403Forbidden);
+                    if (await db.ListenNowItems.FindAsync([id], ct) is not { } item || service.FullPath(item) is not { } file || !File.Exists(file))
+                        return Results.NotFound();
+                    return await SpectrumAsync(file, null, version, bands, warm == true, http, maker, settings, ct);
+                })
+                .AllowAnyone()
+                .WithName(version == 2 ? "GetListeningSpectrum" : "GetListeningBars")
+                .WithSummary((version == 2 ? SpectrumSummary : BarsSummary) + " Needs the signature from its stream URL.")
+                .Produces(StatusCodes.Status200OK, contentType: "application/octet-stream").Produces(StatusCodes.Status202Accepted)
+                .Produces(StatusCodes.Status403Forbidden).Produces(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status503ServiceUnavailable)
+                .ProducesProblem(StatusCodes.Status400BadRequest);
+
+        listen.MapGet("/{id:guid}/lyrics", async (Guid id, MelodexDbContext db, ListenNowService service, ListenNowLyrics lyrics, CancellationToken ct) =>
             {
-                if (!signer.Verify(ListenNowService.StreamPath(id), exp ?? 0, sig))
-                    return Results.StatusCode(StatusCodes.Status403Forbidden);
-                if (await db.ListenNowItems.FindAsync([id], ct) is not { } item || service.FullPath(item) is not { } file || !File.Exists(file))
+                if (await db.ListenNowItems.FindAsync([id], ct) is not { } item)
                     return Results.NotFound();
-                return await BarsAsync(file, null, warm == true, http, maker, settings, ct);
+                if (lyrics.IsLooking(id))
+                    return Results.Accepted();
+                // Found beside it, or in its own tags.
+                return Results.Ok(service.FullPath(item) is { } file && File.Exists(file)
+                    ? LyricsFiles.Lyrics(file)
+                    : new TrackLyrics(LyricsKind.None, [], null));
             })
-            .AllowAnyone()
-            .WithName("GetListeningBars")
-            .WithSummary(BarsSummary + " Needs the signature from its stream URL.")
-            .Produces(StatusCodes.Status200OK, contentType: "application/octet-stream").Produces(StatusCodes.Status202Accepted)
-            .Produces(StatusCodes.Status403Forbidden).Produces(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+            .WithName("GetListeningLyrics")
+            .WithSummary("A song's lyrics while it's fetched to listen to: 202 while they're still being looked for, after it's ready to play.")
+            .Produces<TrackLyrics>().Produces(StatusCodes.Status202Accepted).Produces(StatusCodes.Status404NotFound);
 
         listen.MapPost("/{id:guid}/add", async (Guid id, MelodexDbContext db, ListenNowService service, CancellationToken ct) =>
             {
@@ -118,12 +137,14 @@ public static class ListenEndpoints
 
         api.MapGet("/tracks/{id:guid}/play", async (Guid id, Guid? edition, MelodexDbContext db, StreamSigner signer, CancellationToken ct) =>
             {
-                var file = await db.LibraryFiles.Where(f => f.TrackId == id)
-                    .OrderByDescending(f => edition != null && f.EditionId == edition).ThenBy(f => f.Path)
+                // Its own file first, else one of a recording sharing an ISRC with it (#261).
+                var same = (await SameSong.RecordingsAsync(db, [id], ct))[id];
+                var file = await db.LibraryFiles.Where(f => f.TrackId != null && same.Contains(f.TrackId.Value))
+                    .OrderByDescending(f => f.TrackId == id).ThenByDescending(f => edition != null && f.EditionId == edition).ThenBy(f => f.Path)
                     .Select(f => new
                     {
                         f.Id, f.Path, f.Duration, f.EditionId, f.Track!.Title, f.Track.ArtistCredit, f.Track.ArtistId,
-                        AlbumId = (Guid?)f.Edition!.AlbumId, AlbumTitle = f.Edition.Album.Title,
+                        AlbumId = (Guid?)f.Edition!.AlbumId, AlbumTitle = f.Edition.Album.Title, f.TrackGain, f.TrackPeak, f.AlbumGain, f.AlbumPeak,
                     })
                     .FirstOrDefaultAsync(ct);
                 if (file is null)
@@ -131,7 +152,10 @@ public static class ListenEndpoints
                 var codec = MediaTypes.CodecFor(file.Path);
                 return Results.Ok(new PlayInfo(id, file.Id, file.Title, file.ArtistCredit, file.ArtistId, file.AlbumId, file.AlbumTitle,
                     file.AlbumId is { } album ? LibraryView.CoverUrl(album, file.EditionId) : null, file.Duration?.TotalSeconds,
-                    codec, MediaTypes.For(file.Path, codec), signer.Sign(LibraryStreamPath(file.Id))));
+                    codec, MediaTypes.For(file.Path, codec), signer.Sign(LibraryStreamPath(file.Id)))
+                {
+                    Gain = new SongGain(file.TrackGain, file.TrackPeak, file.AlbumGain, file.AlbumPeak),
+                });
             })
             .WithTags("Library")
             .RequireScope(Scopes.Listen).WithName("PlayTrack").WithSummary("How to play a track you have: a signed stream URL for its file in your music folder. 404 if you don't have it.")
@@ -149,7 +173,10 @@ public static class ListenEndpoints
                 return Results.Ok(new PlayInfo(file.TrackId ?? file.Id, file.Id, file.Track?.Title ?? tags.Title ?? Path.GetFileNameWithoutExtension(file.Path),
                     file.Track?.ArtistCredit ?? tags.Artist ?? tags.AlbumArtist ?? "", file.Track?.ArtistId, album?.Id, album?.Title ?? tags.Album,
                     album is not null ? LibraryView.CoverUrl(album.Id, file.EditionId) : LocalMusic.CoverUrl(file.Id),
-                    (file.Duration ?? file.Track?.Duration)?.TotalSeconds, codec, MediaTypes.For(file.Path, codec), signer.Sign(LibraryStreamPath(file.Id))));
+                    (file.Duration ?? file.Track?.Duration)?.TotalSeconds, codec, MediaTypes.For(file.Path, codec), signer.Sign(LibraryStreamPath(file.Id)))
+                {
+                    Gain = new SongGain(file.TrackGain, file.TrackPeak, file.AlbumGain, file.AlbumPeak),
+                });
             })
             .WithTags("Library")
             .RequireScope(Scopes.Listen).WithName("PlayFile")
@@ -157,32 +184,35 @@ public static class ListenEndpoints
                          + "Its track ID is the file's own when it isn't matched.")
             .Produces<PlayInfo>().Produces(StatusCodes.Status404NotFound);
 
-        api.MapGet("/library/files/{id:guid}/bars", async (Guid id, long? exp, string? sig, bool? warm, HttpContext http, MelodexDbContext db,
-                StreamSigner signer, BarsMaker maker, SettingsService settings, Microsoft.Extensions.Options.IOptions<MelodexOptions> options, CancellationToken ct) =>
-            {
-                if (!signer.Verify(LibraryStreamPath(id), exp ?? 0, sig))
-                    return Results.StatusCode(StatusCodes.Status403Forbidden);
-                if (await db.LibraryFiles.FindAsync([id], ct) is not { } row)
-                    return Results.NotFound();
-                var root = Path.GetFullPath(options.Value.LibraryPath);
-                var file = Path.GetFullPath(Path.Combine(root, row.Path));
-                if (!file.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal) || !File.Exists(file))
-                    return Results.NotFound();
-                return await BarsAsync(file, BarsFile.SidecarOf(file), warm == true, http, maker, settings, ct);
-            })
-            .WithTags("Library")
-            .AllowAnyone()
-            .WithName("GetLibraryFileBars")
-            .WithSummary(BarsSummary + " A .bars file beside it is used when there is one. Needs the signature from its stream URL.")
-            .Produces(StatusCodes.Status200OK, contentType: "application/octet-stream").Produces(StatusCodes.Status202Accepted)
-            .Produces(StatusCodes.Status403Forbidden).Produces(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+        foreach (var version in new[] { 2, 1 })
+            api.MapGet(version == 2 ? "/library/files/{id:guid}/spectrum" : "/library/files/{id:guid}/bars", async (Guid id, long? exp, string? sig,
+                    bool? warm, int? bands, HttpContext http, MelodexDbContext db, StreamSigner signer, SpectrumMaker maker, SettingsService settings,
+                    Microsoft.Extensions.Options.IOptions<MelodexOptions> options, CancellationToken ct) =>
+                {
+                    if (!signer.Verify(LibraryStreamPath(id), exp ?? 0, sig))
+                        return Results.StatusCode(StatusCodes.Status403Forbidden);
+                    if (await db.LibraryFiles.FindAsync([id], ct) is not { } row)
+                        return Results.NotFound();
+                    var root = Path.GetFullPath(options.Value.LibraryPath);
+                    var file = Path.GetFullPath(Path.Combine(root, row.Path));
+                    if (!file.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal) || !File.Exists(file))
+                        return Results.NotFound();
+                    return await SpectrumAsync(file, SpectrumFormat.SidecarOf(file), version, bands, warm == true, http, maker, settings, ct);
+                })
+                .WithTags("Library")
+                .AllowAnyone()
+                .WithName(version == 2 ? "GetLibraryFileSpectrum" : "GetLibraryFileBars")
+                .WithSummary((version == 2 ? SpectrumSummary : BarsSummary) + " A .bars file beside it is used when there is one. Needs the signature from its stream URL.")
+                .Produces(StatusCodes.Status200OK, contentType: "application/octet-stream").Produces(StatusCodes.Status202Accepted)
+                .Produces(StatusCodes.Status403Forbidden).Produces(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status503ServiceUnavailable)
+                .ProducesProblem(StatusCodes.Status400BadRequest);
 
         api.MapGet("/playback", (SettingsService s, CancellationToken ct) => s.GetPlaybackAsync(ct))
             .WithTags("Listen now").RequireScope(Scopes.Listen).WithName("GetPlayback")
             .WithSummary("How music is played: which songs run into each other without a gap, whether there's a visualiser, and when its bars are made.");
 
-        api.MapGet("/library/files/{id:guid}/stream", async (Guid id, long? exp, string? sig, [FromQuery(Name = "as")] string? asked, MelodexDbContext db,
-                StreamSigner signer, WebmCopies webm, Microsoft.Extensions.Options.IOptions<MelodexOptions> options, CancellationToken ct) =>
+        api.MapGet("/library/files/{id:guid}/stream", async (Guid id, long? exp, string? sig, [FromQuery(Name = "as")] string? asked, string? keep, MelodexDbContext db,
+                StreamSigner signer, StreamCopies copies, Microsoft.Extensions.Options.IOptions<MelodexOptions> options, CancellationToken ct) =>
             {
                 if (!signer.Verify(LibraryStreamPath(id), exp ?? 0, sig))
                     return Results.StatusCode(StatusCodes.Status403Forbidden);
@@ -192,12 +222,13 @@ public static class ListenEndpoints
                 var file = Path.GetFullPath(Path.Combine(root, row.Path));
                 if (!file.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal) || !File.Exists(file))
                     return Results.NotFound();
-                return await webm.ServeAsync(file, null, asked, ct);
+                return await copies.ServeAsync(file, null, asked, keep, ct);
             })
             .WithTags("Library")
             .AllowAnyone()
             .WithName("StreamLibraryFile").WithSummary("A file from your music folder, with range requests for seeking. Needs the signature from its stream URL. "
-                + "With as=webm, Opus in an Ogg file comes in WebM instead, for Safari, which gets its time wrong.")
+                + "With as=webm, Opus in an Ogg file comes in WebM instead, for Safari, which gets its time wrong. "
+                + "With as=mp4, the song comes in fragmented MP4, for Media Source Extensions: its own sound if it's AAC or named in keep (such as keep=flac,opus), otherwise AAC.")
             .Produces(StatusCodes.Status200OK).Produces(StatusCodes.Status206PartialContent).Produces(StatusCodes.Status403Forbidden).Produces(StatusCodes.Status404NotFound);
 
         // ---- Events ----
@@ -246,14 +277,22 @@ public static class ListenEndpoints
         return api;
     }
 
-    private const string BarsSummary = "The visualiser's bars for the song, made now if they need to be: a gzipped .bars file (see the user guide). "
-                                       + "With warm=true they're made without being sent, ahead of being played (202). 404 while the visualiser is off; "
-                                       + "503 if they can't be made.";
+    private const string SpectrumSummary = "The song's spectrum, made now if it needs to be: how loud each band of pitch is, 30 times a second, with "
+                                           + "the loudness, peak, waveform and beats, in a gzipped file whose format the client guide describes. bands=8, 16 or 32 "
+                                           + "gives fewer bands than 64. With warm=true it's made without being sent, ahead of being played (202). 404 while the "
+                                           + "visualiser is off; 503 if it can't be made.";
 
-    /// <summary>The song's bars, or with <paramref name="warm"/>, their making started for later.</summary>
-    private static async Task<IResult> BarsAsync(string file, string? sidecar, bool warm, HttpContext http, BarsMaker maker, SettingsService settings,
-        CancellationToken ct)
+    private const string BarsSummary = "The song's spectrum as version 1 of its format had it, for apps written for it: 64 smoothed levels a frame "
+                                       + "and nothing else. New apps use the spectrum. With warm=true it's made without being sent (202). 404 while the "
+                                       + "visualiser is off; 503 if it can't be made.";
+
+    /// <summary>The song's spectrum, in the version and with the bands asked for, or with <paramref name="warm"/>, its making started for later.</summary>
+    private static async Task<IResult> SpectrumAsync(string file, string? sidecar, int version, int? bands, bool warm, HttpContext http,
+        SpectrumMaker maker, SettingsService settings, CancellationToken ct)
     {
+        if (bands is { } asked && (version == 1 || !SpectrumFormat.BandChoices.Contains(asked)))
+            return Results.Problem($"bands can be {string.Join(", ", SpectrumFormat.BandChoices)}.", statusCode: StatusCodes.Status400BadRequest,
+                title: "There's no spectrum with that many bands");
         if ((await settings.GetPlaybackAsync(ct)).Visualiser == VisualiserBars.Off)
             return Results.NotFound();
         if (warm)
@@ -261,18 +300,19 @@ public static class ListenEndpoints
             _ = maker.GetAsync(file, sidecar, CancellationToken.None).ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
             return Results.Accepted();
         }
-        byte[] bars;
+        byte[] spectrum;
         try
         {
-            bars = await maker.GetAsync(file, sidecar, ct);
+            spectrum = await maker.GetAsync(file, sidecar, ct);
         }
-        catch (BarsException e)
+        catch (SpectrumException e)
         {
-            return Results.Problem(e.Message, statusCode: StatusCodes.Status503ServiceUnavailable, title: "The visualiser's bars couldn't be made");
+            return Results.Problem(e.Message, statusCode: StatusCodes.Status503ServiceUnavailable, title: "The spectrum couldn't be made");
         }
+        spectrum = version == 1 ? SpectrumFormat.AsVersion1(spectrum) : SpectrumFormat.WithBands(spectrum, bands ?? SpectrumFormat.Bands);
         http.Response.Headers.ContentEncoding = "gzip";
         http.Response.Headers.CacheControl = "private, max-age=43200";
-        return Results.Bytes(bars, "application/octet-stream");
+        return Results.Bytes(spectrum, "application/octet-stream");
     }
 
     /// <summary>How often an idle event stream sends a comment, so proxies keep it open.</summary>

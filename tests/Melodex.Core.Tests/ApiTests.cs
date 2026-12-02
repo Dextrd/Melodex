@@ -13,7 +13,7 @@ public sealed class MelodexFactory : WebApplicationFactory<Program>
     private readonly string _dataPath = Path.Combine(Path.GetTempPath(), "melodex-tests", Guid.NewGuid().ToString("N"));
 
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
-        builder.UseSetting("Melodex:DataPath", _dataPath);
+        builder.UseSetting("Melodex:DataPath", _dataPath).UseSetting("Melodex:ScheduledTasks", "false");
 
     protected override void Dispose(bool disposing)
     {
@@ -43,6 +43,19 @@ public class ApiTests(MelodexFactory factory) : IClassFixture<MelodexFactory>
 
         Assert.Equal("v1", version!.ApiVersion);
         Assert.Equal(["connector", "index", "retrieval"], version.Contracts.Keys.Order());
+    }
+
+    [Fact]
+    public async Task An_error_the_web_app_hit_goes_in_the_servers_log_for_those_signed_in()
+    {
+        await new Melodex.Client.MelodexClient(_client).ReportErrorAsync(
+            new Melodex.Client.ClientError("JSException: The play() request was interrupted", "at Player.StartAsync", "/album/1"));
+        var log = await _client.GetFromJsonAsync<JsonElement>("/api/v1/log");
+        Assert.Contains("The web app hit an error on /album/1: JSException: The play() request was interrupted", log.GetRawText());
+
+        using var anyone = factory.CreateClient();
+        var refused = await anyone.PostAsJsonAsync("/api/v1/client-errors", new { message = "x" });
+        Assert.Equal(HttpStatusCode.Unauthorized, refused.StatusCode);
     }
 
     [Fact]

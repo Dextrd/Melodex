@@ -18,7 +18,7 @@ public sealed class QueueTests : IDisposable
 
     public QueueTests()
     {
-        _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.UseSetting("Melodex:DataPath", _dataPath));
+        _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.UseSetting("Melodex:DataPath", _dataPath).UseSetting("Melodex:ScheduledTasks", "false"));
         _api = new MelodexClient(_factory.CreateSignedInClient());
     }
 
@@ -48,6 +48,29 @@ public sealed class QueueTests : IDisposable
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MelodexDbContext>();
         return await db.Requests.Where(r => r.ParentRequestId == null).OrderBy(r => r.QueueOrder).Select(r => r.Title).ToListAsync();
+    }
+
+    [Fact]
+    public async Task Requests_list_past_500_while_going_and_page_back_from_the_oldest_shown()
+    {
+        var ids = await AddRequestsAsync(Enumerable.Range(0, 520).Select(i => $"Song {i}").ToArray());
+        using (var scope = _factory.Services.CreateScope())
+        {
+            // A second apart, oldest first, so pages fall in a known order.
+            var db = scope.ServiceProvider.GetRequiredService<MelodexDbContext>();
+            var start = DateTime.UtcNow.AddHours(-1);
+            foreach (var (request, i) in (await db.Requests.ToListAsync()).OrderBy(r => ids.IndexOf(r.Id)).Select((r, i) => (r, i)))
+                request.CreatedAt = start.AddSeconds(i);
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Equal(520, (await _api.ListRequestsAsync(activeOnly: true, limit: 10_000)).Count);
+        var newest = await _api.ListRequestsAsync(limit: 200);
+        Assert.Equal("Song 519", newest[0].Title);
+        var earlier = await _api.ListRequestsAsync(limit: 200, before: newest[^1].CreatedAt);
+        Assert.Equal(["Song 319", "Song 120"], [earlier[0].Title, earlier[^1].Title]);
+        var last = await _api.ListRequestsAsync(limit: 200, before: earlier[^1].CreatedAt);
+        Assert.Equal(120, last.Count);
     }
 
     [Fact]
@@ -130,6 +153,31 @@ public sealed class QueueTests : IDisposable
             await _api.PauseRequestAsync(ids[0]);
         });
         Assert.Equal(HttpStatusCode.Conflict, finished.Status);
+    }
+
+    [Fact]
+    public async Task Many_requests_and_tasks_are_cancelled_at_once_and_finished_ones_left_be()
+    {
+        var ids = await AddRequestsAsync("A", "B", "C");
+        Assert.Equal(2, (await _api.ChangeRequestsAsync(new BulkChange(BulkAction.Cancel, [ids[0], ids[1]]))).Changed);
+        var requests = await _api.ListRequestsAsync();
+        Assert.Equal([RequestState.Cancelled, RequestState.Cancelled], requests.Where(r => r.Id != ids[2]).Select(r => r.State));
+        Assert.True(requests.Single(r => r.Id == ids[2]).Active);
+        // Already cancelled: nothing more to do.
+        Assert.Equal(0, (await _api.ChangeRequestsAsync(new BulkChange(BulkAction.Cancel, [ids[0], ids[1]]))).Changed);
+
+        List<Guid> tasks;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MelodexDbContext>();
+            var added = new[] { "first", "second" }.Select((kind, i) => new BackgroundTask { Kind = kind, Paused = true, QueueOrder = i }).ToList();
+            db.BackgroundTasks.AddRange(added);
+            await db.SaveChangesAsync();
+            tasks = added.Select(t => t.Id).ToList();
+        }
+        Assert.Equal(2, (await _api.ChangeTasksAsync(new BulkChange(BulkAction.Cancel, tasks))).Changed);
+        Assert.All(tasks, id => Assert.Equal(TaskState.Cancelled, _api.GetTaskAsync(id).Result!.State));
+        Assert.Equal(0, (await _api.ChangeTasksAsync(new BulkChange(BulkAction.Resume, tasks))).Changed);
     }
 
     [Fact]

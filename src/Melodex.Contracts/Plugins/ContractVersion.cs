@@ -26,7 +26,7 @@ public readonly record struct ContractVersion(int Major, int Minor)
 public static class ContractVersions
 {
     /// <summary>Index plugins: what exists.</summary>
-    public static readonly ContractVersion Index = new(1, 0);
+    public static readonly ContractVersion Index = new(1, 1);
 
     /// <summary>Retrieval plugins: how music is fetched (HTTP contract).</summary>
     public static readonly ContractVersion Retrieval = new(1, 0);
@@ -40,6 +40,12 @@ public static class ContractVersions
     /// <summary>Lyrics plugins: the words of songs.</summary>
     public static readonly ContractVersion Lyrics = new(1, 1);
 
+    /// <summary>Discovery plugins: music related to what someone plays.</summary>
+    public static readonly ContractVersion Discovery = new(1, 1);
+
+    /// <summary>Scrobbling plugins: what people play, sent to listening services.</summary>
+    public static readonly ContractVersion Scrobbling = new(1, 0);
+
     /// <summary>The version the core supports for a given plugin type.</summary>
     public static ContractVersion For(PluginType type) => type switch
     {
@@ -48,6 +54,8 @@ public static class ContractVersions
         PluginType.Connector => Connector,
         PluginType.Artwork => Artwork,
         PluginType.Lyrics => Lyrics,
+        PluginType.Discovery => Discovery,
+        PluginType.Scrobbling => Scrobbling,
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, null),
     };
 }

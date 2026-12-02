@@ -2,10 +2,13 @@
 @inject AuthState Auth
 @inject MelodexClient Api
 @inject RequestTracker Tracker
+@inject Notices Notices
 @inject NavigationManager Nav
+@inject WishlistStore Wishlist
+@inject MarkStore Marks
 
 @*
-    Everything for one song, album or artist, behind a "more" button: play it, next or last; add it to a playlist; get
+    Everything for one song, album or artist, behind a "more" button: play it, next or last; start a radio from it; star it; add it to a playlist; get
     it into the library; look for a better copy; move it in its list or take it out; go to its album or artist; or remove it from the library. Right-clicking its row or tile, or pressing
     and holding it on a phone, opens it too (see songmenu.js). Each item shows only where it applies, from what's given.
 *@
@@ -27,22 +30,41 @@
                     <button type="button" role="menuitem" @onclick="() => Do(() => Player.AddAsync(playing, true))"><Icon Name="play-next" />Play next</button>
                     <button type="button" role="menuitem" @onclick="() => Do(() => Player.AddAsync(playing, false))"><Icon Name="play-last" />Play last</button>
                 }
-                else if (ListenTrackId is { } listen)
+                else if (ListenTrackId is { } listen && Wishlist.CanFetch)
                 {
                     <button type="button" role="menuitem" title="Fetch it to play now, without adding it to your library" @onclick="() => Do(() => Player.ListenAsync(listen, EditionId))"><Icon Name="listen" />Listen now</button>
                     <button type="button" role="menuitem" @onclick="() => Do(() => Player.QueueListenAsync(listen, true, EditionId))"><Icon Name="play-next" />Play next</button>
                     <button type="button" role="menuitem" @onclick="() => Do(() => Player.QueueListenAsync(listen, false, EditionId))"><Icon Name="play-last" />Play last</button>
                 }
-                else if (AlbumId is { } album)
+                else if (AlbumId is { } album && (AlbumStatus != Melodex.Client.AlbumStatus.Missing || Wishlist.CanFetch))
                 {
                     <button type="button" role="menuitem" @onclick="() => Do(() => Player.PlayAlbumAsync(album))"><Icon Name="@(AlbumStatus == Melodex.Client.AlbumStatus.Missing ? "listen" : "play")" />@(AlbumStatus == Melodex.Client.AlbumStatus.Missing ? "Listen now" : "Play")</button>
                     <button type="button" role="menuitem" @onclick="() => Do(() => Player.QueueAlbumAsync(album, true))"><Icon Name="play-next" />Play next</button>
                     <button type="button" role="menuitem" @onclick="() => Do(() => Player.QueueAlbumAsync(album, false))"><Icon Name="play-last" />Play last</button>
                 }
+                @if (Radio is { } seed)
+                {
+                    <button type="button" role="menuitem" title="Play songs like it, without end: some you have, and as your radio settings say, some you don't"
+                            @onclick="() => Do(() => Player.StartRadioAsync(seed))"><Icon Name="radio" />Start radio</button>
+                }
+                @if (Wish is { } wish)
+                {
+                    var wished = Wishlist.Contains(wish.Id);
+                    <button type="button" role="menuitem" disabled="@_busy" @onclick="() => WishAsync(wish, !wished)">
+                        <Icon Name="@(wished ? "wished" : "wish")" />@(wished ? "Take it off your wishlist" : "Add to your wishlist")
+                    </button>
+                }
                 @if (Keep is { Count: > 0 })
                 {
                     <button type="button" role="menuitem" @onclick="() => { _open = false; _adding = true; }"><Icon Name="playlist" />Add to a playlist…</button>
                 }
+            }
+            @if (Starring is { } star && Auth.May(UserPermissions.Read))
+            {
+                var starred = Marks.IsStarred(star.Kind, star.Id);
+                <button type="button" role="menuitem" @onclick="() => Do(() => Marks.StarAsync(star.Kind, star.Id, !starred))">
+                    <Icon Name="@(starred ? "starred" : "star")" />@(starred ? "Take the star off" : "Star")
+                </button>
             }
             @if (Auth.May(UserPermissions.Request))
             {
@@ -61,25 +83,14 @@
                 }
                 @if (UpgradeScope is { } scope)
                 {
-                    @if (_upgrade is null)
-                    {
-                        <button type="button" role="menuitem" disabled="@_busy" @onclick="() => UpgradeAsync(scope)">
-                            @if (_busy) { <span class="spinner"></span> } else { <Icon Name="upgrade" /> }Look for @(scope.Kind == FormatScopeKind.Track ? "an upgrade" : "upgrades")
-                        </button>
-                    }
+                    <button type="button" role="menuitem" disabled="@_busy" @onclick="() => UpgradeAsync(scope)">
+                        @if (_busy) { <span class="spinner"></span> } else { <Icon Name="upgrade" /> }Look for @(scope.Kind == FormatScopeKind.Track ? "an upgrade" : "upgrades")
+                    </button>
                 }
             }
             @if (OnDelete.HasDelegate)
             {
                 <button type="button" role="menuitem" class="menu-danger" @onclick="() => Do(() => OnDelete.InvokeAsync())"><Icon Name="discard" />Delete now</button>
-            }
-            @if (_note is { } note)
-            {
-                <div class="menu-note muted small">@note</div>
-            }
-            @if (_upgrade is { } said)
-            {
-                <div class="menu-note muted small">@said</div>
             }
             @if (OnMove.HasDelegate)
             {
@@ -89,9 +100,10 @@
                 <button type="button" role="menuitem" disabled="@MoveLast" @onclick="() => Do(() => OnMove.InvokeAsync(1))"><Icon Name="down" />Move down</button>
                 <button type="button" role="menuitem" disabled="@MoveLast" @onclick="() => Do(() => OnMove.InvokeAsync(int.MaxValue))"><Icon Name="bottom" />Move to the bottom</button>
             }
-            @if (AlbumHref is not null || ArtistHref is not null)
+            @if (TrackHref is not null || AlbumHref is not null || ArtistHref is not null)
             {
                 <hr />
+                @if (TrackHref is not null) { <button type="button" role="menuitem" @onclick="() => Go(TrackHref)"><Icon Name="song" />Go to song</button> }
                 @if (AlbumHref is not null) { <button type="button" role="menuitem" @onclick="() => Go(AlbumHref)"><Icon Name="album" />Go to album</button> }
                 @if (ArtistHref is not null) { <button type="button" role="menuitem" @onclick="() => Go(ArtistHref)"><Icon Name="artist" />Go to artist</button> }
             }
@@ -111,7 +123,7 @@
 
 @if (_adding && Keep is not null)
 {
-    <AddToPlaylistDialog Name="@Name" Songs="Keep" OnClose="() => _adding = false" />
+    <AddToPlaylistDialog Name="@Name" Songs="Keep" Art="@((Entry ?? Entries?.FirstOrDefault())?.CoverUrl)" OnClose="() => _adding = false" />
 }
 
 @code {
@@ -149,6 +161,9 @@
     /// <summary>Its name, for the playlist dialog.</summary>
     [Parameter] public string Name { get; set; } = "";
 
+    /// <summary>A song or album you don't have, to put on your wishlist or take off it (from <see cref="EditionId"/>, if given).</summary>
+    [Parameter] public (RequestKind Kind, Guid Id)? Wish { get; set; }
+
     /// <summary>What to fetch into the library, while it isn't asked for already.</summary>
     [Parameter] public (RequestKind Kind, Guid Id)? Get { get; set; }
 
@@ -163,6 +178,9 @@
 
     /// <summary>An album or artist in the library to look for better copies of.</summary>
     [Parameter] public FormatScope? Upgrade { get; set; }
+
+    /// <summary>The song's page, where the menu isn't already on it.</summary>
+    [Parameter] public string? TrackHref { get; set; }
 
     [Parameter] public string? AlbumHref { get; set; }
 
@@ -193,19 +211,73 @@
     [Parameter] public string? Class { get; set; }
 
     private bool _open, _adding, _busy;
-    private string? _upgrade, _note;
 
     private IReadOnlyList<PlayerEntry>? Playing => Entries ?? (Entry is null ? null : [Entry]);
 
+    /// <summary>A song, album or artist you have, to star; songs you have and albums in the library are starred without being given.</summary>
+    [Parameter] public (MarkKind Kind, Guid Id)? Star { get; set; }
+
+    private (MarkKind Kind, Guid Id)? Starring => Star
+        ?? (Entry is { Missing: false, ListenId: null } song && Entries is null ? (MarkKind.Song, song.TrackId)
+            : What == "album" && AlbumId is { } album && AlbumStatus is not (null or Melodex.Client.AlbumStatus.Missing) ? (MarkKind.Album, album)
+            : null);
+
+    /// <summary>What a radio is started from, when it isn't the song or album given otherwise: an artist, say.</summary>
+    [Parameter] public Guid? RadioFrom { get; set; }
+
+    /// <summary>No radio from it: an album of your own files, which no catalogue knows.</summary>
+    [Parameter] public bool NoRadio { get; set; }
+
+    // A song of the catalogue's, one to listen to, or an album: a file of your own no catalogue knows has nothing like it to find.
+    private Guid? Radio => NoRadio ? null : RadioFrom
+        ?? (Entries is null && Entry is { FileId: null } song ? song.TrackId
+            : ListenTrackId ?? (What == "album" && Entries is null ? AlbumId : null));
+
     private FormatScope? UpgradeScope => Upgrade ?? (UpgradeTrackId is { } id ? new FormatScope(FormatScopeKind.Track, id) : null);
 
-    private void Toggle()
+    private async Task Toggle()
     {
+        // Known before it opens, so it doesn't say the wrong thing first.
+        if (!_open && (Wish is not null || ListenTrackId is not null || AlbumId is not null))
+            await Wishlist.EnsureLoadedAsync();
+        if (!_open && Starring is not null)
+            await Marks.EnsureLoadedAsync();
         _open = !_open;
-        _upgrade = _note = null;
+    }
+
+    private async Task WishAsync((RequestKind Kind, Guid Id) wish, bool add)
+    {
+        _busy = true;
+        try
+        {
+            if (add)
+                await Wishlist.AddAsync(wish.Kind, wish.Id, EditionId);
+            else
+                await Wishlist.RemoveAsync(wish.Id);
+            Say(new Notice($"wish:{wish.Id}", NoticeKind.Action, Name is "" ? (add ? "On your wishlist" : "Taken off your wishlist") : Name,
+                add ? "On your wishlist, under Library → Wishlist" : "Taken off your wishlist", add ? "library/wishlist" : null, add ? "wished" : "wish", Cover));
+        }
+        catch (Exception e) when (e is HttpRequestException or MelodexApiException)
+        {
+            Failed($"wish:{wish.Id}", add ? "Couldn't add it to your wishlist" : "Couldn't take it off your wishlist", e.Message);
+        }
+        finally
+        {
+            _busy = false;
+            _open = false;
+        }
     }
 
     private void Close() => _open = false;
+
+    // What the menu's about: its cover, for its notifications.
+    private string? Cover => Playing?.FirstOrDefault()?.CoverUrl;
+
+    private void Say(Notice notice, bool always = false) => Notices.Show(notice, always);
+
+    // Something done here went wrong: it's said whatever kinds are turned off.
+    private void Failed(string key, string title, string why) =>
+        Notices.Show(new Notice(key, NoticeKind.Action, title, why, Icon: "attention", Failed: true), always: true);
 
     private void Key(KeyboardEventArgs e)
     {
@@ -230,16 +302,19 @@
         _busy = true;
         try
         {
-            await Tracker.CreateAsync(new CreateRequest(Get!.Value.Kind, Get.Value.Id, EditionId));
-            _note = "Asked for: it's in Activity.";
+            var asked = await Tracker.CreateAsync(new CreateRequest(Get!.Value.Kind, Get.Value.Id, EditionId));
+            // Another says when it's finished.
+            Say(new Notice($"asked:{asked.Id}", NoticeKind.Download, asked.Title, "Asked for: follow it in Activity",
+                $"activity/fetches?open={asked.Id}", "get", asked.Target?.CoverUrl ?? Cover));
         }
-        catch (MelodexApiException e)
+        catch (Exception e) when (e is HttpRequestException or MelodexApiException)
         {
-            _note = e.Message;
+            Failed($"asked:{Get!.Value.Id}", "Couldn't ask for it", e.Message);
         }
         finally
         {
             _busy = false;
+            _open = false;
         }
     }
 
@@ -248,21 +323,35 @@
         _busy = true;
         try
         {
-            var found = await Api.SearchUpgradesAsync(scope);
-            _upgrade = found switch
+            // Only the upgrades this starts get the notification when they're finished.
+            var (found, asked) = await Tracker.WatchNewAsync(() => Api.SearchUpgradesAsync(scope), r => r.Upgrade);
+            var one = scope.Kind == FormatScopeKind.Track;
+            var key = $"upgrade:{scope.Kind}:{scope.Id}";
+            if (found.Upgradable == 0)
+                Say(new Notice(key, NoticeKind.Action, one ? "Nothing better to look for" : "Every song is at its cutoff",
+                    one ? "It's at its cutoff already" : "So there's nothing better to look for", Icon: "upgrade", Art: Cover), always: true);
+            else if (found.Queued == 0)
             {
-                { Upgradable: 0 } => scope.Kind == FormatScopeKind.Track ? "It's at its cutoff already, so there's nothing better to look for." : "Every song is at its cutoff already.",
-                { Queued: 0 } => "Better copies are being looked for already.",
-                _ => scope.Kind == FormatScopeKind.Track ? "Looking for a better copy: it's in Activity." : $"Looking for better copies of {found.Queued}: they're in Activity.",
-            };
+                // To the one already going, for a song.
+                var going = one ? Tracker.Requests.FirstOrDefault(r => r.Upgrade && r.Active && r.TargetId == scope.Id) : null;
+                Say(new Notice(key, NoticeKind.Action, "Better copies are being looked for already", "Follow them in Activity",
+                    going is not null ? $"activity/fetches?open={going.Id}" : "activity/fetches", "upgrade", Cover), always: true);
+            }
+            else
+            {
+                // Another says when they're finished.
+                Say(new Notice(key, NoticeKind.Action, one ? "Looking for a better copy" : $"Looking for better copies of {Format.Count(found.Queued, "song", "songs")}",
+                    "Follow it in Activity", asked.Count > 0 ? $"activity/fetches?open={asked[0].Id}" : "activity/fetches", "upgrade", Cover));
+            }
         }
         catch (Exception e) when (e is HttpRequestException or MelodexApiException)
         {
-            _upgrade = e.Message;
+            Failed($"upgrade:{scope.Kind}:{scope.Id}", "Couldn't look for an upgrade", e.Message);
         }
         finally
         {
             _busy = false;
+            _open = false;
         }
     }
 }

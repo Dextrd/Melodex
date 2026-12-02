@@ -15,15 +15,22 @@ guide covers what the reference can't: how the pieces fit together.
 - [Finding music](#finding-music)
 - [Requests](#requests)
 - [Listen now](#listen-now)
+- [Spectrums](#spectrums)
 - [Events](#events)
 - [Webhooks](#webhooks)
 - [Errors](#errors)
 - [Versioning](#versioning)
+- [The Subsonic API](#the-subsonic-api)
+- [Stars, ratings and the play queue](#stars-ratings-and-the-play-queue)
+- [Listening history](#listening-history)
+- [Similar music and recommendations](#similar-music-and-recommendations)
+- [Radio](#radio)
+- [For you](#for-you)
 - [The API reference](#the-api-reference)
 
 ## Getting a key
 
-Apps authenticate with an API key. Someone with the API keys permission makes one under **Settings → API**,
+Apps authenticate with an API key. Someone with the API keys permission makes one under **Settings → Server → API keys**,
 choosing what it may do, and gives it to your app. A key belongs to whoever made it and can never do more than they
 may: if their permissions shrink, or they're removed, so does the key. Send it on every call in the `X-Api-Key` header:
 
@@ -170,6 +177,61 @@ handing to an audio element, not for keeping.
 
 The `listen.ready` event says when an item becomes playable, with its stream URL.
 
+## Spectrums
+
+Each song has a spectrum, which Melodex's own visualiser draws its bars from and any app can use for its own: how loud
+each band of pitch is, 30 times a second, with how loud the whole moment is, its peak, the outline of its waveform and
+where the beats fall. Melodex works it out once from the song, so an app needn't decode the music a second time.
+
+A song's spectrum is at its stream URL with `spectrum` in place of `stream`, signed the same way:
+
+```http
+GET /api/v1/library/files/{id}/spectrum?exp=...&sig=...
+GET /api/v1/listen/{id}/spectrum?exp=...&sig=...
+```
+
+- `bands=8`, `16` or `32` gives fewer bands than 64, each the loudest of those it covers.
+- `warm=true` has it made without sending it, ahead of the song being played (`202`).
+- `404` while the visualiser is off in Melodex's settings, `503` if it can't be made, such as when the song won't
+  decode.
+
+It's made on demand, in a second or so, unless Melodex keeps one beside each song (see the user guide), and sent
+gzipped, which a browser or HTTP client unpacks for you.
+
+### The format
+
+A header, then one frame after another from the start of the song. Numbers of more than a byte are little-endian.
+
+| Bytes | Header |
+| --- | --- |
+| 0–3 | `MDXB` |
+| 4 | The version: 2 |
+| 5 | Frames a second: 30 |
+| 6 | Bands a frame: 64, or as asked |
+| 7 | The header's length: 16 |
+| 8–9 | The lowest pitch, in hertz: 40 |
+| 10–11 | The highest pitch, in hertz: 16000 |
+| 12 | The quietest level, in decibels of full scale, as a signed byte: -96 |
+| 13 | The loudest: 0 |
+| 14–15 | A frame's length: the bands and 5 |
+
+| Bytes | Each frame |
+| --- | --- |
+| One for each band | How loud it is, 0 to 255 between the quietest and loudest decibels, bass first. Bands are spaced by pitch, as we hear it, each the loudest frequency in it |
+| Next | Loudness: the root mean square of the samples since the last frame, on the same scale |
+| Next | Peak: the loudest sample since the last frame, on the same scale |
+| Next two | The waveform's lowest and highest sample since the last frame, as signed bytes, -127 to 127 being full scale |
+| Last | A beat: 0 for none, otherwise how strong, 1 to 255 |
+
+A frame's moment is its number over the frames a second; its bands are of the 4096 samples (at 44.1 kHz) leading up
+to it, so the first few rise as the song begins. The levels aren't smoothed: a bar that moves gently, as Melodex's own
+does, keeps part of its last height each frame. A level in decibels is the quietest plus the level times the range
+over 255. Read the header's lengths rather than assuming them: a later version may add bytes to the header or to
+each frame, which an app that skips them can still read.
+
+`/bars`, in place of `/spectrum`, still gives version 1 of the format, for apps written for it: an 8-byte header
+(`MDXB`, 1, 30, 64 and a spare byte), then 64 bars a frame from 40 Hz to 10 kHz, smoothed, without the rest.
+
 ## Events
 
 Melodex announces what happens in two ways: a stream your app reads while it's running, and webhooks for when it
@@ -181,7 +243,8 @@ isn't.
 (`read` scope). It sends two sorts of event:
 
 - **Changes**, named `requests`, `listen`, `library` or `tasks`: something of that kind changed, so reload what you
-  show of it. These come at most four times a second per kind.
+  show of it. `marks` and `queue` say someone's stars and ratings, or play queue, changed: reload your own from
+  `GET /marks` or `GET /player/queue`. These come at most four times a second per kind.
 - **Happenings**, such as `request.completed`, with an `id` and data: the same events webhooks get, described below.
 
 ```text
@@ -213,10 +276,11 @@ Every event has the same envelope:
 | `listen.ready` | A listen-now track became playable | `{ listen, requester }` |
 | `scan.completed` | A library scan finished | `{ task }` |
 | `scan.failed` | A library scan failed | `{ task }` |
+| `play.recorded` | Someone played a song | `{ play, username }` |
 | `ping` | Only from **Test** on a webhook | `{ message }` |
 
 `request` is the same object `GET /requests/{id}` returns (without `children` and `jobs`), `listen` the same as
-`GET /listen/{id}`, and `task` the same as `GET /tasks/{id}`. `requester` is the username of whoever asked, or
+`GET /listen/{id}`, `task` the same as `GET /tasks/{id}`, and `play` the same as one of `GET /plays`. `requester` is the username of whoever asked, or
 the name of the key that did. Only requests asked for directly are announced, not the parts of an artist or album request. More types may
 be added; ignore ones you don't know.
 
@@ -310,6 +374,143 @@ Everything under `/api/v1` keeps working the same way for the life of v1. Within
 event types, enum values (such as a new request state) and query parameters, so ignore what you don't know and don't
 reject unknown values. Anything that would break a client goes into `/api/v2`, with v1 kept alongside for a while.
 `GET /version` gives the server's version and its `apiVersion`.
+
+## The Subsonic API
+
+Besides its own API, Melodex speaks the [Subsonic API](http://www.subsonic.org/pages/api.jsp), version 1.16.1, with
+[OpenSubsonic](https://opensubsonic.netlify.app/)'s extensions, at `/rest`, so an app built for Subsonic servers
+works with Melodex as it is. The user guide's [Subsonic players](guide/subsonic-players.md) page covers it from a
+listener's side.
+
+- **Signing in** is always with an API key that has the `listen` scope: OpenSubsonic's `apiKey` takes any such key;
+  otherwise `u` is the key's owner and the password is a key made with `"subsonic": true` (**Let a Subsonic player
+  sign in with it** in the web app), as `p` (plain, or `enc:` and hex) or as a token, `t` and `s`. Such a key is kept
+  encrypted, as a token can only be checked against the key itself. The person's own password doesn't work here.
+- **Answers** are XML, or JSON with `f=json`; errors are a 200 with Subsonic's error codes. Calls can be form posts
+  (`formPost`), and `stream` takes `timeOffset` when it transcodes (`transcodeOffset`).
+- **IDs** are Melodex's own: an artist's and album's are the same as in `/api/v1`, and a song's is its file's ID
+  (`fileId` in `/api/v1`). A file moved or renamed outside Melodex gets a new ID on the next scan. Pictures are
+  `al-`, `ar-`, `mf-` or `pl-` and the album's, artist's, song's or playlist's ID; `size` is ignored, and the picture
+  comes whole.
+- **The calls Melodex answers**: `ping`, `getLicense`, `getOpenSubsonicExtensions`, `getMusicFolders`, `getUser`,
+  `getScanStatus`; `getIndexes`, `getMusicDirectory`, `getArtists`, `getArtist`, `getAlbum`, `getSong`,
+  `getAlbumList`, `getAlbumList2`, `getRandomSongs`, `getGenres`, `getSongsByGenre`; `search2`, `search3`;
+  `stream`, `download`, `getCoverArt`, `getLyrics`, `getLyricsBySongId`; `getPlaylists`, `getPlaylist`,
+  `createPlaylist`, `updatePlaylist`, `deletePlaylist`; `star`, `unstar`, `setRating`, `getStarred`,
+  `getStarred2`; `getPlayQueue`, `savePlayQueue`, with OpenSubsonic's `getPlayQueueByIndex` and
+  `savePlayQueueByIndex` (`indexBasedQueue`); `scrobble` and `getNowPlaying`; and `getSimilarSongs` and
+  `getSimilarSongs2`, a radio of songs you have from a song, album or artist. `getArtistInfo`, `getAlbumInfo` and
+  `getTopSongs` (and their `2`s) answer empty for now. Anything else is error 70.
+- **Stars, ratings and the queue** are the same as `/marks` and `/player/queue` below: a song's star is kept on its
+  track, so it stays when the file's replaced. A queue saved by a player shows in the web player, and one saved by the
+  web player shows in players, less songs not in the library.
+- **Plays**: `scrobble` records a play in the same history as `POST /plays` (or with `submission=false`, what's playing
+  now), and songs and albums carry `playCount` and `played`; `getAlbumList`'s `frequent` and `recent` are by them.
+
+### Melodex's own extension
+
+`getOpenSubsonicExtensions` lists `melodex`, version 1, for apps that know Melodex. Its answers carry a little more:
+
+- Every song has `melodexTrackId`, its ID in `/api/v1` (where a file of your own goes by its file's ID), so search
+  results, requests and Listen now from `/api/v1` can be matched to the songs a player lists.
+- Every album has `melodexStatus`, `complete` or `partial`, and `melodexOwnedSongs` and `melodexTotalSongs`, to badge
+  albums with songs missing.
+
+The rest of what such an app wants, such as searching the whole catalogue with what you have marked, asking for music
+and following it, and Listen now, is `/api/v1` itself: a player's key works there too, sent as `X-Api-Key`, with what
+it may do there set by its scopes. Other players ignore all of this.
+
+## Stars, ratings and the play queue
+
+Each person's own, the same as in Subsonic players:
+
+- `GET /marks` (`read` scope) lists your stars and ratings, latest first: `kind` (`song`, `album` or `artist`), `id`
+  (a song's track ID), `starredAt` and `rating` (1 to 5).
+- `PUT /marks/{kind}/{id}` with `{"starred": true}`, `{"rating": 4}`, or both, changes one; what's left out stays as it
+  was, and `"rating": 0` takes a rating away. It answers with what's left, or 204 once there's neither.
+- `GET /player/queue` (`listen` scope) is your queue: its songs, with what a player shows of each; `current`, the place
+  of the one playing; `position` in seconds; and `changedBy`, `web` or a player's name. 204 when there's none.
+- `PUT /player/queue` keeps a queue in place of the one before, at most 5000 songs; an empty one clears it. Say who you
+  are with `client`.
+
+## Listening history
+
+Each person's own, from the web player and Subsonic players alike:
+
+- `POST /plays` (`listen` scope) records a song you played, once it's played for half its length or four minutes,
+  whichever comes first. A song in the library needs only `trackId` (and `fileId`, if you know which file); any other
+  needs `title` and `artistCredit` too. `playedAt` is when it started, now if left out; `source` says what it was
+  played from (`{"kind": "playlist", "id": ..., "name": ...}`); `client` names your app. The same song again within 30
+  seconds is the same play, and the one already recorded comes back. Linked scrobbling accounts get it too.
+- `PUT /plays/now` with the same body says what you've started: Subsonic players' now playing shows it, and linked
+  accounts are told.
+- `GET /plays` (`read` scope) lists your plays, latest first, with `skip` and `take` (at most 500), and the `total`.
+- `GET /plays/top/songs`, `/albums` or `/artists` lists what you've played most, with `period` (`week`, `month`,
+  `year` or `all`) and `take`.
+- `DELETE /plays/{id}` takes one out.
+
+Scrobbling accounts, for a signed-in person:
+
+- `GET /account/scrobbling` lists the scrobbling services the admin set up, each with its `id`, how it's linked
+  (`link`: `token` or `web`) and your account on it (`linked`: its `username`, when plays were last sent, any
+  `error`, and how many plays are `waiting`).
+- `PUT /account/scrobbling/{id}` with `{"token": ...}` links your account: with a token you pasted, or for a `web`
+  one, the token the service sent you back with. `POST /account/scrobbling/{id}/link-page` with `{"callback": ...}`
+  says where to send you to allow Melodex; the service sends you back to the callback with `token` in the address.
+- `DELETE /account/scrobbling/{id}` unlinks it.
+
+## Similar music and recommendations
+
+From the discovery plugins, combined, with the `read` scope:
+
+- `GET /discovery` says what the plugins that are on can find: `similarArtists`, `similarSongs`, `recommendations`.
+- `GET /artists/{id}/similar` lists artists like a catalogue artist, closest first, with `take` (20 by default, at most
+  100). Each has a `score` from 0 to 1 and the plugins it's `from`; those matched to the catalogue have its `id` and
+  whether they're `inLibrary`, and the rest only their `name`.
+- `GET /tracks/{id}/similar` lists songs like a song, the same way, but only those the catalogue has: each has its
+  `trackId`, whether it's `owned`, and an album with its cover.
+- `GET /albums/{id}/similar` lists albums like an album, closest first, with `take` (12 by default, at most 100): those
+  that songs like a few of its songs come from, and albums by artists like its artist. Each has the `album` as the
+  library shows it, a `score` from 0 to 1 and the plugins it came `from`. Its artist's other albums are left out.
+- `GET /discovery/recommendations` lists songs recommended for the key's user, best first (50 by default): from what
+  the plugins know of them through their linked ListenBrainz and Last.fm accounts, and what they've played lately.
+
+Answers are kept a while (a day, or six hours for recommendations), so asking again is cheap.
+
+## Radio
+
+Songs like a song, album, artist or playlist, without end, with the `listen` scope and a key that belongs to a user:
+
+- `POST /radio` gives the next songs: send the `seedId` it was started from (a track ID, or an album, artist or one of
+  your playlists), the `recent` songs it's queued so far as track IDs, oldest first, and how many to `take` (5 by
+  default, at most 50). Nothing is kept on the server, so send them each time. The answer has its `name` and `kind`,
+  and `songs` in the order to play them, shaped as similar songs are: those not `owned` are to fetch to listen to.
+  Started from a song, the first batch starts with it. Songs you don't have make up the server's share,
+  `radioMissingPercent` in `GET /settings/fetch` (0 to 100, 25 by default), counted over the `recent` songs as well,
+  so a batch makes up for those before it. `ownedOnly` leaves them out, whatever the share. A seed that isn't there is a 404.
+- `POST /radio/skips` with a `trackId` says a radio's song was skipped in its first half minute: radios leave it out,
+  and play its artist less, for 90 days.
+- `GET /radio/settings` gives the server's radio settings, for any player to follow: `missingPercent`, and `autoplay`,
+  whether a player carries on with a radio when its queue runs out. An admin changes them with the fetch settings, as
+  `radioMissingPercent` and `radioAutoplay`.
+
+A mix's ID is a seed too, so a radio can carry on from one (`kind` `mix`).
+
+## For you
+
+What the web app's For you tab shows, with the `listen` scope and a key that belongs to a user:
+
+- `GET /mixes` lists your mixes: up to four `daily` ones and a `weekly` one, each with its `name`, the `artists` it's
+  around, up to four `covers`, how many `songs` and when it was `madeAt`. They're made each day, and each week from Monday, ahead
+  of time for anyone who's played something in the last month; otherwise when first asked, which can take a while.
+- `GET /mixes/{id}` gives a mix with its `songs`, shaped as similar songs are; a mix that's been made again since is a 404.
+- `POST /mixes/{id}/keep` copies it into a new playlist of yours and gives the playlist; send a `name` or have the
+  mix's name and the day it was made. While the mix lasts it says so in `kept` (the `playlistId`, its `name`, and
+  whether it's `changed` since), and keeping it again gives the same playlist. `DELETE /mixes/{id}/keep` deletes that
+  playlist; 404 if it wasn't kept.
+- `GET /for-you/artists` and `GET /for-you/albums` give artists and albums like those you play most that aren't in the
+  library, shaped as similar artists and albums are; `GET /for-you/your-albums` gives albums you have that you haven't
+  played in two months, as album summaries.
 
 ## The API reference
 

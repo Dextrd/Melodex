@@ -13,6 +13,7 @@
 @using Microsoft.JSInterop
 @using System.Text.RegularExpressions
 @inject IJSRuntime JS
+@inject Player Player
 
 <PageTitle>Review · Melodex</PageTitle>
 
@@ -34,7 +35,7 @@
         <p class="muted">
             Files that couldn't be matched confidently. They don't count as owned until they're matched. <strong>Exclude</strong> music
             no catalogue knows, such as your own recordings: it's never matched, and the library shows it as its tags say.
-            <strong>Defer</strong> takes a file off this list; each scan tries it again and matches it only when it's confident.
+            <strong>Defer</strong> takes a file off this list; each scan tries it again and matches it only when it's confident. Meanwhile it's in the library as its tags say, if they name an artist and an album.
             <strong>Hide</strong> takes it out of the library altogether. Every file stays in your music folder.
         </p>
         <p class="muted">
@@ -217,7 +218,7 @@ else
         {
             @if (waiting.Song is { } song)
             {
-                <div class="card review-item matching" @key="song.LineId">
+                <div class="card review-item matching" @key="song.LineId" id="review-@song.LineId">
                     <div>
                         <div class="label">Imported</div>
                         <ReviewSong Title="@(song.Song.Title.Length > 0 ? song.Song.Title : "A YouTube video")" Artist="@song.Song.Artist" ArtistHref="@ArtistHref(song.Song.Artist)">
@@ -270,7 +271,7 @@ else
                 continue;
             }
             var item = waiting.File!;
-            <div class="card review-item matching" @key="item.FileId">
+            <div class="card review-item matching" @key="item.FileId" id="review-@item.FileId">
                 <div>
                     <div class="label">File</div>
                     <ReviewSong CoverUrl="@item.CoverUrl" Title="@(item.Title ?? Path.GetFileNameWithoutExtension(item.Path))" Artist="@item.Artist" ArtistHref="@ArtistHref(item.Artist)">
@@ -338,7 +339,7 @@ else
         }
         @foreach (var file in VisibleSuspects)
         {
-            <div class="card review-item">
+            <div class="card review-item" id="review-@file.Id">
                 <div>
                     <div class="label">File</div>
                     <ReviewSong CoverUrl="@file.CoverUrl" Title="@(file.Title ?? Path.GetFileNameWithoutExtension(file.Path))" Artist="@file.Artist"
@@ -386,7 +387,7 @@ else
         {
             var (title, artist) = ReviewSong.Split(request.Title);
             var keepable = Keepable(request);
-            <div class="card review-item">
+            <div class="card review-item" id="review-@request.Id">
                 <div>
                     <div class="label">Asked for</div>
                     <ReviewSong CoverUrl="@RequestCover(request)" Title="@title" Artist="@artist" ArtistHref="@ArtistHref(artist)" Href="@RequestHref(request)">
@@ -443,13 +444,15 @@ else
         @foreach (var held in VisibleHeld)
         {
             var (title, artist) = ReviewSong.Split(held.Title);
-            <div class="card review-item">
+            <div class="card review-item" id="review-@held.Id">
                 <div>
                     <div class="label">Replaced</div>
                     <ReviewSong CoverUrl="@held.CoverUrl" Title="@title" Artist="@artist" ArtistHref="@ArtistHref(artist)" Href="@(held.TrackId is { } track ? $"tracks/{track}" : null)">
                         <div class="muted small"><QualityBadge Quality="held.Was" Dot="true" /> @held.Was.Label</div>
                         <div class="muted small path">@held.Path · @Format.Duration(held.DurationSeconds)</div>
                     </ReviewSong>
+                    <IconButton Icon="play" Requires="@UserPermissions.Listen" Class="small held-play" Label="Play the original"
+                                Title="Play the file it replaced, to compare, then the rest of the originals in turn" OnClick="() => PlayHeldAsync(held, original: true)" />
                 </div>
                 <div>
                     <div class="label">Upgrade</div>
@@ -458,6 +461,8 @@ else
                     </div>
                     <div class="muted small path">@held.ReplacedBy</div>
                     <div class="muted small">Upgraded @Format.Ago(held.HeldAt); will be auto-approved on @held.DeleteAt.ToLocalTime().ToString("d MMMM")</div>
+                    <IconButton Icon="play" Requires="@UserPermissions.Listen" Class="small held-play" Label="Play the upgrade" Disabled="held.FileId is null"
+                                Title="Play the better copy, then the rest of the upgrades in turn" OnClick="() => PlayHeldAsync(held, original: false)" />
                 </div>
                 <div class="review-actions">
                     <IconButton Icon="approve" Primary="true" Title="Approve: keep the better copy, and delete the old file now" Disabled="_busy" OnClick="() => SettleAsync(held, Settle.Approve)" />
@@ -865,7 +870,7 @@ else
     [
         (ReviewList.Incomplete, "Incomplete metadata", "Excluded files without a title or artist, so the library can't show them. Fix their tags, or search for what they are."),
         (ReviewList.Excluded, "Excluded files", "Never matched; the library shows them as their tags say."),
-        (ReviewList.Deferred, "Deferred files", "Each scan tries these again, and matches one only when it's confident."),
+        (ReviewList.Deferred, "Deferred files", "Each scan tries these again, and matches one only when it's confident. Meanwhile those whose tags name an artist and an album are in the library as their tags say."),
         (ReviewList.Hidden, "Hidden files", "Out of the library altogether, though they stay in your music folder."),
     ];
 
@@ -886,6 +891,12 @@ else
 
     /// <summary>Opened filtered, such as to the file a playlist's song looks to be.</summary>
     [SupplyParameterFromQuery(Name = "filter")] public string? Filter { get; set; }
+
+    /// <summary>The file, imported song, request or replaced file a link points at, to scroll to and flash.</summary>
+    [SupplyParameterFromQuery(Name = "item")] public Guid? Item { get; set; }
+
+    // The link last landed on, so it's done once; opened filtered, the first left is landed on.
+    private string? _landed;
     private bool _busy;
     private bool _filterOpen, _focusFilter;
     private ElementReference _filterDrop;
@@ -1008,6 +1019,12 @@ else
         {
             _focusFilter = false;
             await _filterDrop.FocusAsync();
+        }
+        var landing = Item is { } item ? $"review-{item}" : Filter is { Length: > 0 } ? ".review-item" : null;
+        if (landing is not null && Loaded && $"{Nav.Uri}" != _landed)
+        {
+            _landed = Nav.Uri;
+            await JS.InvokeVoidAsync("melodexScroll.land", landing);
         }
     }
 
@@ -1165,5 +1182,21 @@ else
     {
         Tracker.Changed -= OnRequestsChanged;
         Nav.LocationChanged -= OnLocationChanged;
+    }
+
+    // The upgrades from this one on, the better copies or the files they replaced, so you can skip through them in turn (#239).
+    private Task PlayHeldAsync(HeldFileInfo from, bool original)
+    {
+        var shown = VisibleHeld.Where(h => original || h.FileId is not null).ToList();
+        var entries = shown.Select(h =>
+        {
+            var (title, artist) = ReviewSong.Split(h.Title);
+            return new PlayerEntry
+            {
+                TrackId = h.TrackId ?? h.Id, FileId = original ? null : h.FileId, HeldId = original ? h.Id : null,
+                Title = original ? $"{title} (original)" : title, ArtistCredit = artist ?? "", CoverUrl = h.CoverUrl, DurationSeconds = h.DurationSeconds,
+            };
+        }).ToList();
+        return Player.PlayAsync(entries, shown.IndexOf(from), new PlaySource(PlaySourceKind.Other, Name: original ? "Upgrades' originals" : "Upgrades"));
     }
 }

@@ -46,7 +46,7 @@ public sealed class RequestFixture : IAsyncLifetime
         Retrieval = new FakeRetrieval(Staging);
         Importer = new FakeImporter(Staging, Music);
         Factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder
-            .UseSetting("Melodex:DataPath", Path.Combine(_root, "data"))
+            .UseSetting("Melodex:DataPath", Path.Combine(_root, "data")).UseSetting("Melodex:ScheduledTasks", "false")
             .UseSetting("Melodex:LibraryPath", Music)
             .UseSetting("Melodex:StagingPath", Staging)
             .UseSetting("Melodex:ListenNowPath", ListenNow)
@@ -80,6 +80,7 @@ public sealed class RequestFixture : IAsyncLifetime
         }
         if (task.State != TaskState.Succeeded)
             throw new InvalidOperationException($"The scan failed: {task.Error}");
+        await Api.WaitForCatalogueAsync();
 
         var albums = new List<AlbumSummary>();
         foreach (var artist in await Api.GetLibraryArtistsAsync())
@@ -89,6 +90,44 @@ public sealed class RequestFixture : IAsyncLifetime
 
     /// <summary>The albums of library artists that were missing just after the scan, by title.</summary>
     public IReadOnlyList<AlbumSummary> MissingAlbums { get; private set; } = [];
+
+    /// <summary>
+    /// The albums tests ask for by name, with <see cref="AlbumAsync"/>. <see cref="TakeMissingAlbumAsync"/> keeps clear
+    /// of them, and asking for one not listed here fails, so the list can't fall behind the tests.
+    /// </summary>
+    public static readonly string[] Named =
+        ["Discovery", "Homework", "Human After All", "Random Access Memories", "Dummy", "Portishead", "Roseland NYC Live", "Third", "Magic Doors"];
+
+    private readonly HashSet<Guid> _takenAlbums = [];
+    private readonly HashSet<Guid> _takenTracks = [];
+    private readonly SemaphoreSlim _taking = new(1, 1);
+
+    /// <summary>
+    /// A missing album no other test asks for: not named, with <paramref name="songs"/> or more still missing now,
+    /// whatever tests before this one fetched (a single can have an album's song), and none of those in common with an
+    /// album taken before. Tests use only its missing songs.
+    /// </summary>
+    public async Task<AlbumSummary> TakeMissingAlbumAsync(int songs = 3)
+    {
+        await _taking.WaitAsync();
+        try
+        {
+            foreach (var album in MissingAlbums.Where(a => !Named.Contains(a.Title) && a.TotalTracks >= songs && !_takenAlbums.Contains(a.Id)))
+            {
+                _takenAlbums.Add(album.Id);
+                var missing = (await Api.GetAlbumAsync(album.Id))!.Tracks.Where(t => t.Status == TrackStatus.Missing).Select(t => t.TrackId).ToList();
+                if (missing.Count < songs || missing.Any(_takenTracks.Contains))
+                    continue;
+                _takenTracks.UnionWith(missing);
+                return album;
+            }
+            throw new InvalidOperationException("No missing album is left that no other test asks for.");
+        }
+        finally
+        {
+            _taking.Release();
+        }
+    }
 
     public async Task DisposeAsync()
     {
@@ -153,6 +192,8 @@ public sealed class RequestFixture : IAsyncLifetime
 
     public async Task<AlbumSummary> AlbumAsync(string artist, string title)
     {
+        if (!Named.Contains(title))
+            throw new ArgumentException($"Add {title} to {nameof(Named)}, so no test takes it as an album no other test touches.", nameof(title));
         var id = (await Api.GetLibraryArtistsAsync()).Single(a => a.Name == artist).Id;
         return (await Api.GetArtistAsync(id))!.Albums.First(a => a.Title == title);
     }
@@ -748,6 +789,56 @@ public sealed class RequestTests(RequestFixture fixture, ITestOutputHelper outpu
     }
 
     [TestLibraryFact]
+    public async Task A_look_through_the_library_keeps_a_few_upgrades_going_until_its_stopped()
+    {
+        var saved = (await Api.GetUpgradesAsync()).Settings;
+        var started = DateTime.UtcNow;
+        try
+        {
+            await Api.SaveUpgradeSettingsAsync(saved with { Scheduled = false, AtATime = 2 });
+            var found = await Api.SearchUpgradesAsync(new FormatScope(FormatScopeKind.Library));
+            Assert.Equal(2, found.Queued);
+            Assert.True(found.Upgradable > 3, $"{found.Upgradable} upgradable");
+            var run = await Api.GetUpgradeRunAsync();
+            Assert.NotNull(run);
+            Assert.True(run.ByHand);
+            Assert.Null(run.Until);
+
+            // With nothing to fetch from, each fails at once, and the next is asked for in its place: never more than two
+            // at a time, and no limit to how many.
+            var deadline = DateTime.UtcNow + TimeSpan.FromMinutes(1);
+            while (run is { Asked: <= 3 } && DateTime.UtcNow < deadline)
+            {
+                Assert.True(run.Going <= 2, $"{run.Going} going");
+                await Task.Delay(250);
+                run = await Api.GetUpgradeRunAsync();
+            }
+            Assert.True(run?.Asked > 3, $"Asked for {run?.Asked}");
+
+            // Stopped, it asks for no more, and those not started are cancelled.
+            Assert.True(await Api.StopUpgradesAsync());
+            Assert.Null(await Api.GetUpgradeRunAsync());
+            Assert.False(await Api.StopUpgradesAsync());
+            using var scope = fixture.Factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<MelodexDbContext>();
+            Assert.False(await db.Requests.AnyAsync(r => r.UpgradesFileId != null && r.CreatedAt >= started && r.Status == Melodex.Core.Data.RequestStatus.Queued));
+            var asked = await db.Requests.CountAsync(r => r.UpgradesFileId != null && r.CreatedAt >= started);
+            await Task.Delay(TimeSpan.FromSeconds(6));
+            Assert.Equal(asked, await db.Requests.CountAsync(r => r.UpgradesFileId != null && r.CreatedAt >= started));
+        }
+        finally
+        {
+            await Api.StopUpgradesAsync();
+            await Api.SaveUpgradeSettingsAsync(saved);
+            using var scope = fixture.Factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<MelodexDbContext>();
+            await fixture.SettleRequestsAsync();
+            db.Requests.RemoveRange(await db.Requests.Where(r => r.UpgradesFileId != null && r.CreatedAt >= started).ToListAsync());
+            await db.SaveChangesAsync();
+        }
+    }
+
+    [TestLibraryFact]
     public async Task An_owned_mp3_is_upgraded_in_its_place_its_old_file_held_and_put_back()
     {
         await fixture.AddSourceAsync(new FakeSource("better") { Candidates = 1, BitrateKbps = null, FileName = "better.wav" });
@@ -756,10 +847,12 @@ public sealed class RequestTests(RequestFixture fixture, ITestOutputHelper outpu
         var (fileId, trackId, oldPath) = (file.Id, file.TrackId!.Value, file.Path);
         try
         {
+            // The fake source's copies are WAV, which the main profile's FLAC cutoff ranks below: this song's own cutoff takes them.
+            await Api.SaveQualityOverrideAsync("tracks", trackId, new QualityOverride(QualityOverrideKind.Cutoff, new QualityStep(CodecFamily.Uncompressed, QualityLevel.Lossless).Key));
             var done = await UpgradeAsync(fileId, trackId);
 
             Assert.Equal(RequestState.InLibrary, done.State);
-            Assert.Matches("^Upgraded from MP3 [0-9]+ to PCM [0-9/.]+\\. ", done.Detail!);
+            Assert.Matches("^Upgraded from MP3 [0-9]+ to PCM [0-9/.]+\\.$", done.Detail!);
             // The same library file, in the old one's place less its extension; the old one is held in staging.
             var replace = Assert.Single(fixture.Importer.Replaces, r => r.Path == oldPath);
             Assert.EndsWith("/better.wav", replace.Staged);
@@ -773,6 +866,17 @@ public sealed class RequestTests(RequestFixture fixture, ITestOutputHelper outpu
             Assert.Equal((oldPath, "mp3", "pcm"), (held.Path, held.Was.Codec, held.Now?.Codec));
             Assert.True(File.Exists(Path.Combine(fixture.Staging, $"{replace.Hold}/10 Voyager.mp3")));
             Assert.Contains(await Api.GetHeldFilesAsync(), h => h.Id == held.Id);
+            Assert.Equal(fileId, held.FileId);
+
+            // Both can be played, to compare them: the held one from where it's held (#239).
+            var original = (await Api.GetHeldPlayInfoAsync(held.Id))!;
+            Assert.Equal((trackId, "audio/mpeg"), (original.TrackId, original.MediaType));
+            using (var anyone = fixture.Factory.CreateClient())
+            {
+                var bytes = await anyone.GetByteArrayAsync(original.StreamUrl);
+                Assert.Equal(new FileInfo(Path.Combine(fixture.Staging, $"{replace.Hold}/10 Voyager.mp3")).Length, bytes.Length);
+                Assert.Equal(System.Net.HttpStatusCode.Forbidden, (await anyone.GetAsync(original.StreamUrl.Split('?')[0])).StatusCode);
+            }
 
             // Put back, the better copy goes, and the song isn't upgraded again.
             await Api.RestoreHeldFileAsync(held.Id, never: true);
@@ -781,6 +885,7 @@ public sealed class RequestTests(RequestFixture fixture, ITestOutputHelper outpu
             Assert.True(File.Exists(Path.Combine(fixture.Music, oldPath)));
             Assert.False(File.Exists(Path.Combine(fixture.Music, upgraded.Path)));
             Assert.Empty(await Api.GetHeldFilesAsync(trackId));
+            Assert.Null(await Api.GetHeldPlayInfoAsync(held.Id));
             Assert.Equal(QualityOverrideKind.NeverUpgrade, (await Api.GetQualitySettingAsync("tracks", trackId, null))!.Kind);
             Assert.Equal(0, (await Api.SearchUpgradesAsync(new FormatScope(FormatScopeKind.Track, trackId))).Upgradable);
         }
@@ -806,6 +911,16 @@ public sealed class RequestTests(RequestFixture fixture, ITestOutputHelper outpu
         Assert.Equal(0, worse.Fetches);
         await fixture.RemoveSourcesAsync();
 
+        // Said to be better, but short of the cutoff, as all yt-dlp can get is: not fetched either (#146).
+        var lossy = new FakeSource("lossy") { Format = "mp3", BitrateKbps = 320, Candidates = 1 };
+        await fixture.AddSourceAsync(lossy);
+        done = await UpgradeAsync(fileId, trackId);
+        Assert.Equal(RequestState.InLibrary, done.State);
+        Assert.Matches("^Nothing better found: lossy found nothing that reaches the FLAC [A-Za-z]+ cutoff", done.Detail!);
+        Assert.Equal(0, lossy.Fetches);
+        await fixture.RemoveSourcesAsync();
+
+
         // Said to be lossless, but it seems to be as low as what's there: fetched, checked and not kept.
         var profile = await Api.GetQualityProfileAsync();
         var lowToo = profile.Ordered().Select(s => new ProfileStep(s.Step.Key, s.Allowed || s.Step == new QualityStep(CodecFamily.Mp3, QualityLevel.Low))).ToList();
@@ -825,6 +940,83 @@ public sealed class RequestTests(RequestFixture fixture, ITestOutputHelper outpu
         {
             fixture.Importer.Cutoffs.TryRemove("seemslow.wav", out _);
             await Api.SaveQualityProfileAsync(profile);
+        }
+    }
+
+    [TestLibraryFact]
+    public async Task An_upgrade_is_as_long_as_the_file_it_replaces_not_just_another_take_of_the_title()
+    {
+        var (file, scope) = await OwnedAsync("Discovery (2001)/12 Short Circuit.mp3");
+        using var owned = scope;
+        var (fileId, trackId, oldPath) = (file.Id, file.TrackId!.Value, file.Path);
+        var db = scope.ServiceProvider.GetRequiredService<Melodex.Core.Data.MelodexDbContext>();
+        // As a live bootleg's songs often are: no length in the catalogue, so only the file you have says how long it is.
+        var track = await db.Tracks.AsNoTracking().SingleAsync(t => t.Id == trackId);
+        var listed = await db.EditionTracks.AsNoTracking().Where(et => et.TrackId == trackId).Select(et => new { et.EditionId, et.Duration }).ToListAsync();
+        await db.Tracks.Where(t => t.Id == trackId).ExecuteUpdateAsync(u => u.SetProperty(t => t.Duration, (TimeSpan?)null));
+        await db.EditionTracks.Where(et => et.TrackId == trackId).ExecuteUpdateAsync(u => u.SetProperty(et => et.Duration, (TimeSpan?)null));
+        try
+        {
+            // WAV reaches this song's own cutoff, so only its length can stop it.
+            await Api.SaveQualityOverrideAsync("tracks", trackId, new QualityOverride(QualityOverrideKind.Cutoff, new QualityStep(CodecFamily.Uncompressed, QualityLevel.Lossless).Key));
+            // Another take of the same title, 25 seconds longer than your file: refused (#177).
+            await fixture.AddSourceAsync(new FakeSource("othertake") { Candidates = 1, BitrateKbps = null, OffBySeconds = _ => 25 });
+            var done = await UpgradeAsync(fileId, trackId);
+            Assert.Equal(RequestState.InLibrary, done.State);
+            Assert.Equal(Verification.DurationMismatch, done.Jobs!.Single().Verification);
+            Assert.True(File.Exists(Path.Combine(fixture.Music, oldPath)));
+            Assert.Empty(await Api.GetHeldFilesAsync(trackId));
+        }
+        finally
+        {
+            await fixture.RemoveSourcesAsync();
+            await Api.SaveQualityOverrideAsync("tracks", trackId, new QualityOverride(QualityOverrideKind.Inherit));
+            await db.Tracks.Where(t => t.Id == trackId).ExecuteUpdateAsync(u => u.SetProperty(t => t.Duration, track.Duration));
+            foreach (var et in listed)
+                await db.EditionTracks.Where(x => x.TrackId == trackId && x.EditionId == et.EditionId).ExecuteUpdateAsync(u => u.SetProperty(x => x.Duration, et.Duration));
+        }
+    }
+
+    [TestLibraryFact]
+    public async Task A_song_can_be_replaced_keeping_its_place_and_passing_over_the_copy_it_has()
+    {
+        var (file, scope) = await OwnedAsync("Discovery (2001)/03 Digital Love.mp3");
+        using var owned = scope;
+        var (fileId, trackId, oldPath) = (file.Id, file.TrackId!.Value, file.Path);
+        var db = scope.ServiceProvider.GetRequiredService<Melodex.Core.Data.MelodexDbContext>();
+        var source = new FakeSource("another") { Candidates = 1, BitrateKbps = null };
+        await fixture.AddSourceAsync(source);
+        try
+        {
+            var asked = await Api.ReplaceFileAsync(fileId);
+            Assert.True(asked.Replace);
+            Assert.False(asked.Upgrade);
+            // Asking again while it's going gives the same request.
+            Assert.Equal(asked.Id, (await Api.ReplaceFileAsync(fileId)).Id);
+            var done = await fixture.WaitAsync(asked.Id);
+            Dump(done);
+            Assert.Equal(RequestState.InLibrary, done.State);
+            Assert.StartsWith("Replaced the MP3", done.Detail);
+            Assert.Equal(1, source.Fetches);
+            // The same library file and song, so its place in playlists stays; the old file is held, to put back.
+            var replaced = await db.LibraryFiles.AsNoTracking().SingleAsync(f => f.Id == fileId);
+            Assert.Equal(trackId, replaced.TrackId);
+            Assert.NotEqual(oldPath, replaced.Path);
+            var held = Assert.Single(await Api.GetHeldFilesAsync(trackId));
+            Assert.Equal(oldPath, held.Path);
+
+            // Asked again, the copy it fetched is passed over, and nothing else is found: the song stays as it is.
+            var again = await fixture.WaitAsync((await Api.ReplaceFileAsync(fileId)).Id);
+            Assert.Equal(RequestState.Failed, again.State);
+            Assert.Contains("found only the copy you have", again.Detail);
+            Assert.Equal(1, source.Fetches);
+
+            await Api.RestoreHeldFileAsync(held.Id, never: false);
+            Assert.Equal(oldPath, (await db.LibraryFiles.AsNoTracking().SingleAsync(f => f.Id == fileId)).Path);
+        }
+        finally
+        {
+            await fixture.RemoveSourcesAsync();
         }
     }
 
@@ -853,40 +1045,42 @@ public sealed class RequestTests(RequestFixture fixture, ITestOutputHelper outpu
     }
 
     [TestLibraryFact]
-    public async Task Upgrades_warn_without_a_media_server_that_keeps_stars_and_plays()
+    public async Task Upgrades_give_no_warning_without_a_media_server()
     {
+        // Nothing to lose stars or plays in (#264).
         var status = await Api.GetUpgradesAsync();
-        Assert.StartsWith("No media server is connected", status.Warning);
+        Assert.Null(status.Warning);
         Assert.True(status.Settings.Scheduled);
         Assert.Equal([DayOfWeek.Monday], status.Settings.Days);
-        Assert.Equal((25, OldFiles.Hold, 14), (status.Settings.PerRun, status.Settings.OldFiles, status.Settings.HoldDays));
+        Assert.Equal((5, OldFiles.Hold, 14), (status.Settings.AtATime, status.Settings.OldFiles, status.Settings.HoldDays));
+        Assert.Null(status.Settings.PerRun);
         Assert.NotNull(status.NextRun);
     }
 
     [TestLibraryFact]
-    public async Task Scheduled_upgrades_ask_for_no_more_than_the_limit_and_stop_when_the_window_closes()
+    public async Task Scheduled_upgrades_keep_a_few_going_and_stop_when_the_window_closes()
     {
         var before = await Api.GetUpgradesAsync();
+        await Api.SaveUpgradeSettingsAsync(before.Settings with { AtATime = 1 });
         var now = DateTime.UtcNow;
-        // All of today, in UTC.
-        await Api.SaveUpgradeSettingsAsync(before.Settings with
-        {
-            Days = [now.DayOfWeek], From = new(0, 0), Until = new(0, 0), TimeZone = "UTC", PerRun = 1
-        });
         using var scope = fixture.Factory.Services.CreateScope();
         var upgrades = scope.ServiceProvider.GetRequiredService<Upgrades>();
         var db = scope.ServiceProvider.GetRequiredService<Melodex.Core.Data.MelodexDbContext>();
         try
         {
-            Assert.True((await Api.GetUpgradesAsync()).Running);
-            Assert.Equal(1, await upgrades.RunScheduledAsync(now, default));
-            Assert.Equal(0, await upgrades.RunScheduledAsync(now.AddMinutes(1), default));
-            await Api.SaveUpgradeSettingsAsync((await Api.GetUpgradesAsync()).Settings with { PerRun = null });
-            Assert.Null((await Api.GetUpgradesAsync()).Settings.PerRun);
+            // A window opens, so a look starts, and keeps one going at most.
+            await upgrades.StartScheduledAsync(now.AddHours(-1), now.AddHours(1), now, default);
+            await upgrades.RunScheduledAsync(now, default);
+            var status = await Api.GetUpgradesAsync();
+            Assert.True(status.Running);
+            Assert.Equal((false, Upgrades.ScheduledRequester), (status.Run!.ByHand, status.Run.Requester));
+            Assert.NotNull(status.Run.Until);
+            Assert.True(await db.Requests.CountAsync(r => r.Requester == Upgrades.ScheduledRequester && !RequestService.Finished.Contains(r.Status)) <= 1);
 
             // Two days on, the window has closed: nothing more is asked for, and any not started never will be.
             Assert.Equal(0, await upgrades.RunScheduledAsync(now.AddDays(2), default));
             Assert.False(await db.Requests.AnyAsync(r => r.Requester == Upgrades.ScheduledRequester && r.Status == Melodex.Core.Data.RequestStatus.Queued));
+            Assert.False((await Api.GetUpgradesAsync()).Running);
         }
         finally
         {
@@ -903,24 +1097,78 @@ public sealed class RequestTests(RequestFixture fixture, ITestOutputHelper outpu
     [InlineData("2026-11-10T03:00:00Z", false)]
     [InlineData("2026-07-06T00:30:00Z", true)]
     [InlineData("2026-07-06T05:30:00Z", false)]
-    public void An_upgrade_window_is_in_its_own_time_zone(string at, bool open)
+    public void A_schedule_window_is_in_its_own_time_zone(string at, bool open)
     {
-        var settings = new UpgradeSettings { TimeZone = "Europe/London" };
-        Assert.Equal(open, UpgradeWindows.Current(settings, DateTime.Parse(at).ToUniversalTime()) is not null);
+        var settings = new ScheduleSettings { TimeZone = "Europe/London" };
+        Assert.Equal(open, ScheduleWindows.Current(settings, ScheduleRepeat.Weekly, DateTime.Parse(at).ToUniversalTime()) is not null);
     }
 
     [Fact]
-    public void An_upgrade_window_can_run_past_midnight_into_the_next_day()
+    public void A_schedule_window_can_run_past_midnight_into_the_next_day()
     {
-        // Fridays and Saturdays, 22:00 until 04:00 the next morning.
-        var settings = new UpgradeSettings { Days = [DayOfWeek.Friday, DayOfWeek.Saturday], From = new(22, 0), Until = new(4, 0) };
-        var saturdayMorning = new DateTime(2026, 11, 14, 3, 0, 0, DateTimeKind.Utc);
-        Assert.Equal((new DateTime(2026, 11, 13, 22, 0, 0), new DateTime(2026, 11, 14, 4, 0, 0)), UpgradeWindows.Current(settings, saturdayMorning));
-        Assert.NotNull(UpgradeWindows.Current(settings, new DateTime(2026, 11, 15, 3, 0, 0, DateTimeKind.Utc)));
-        Assert.Null(UpgradeWindows.Current(settings, new DateTime(2026, 11, 16, 3, 0, 0, DateTimeKind.Utc)));
-        Assert.Equal(new DateTime(2026, 11, 14, 22, 0, 0), UpgradeWindows.Next(settings, saturdayMorning));
-        Assert.Equal(new DateTime(2026, 11, 20, 22, 0, 0), UpgradeWindows.Next(settings, new DateTime(2026, 11, 15, 3, 0, 0, DateTimeKind.Utc)));
-        Assert.Null(UpgradeWindows.Next(settings with { Days = [] }, saturdayMorning));
+        // Saturdays, 22:00 until 04:00 the next morning; and every day the same.
+        var settings = new ScheduleSettings
+        {
+            Weekly = new() { Day = DayOfWeek.Saturday, From = new(22, 0), Until = new(4, 0) },
+            Daily = new() { From = new(22, 0), Until = new(4, 0) },
+        };
+        var sundayMorning = new DateTime(2026, 11, 15, 3, 0, 0, DateTimeKind.Utc);
+        Assert.Equal((new DateTime(2026, 11, 14, 22, 0, 0), new DateTime(2026, 11, 15, 4, 0, 0)), ScheduleWindows.Current(settings, ScheduleRepeat.Weekly, sundayMorning));
+        Assert.Null(ScheduleWindows.Current(settings, ScheduleRepeat.Weekly, new DateTime(2026, 11, 14, 3, 0, 0, DateTimeKind.Utc)));
+        Assert.Null(ScheduleWindows.Current(settings, ScheduleRepeat.Weekly, new DateTime(2026, 11, 15, 4, 0, 0, DateTimeKind.Utc)));
+        Assert.Equal(new DateTime(2026, 11, 21, 22, 0, 0), ScheduleWindows.Next(settings, ScheduleRepeat.Weekly, sundayMorning));
+        Assert.NotNull(ScheduleWindows.Current(settings, ScheduleRepeat.Daily, new DateTime(2026, 11, 11, 23, 0, 0, DateTimeKind.Utc)));
+        Assert.Equal(new DateTime(2026, 11, 15, 22, 0, 0), ScheduleWindows.Next(settings, ScheduleRepeat.Daily, sundayMorning));
+    }
+
+    [Theory]
+    [InlineData(31, "2026-01-31", "2026-02-28", "2026-03-31")]
+    [InlineData(30, "2026-01-30", "2026-02-28", "2026-03-30")]
+    [InlineData(29, "2028-01-29", "2028-02-29", "2028-03-29")]
+    [InlineData(1, "2026-01-01", "2026-02-01", "2026-03-01")]
+    public void A_monthly_schedule_past_a_months_end_runs_on_its_last_day(int day, string january, string february, string march)
+    {
+        var settings = new ScheduleSettings { Monthly = new() { Day = day, From = new(1, 0), Until = new(6, 0) } };
+        var at = DateTime.Parse(january).AddDays(-1);
+        foreach (var expected in new[] { january, february, march })
+        {
+            var next = ScheduleWindows.Next(settings, ScheduleRepeat.Monthly, DateTime.SpecifyKind(at, DateTimeKind.Utc))!.Value;
+            Assert.Equal(DateTime.Parse(expected).AddHours(1), next);
+            at = next.AddHours(6);
+        }
+    }
+
+    [Fact]
+    public void Each_task_is_on_one_schedule_at_most()
+    {
+        var settings = new ScheduleSettings();
+        Assert.Equal(ScheduleRepeat.Daily, settings.WhenRuns(ScheduledTask.Scan));
+        Assert.Equal(ScheduleRepeat.Weekly, settings.WhenRuns(ScheduledTask.Upgrades));
+        Assert.Null((settings with { Weekly = settings.Weekly with { Tasks = [] } }).WhenRuns(ScheduledTask.Upgrades));
+        Assert.Equal(new DateTime(2026, 11, 11, 1, 0, 0), ScheduleWindows.For(settings, ScheduledTask.Scan, new DateTime(2026, 11, 11, 3, 0, 0, DateTimeKind.Utc))?.Start);
+        Assert.Null(ScheduleWindows.For(settings, ScheduledTask.Upgrades, new DateTime(2026, 11, 11, 3, 0, 0, DateTimeKind.Utc)));
+    }
+
+    [Theory]
+    // Every day goes on the daily schedule; fewer, on the weekly one on the first; none, or off, on none.
+    [InlineData(new[] { 0, 1, 2, 3, 4, 5, 6 }, true, ScheduleRepeat.Daily, DayOfWeek.Monday)]
+    [InlineData(new[] { 5, 3 }, true, ScheduleRepeat.Weekly, DayOfWeek.Wednesday)]
+    [InlineData(new[] { 6, 0 }, true, ScheduleRepeat.Weekly, DayOfWeek.Saturday)]
+    [InlineData(new[] { 1 }, false, null, DayOfWeek.Monday)]
+    [InlineData(new int[0], true, null, DayOfWeek.Monday)]
+    public void An_upgrade_schedule_from_before_becomes_scheduled_tasks(int[] days, bool scheduled, ScheduleRepeat? repeat, DayOfWeek weekly)
+    {
+        var upgrades = new UpgradeSettings
+        {
+            Scheduled = scheduled, Days = days.Select(d => (DayOfWeek)d).ToList(), From = new(22, 0), Until = new(4, 0), TimeZone = "Europe/London",
+        };
+        var schedule = SettingsService.FromUpgrades(upgrades);
+        Assert.Equal(repeat, schedule.WhenRuns(ScheduledTask.Upgrades));
+        Assert.Equal(weekly, schedule.Weekly.Day);
+        Assert.Equal("Europe/London", schedule.TimeZone);
+        Assert.All(Enum.GetValues<ScheduleRepeat>(), r => Assert.Equal((new TimeOnly(22, 0), new TimeOnly(4, 0)), (schedule.Of(r).From, schedule.Of(r).Until)));
+        // Nothing else goes on a schedule it wasn't on.
+        Assert.Equal(repeat is null ? 0 : 1, Enum.GetValues<ScheduleRepeat>().Sum(r => schedule.Of(r).Tasks.Count));
     }
 
     [Theory]

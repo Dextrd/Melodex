@@ -78,6 +78,39 @@ public sealed class MelodexClient(HttpClient http)
         return (await response.Content.ReadFromJsonAsync<TaskInfo>(MelodexJson.Options, ct))!;
     }
 
+    /// <summary>Queues filling in the catalogue for every library artist.</summary>
+    public async Task<TaskInfo> UpdateCatalogueAsync(CancellationToken ct = default)
+    {
+        using var response = await http.PostAsync($"{Api}/library/catalogue-update", null, ct);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<TaskInfo>(MelodexJson.Options, ct))!;
+    }
+
+    /// <summary>Looks for lyrics for songs without them, through the lyrics plugins.</summary>
+    public async Task<TaskInfo> FindLyricsAsync(CancellationToken ct = default)
+    {
+        using var response = await http.PostAsync($"{Api}/library/lyrics", null, ct);
+        await EnsureAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<TaskInfo>(MelodexJson.Options, ct))!;
+    }
+
+    /// <summary>Makes the visualiser's bars for songs without them; the queued task.</summary>
+    public async Task<TaskInfo> MakeBarsAsync(CancellationToken ct = default)
+    {
+        using var response = await http.PostAsync($"{Api}/library/bars", null, ct);
+        await EnsureAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<TaskInfo>(MelodexJson.Options, ct))!;
+    }
+
+    public async Task<ScheduleStatus> GetSchedulesAsync(CancellationToken ct = default) =>
+        (await http.GetFromJsonAsync<ScheduleStatus>($"{Api}/schedules", MelodexJson.Options, ct))!;
+
+    public async Task SaveSchedulesAsync(ScheduleSettings settings, CancellationToken ct = default)
+    {
+        using var response = await http.PutAsJsonAsync($"{Api}/schedules", settings, MelodexJson.Options, ct);
+        await EnsureAsync(response, ct);
+    }
+
     /// <summary>A song's lyrics, as its files have them.</summary>
     public async Task<TrackLyrics> GetTrackLyricsAsync(Guid trackId, CancellationToken ct = default) =>
         (await http.GetFromJsonAsync<TrackLyrics>($"{Api}/library/tracks/{trackId}/lyrics", MelodexJson.Options, ct))!;
@@ -229,8 +262,9 @@ public sealed class MelodexClient(HttpClient http)
         return (await response.Content.ReadFromJsonAsync<RequestInfo>(MelodexJson.Options, ct))!;
     }
 
-    public async Task<IReadOnlyList<RequestInfo>> ListRequestsAsync(bool activeOnly = false, int limit = 100, CancellationToken ct = default) =>
-        await http.GetFromJsonAsync<List<RequestInfo>>($"{Api}/requests?active={activeOnly.ToString().ToLowerInvariant()}&limit={limit}", MelodexJson.Options, ct) ?? [];
+    public async Task<IReadOnlyList<RequestInfo>> ListRequestsAsync(bool activeOnly = false, int limit = 100, DateTime? before = null, CancellationToken ct = default) =>
+        await http.GetFromJsonAsync<List<RequestInfo>>($"{Api}/requests?active={activeOnly.ToString().ToLowerInvariant()}&limit={limit}"
+                                                       + (before is { } b ? $"&before={Uri.EscapeDataString(b.ToUniversalTime().ToString("O"))}" : ""), MelodexJson.Options, ct) ?? [];
 
     public Task<RequestInfo?> GetRequestAsync(Guid id, CancellationToken ct = default) =>
         GetOrNullAsync<RequestInfo>($"{Api}/requests/{id}", ct);
@@ -252,6 +286,14 @@ public sealed class MelodexClient(HttpClient http)
         (await http.GetFromJsonAsync<FormatPlan>($"{Api}/library/format?kind={scope.Kind}{(scope.Id is { } id ? $"&id={id}" : "")}", MelodexJson.Options, ct))!;
 
     /// <summary>Starts formatting in the background; the task reports progress like a scan.</summary>
+    /// <summary>Works out songs' loudness and writes it into their files as ReplayGain, in the background.</summary>
+    public async Task<TaskInfo> StartReplayGainAsync(StartReplayGain body, CancellationToken ct = default)
+    {
+        var response = await http.PostAsJsonAsync($"{Api}/library/replaygain", body, MelodexJson.Options, ct);
+        await EnsureAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<TaskInfo>(MelodexJson.Options, ct))!;
+    }
+
     public async Task<TaskInfo> StartFormatAsync(StartFormat body, CancellationToken ct = default)
     {
         var response = await http.PostAsJsonAsync($"{Api}/library/format", body, MelodexJson.Options, ct);
@@ -271,6 +313,16 @@ public sealed class MelodexClient(HttpClient http)
         await http.GetFromJsonAsync<List<ListenNowInfo>>($"{Api}/listen{(all ? "?all=true" : "")}", MelodexJson.Options, ct) ?? [];
 
     public Task<ListenNowInfo?> GetListeningAsync(Guid id, CancellationToken ct = default) => GetOrNullAsync<ListenNowInfo>($"{Api}/listen/{id}", ct);
+
+    /// <summary>A listen-now song's lyrics; null while they're still being looked for.</summary>
+    public async Task<TrackLyrics?> GetListeningLyricsAsync(Guid id, CancellationToken ct = default)
+    {
+        using var response = await http.GetAsync($"{Api}/listen/{id}/lyrics", ct);
+        if (response.StatusCode == System.Net.HttpStatusCode.Accepted)
+            return null;
+        await EnsureAsync(response, ct);
+        return await response.Content.ReadFromJsonAsync<TrackLyrics>(MelodexJson.Options, ct);
+    }
 
     /// <summary>Adds a playable listen-now track to the library.</summary>
     public async Task<ListenNowInfo> AddListeningAsync(Guid id, CancellationToken ct = default)
@@ -311,6 +363,14 @@ public sealed class MelodexClient(HttpClient http)
         using var response = await http.PostAsync($"{Api}/requests/{id}/retry", null, ct);
         await EnsureAsync(response, ct);
         return (await response.Content.ReadFromJsonAsync<RequestInfo>(MelodexJson.Options, ct))!;
+    }
+
+    /// <summary>Queues every failed download again; how many were.</summary>
+    public async Task<AskedAgain> RetryFailedRequestsAsync(CancellationToken ct = default)
+    {
+        using var response = await http.PostAsync($"{Api}/requests/retry-failed", null, ct);
+        await EnsureAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<AskedAgain>(MelodexJson.Options, ct))!;
     }
 
     public async Task<RequestInfo> ChooseCandidateAsync(Guid id, ChooseCandidate choice, CancellationToken ct = default)
@@ -408,13 +468,16 @@ public sealed class MelodexClient(HttpClient http)
         await EnsureAsync(response, ct);
     }
 
-    /// <summary>The visualiser's bars for a song, by its stream URL: the same, with <c>bars</c> for <c>stream</c>.</summary>
+    /// <summary>A song's spectrum, by its stream URL: the same, with <c>spectrum</c> for <c>stream</c>.</summary>
+    public static string SpectrumUrl(string streamUrl) => streamUrl.Replace("/stream?", "/spectrum?");
+
+    /// <summary>A song's spectrum in version 1 of its format, by its stream URL: the same, with <c>bars</c> for <c>stream</c>.</summary>
     public static string BarsUrl(string streamUrl) => streamUrl.Replace("/stream?", "/bars?");
 
-    /// <summary>Has the server make a song's bars ahead of it being played, by its stream URL.</summary>
-    public async Task WarmBarsAsync(string streamUrl, CancellationToken ct = default)
+    /// <summary>Has the server make a song's spectrum ahead of it being played, by its stream URL.</summary>
+    public async Task WarmSpectrumAsync(string streamUrl, CancellationToken ct = default)
     {
-        using var response = await http.GetAsync(BarsUrl(streamUrl) + "&warm=true", ct);
+        using var response = await http.GetAsync(SpectrumUrl(streamUrl) + "&warm=true", ct);
     }
 
     public async Task<UpgradeStatus> GetUpgradesAsync(CancellationToken ct = default) =>
@@ -424,6 +487,33 @@ public sealed class MelodexClient(HttpClient http)
     {
         using var response = await http.PutAsJsonAsync($"{Api}/upgrades/settings", settings, MelodexJson.Options, ct);
         await EnsureAsync(response, ct);
+    }
+
+    /// <summary>Fetches a new file for a song in place of this one, better or not, passing over the one you have.</summary>
+    public async Task<RequestInfo> ReplaceFileAsync(Guid fileId, CancellationToken ct = default)
+    {
+        using var response = await http.PostAsync($"{Api}/library/files/{fileId}/replace", null, ct);
+        await EnsureAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<RequestInfo>(MelodexJson.Options, ct))!;
+    }
+
+    /// <summary>The look through the library for upgrades that's going, or null when none is.</summary>
+    public async Task<UpgradeRunInfo?> GetUpgradeRunAsync(CancellationToken ct = default)
+    {
+        using var response = await http.GetAsync($"{Api}/upgrades/run", ct);
+        await EnsureAsync(response, ct);
+        return response.StatusCode == System.Net.HttpStatusCode.NoContent ? null
+            : await response.Content.ReadFromJsonAsync<UpgradeRunInfo>(MelodexJson.Options, ct);
+    }
+
+    /// <summary>Stops the look through the library for upgrades that's going. False if none is.</summary>
+    public async Task<bool> StopUpgradesAsync(CancellationToken ct = default)
+    {
+        using var response = await http.PostAsync($"{Api}/upgrades/stop", null, ct);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            return false;
+        await EnsureAsync(response, ct);
+        return true;
     }
 
     /// <summary>Asks for upgrades of a song's, album's or artist's files below their cutoff, or the whole library's.</summary>
@@ -440,6 +530,10 @@ public sealed class MelodexClient(HttpClient http)
 
     /// <summary>Puts a replaced file back, deleting the copy that replaced it; its song is set never to be upgraded.</summary>
     /// <summary>Rolls an upgrade back; with never, its song is never upgraded again.</summary>
+    /// <summary>How to play a file an upgrade replaced, while it's held, to compare it with the better copy.</summary>
+    public Task<PlayInfo?> GetHeldPlayInfoAsync(Guid id, CancellationToken ct = default) =>
+        GetOrNullAsync<PlayInfo>($"{Api}/upgrades/held/{id}/play", ct);
+
     public async Task RestoreHeldFileAsync(Guid id, bool never = false, CancellationToken ct = default)
     {
         using var response = await http.PostAsync($"{Api}/upgrades/held/{id}/restore{(never ? "?never=true" : "")}", null, ct);
@@ -524,6 +618,19 @@ public sealed class MelodexClient(HttpClient http)
 
     public Task CancelTaskAsync(Guid id, CancellationToken ct = default) => PostAsync($"{Api}/tasks/{id}/cancel", null, ct);
 
+    /// <summary>Pauses, resumes or cancels many tasks at once.</summary>
+    public Task<BulkChanged> ChangeTasksAsync(BulkChange change, CancellationToken ct = default) => BulkAsync("tasks", change, ct);
+
+    /// <summary>Pauses, resumes or cancels many requests at once.</summary>
+    public Task<BulkChanged> ChangeRequestsAsync(BulkChange change, CancellationToken ct = default) => BulkAsync("requests", change, ct);
+
+    private async Task<BulkChanged> BulkAsync(string what, BulkChange change, CancellationToken ct)
+    {
+        using var response = await http.PostAsJsonAsync($"{Api}/{what}/bulk", change, MelodexJson.Options, ct);
+        await EnsureAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<BulkChanged>(MelodexJson.Options, ct))!;
+    }
+
     public Task PauseTaskAsync(Guid id, CancellationToken ct = default) => PostAsync($"{Api}/tasks/{id}/pause", null, ct);
 
     public Task ResumeTaskAsync(Guid id, CancellationToken ct = default) => PostAsync($"{Api}/tasks/{id}/resume", null, ct);
@@ -568,6 +675,13 @@ public sealed class MelodexClient(HttpClient http)
 
     public async Task<ServerVersion> GetVersionAsync(CancellationToken ct = default) =>
         (await http.GetFromJsonAsync<ServerVersion>($"{Api}/version", MelodexJson.Options, ct))!;
+
+    /// <summary>Tells the server about an error the app couldn't handle, so it's in the server's log.</summary>
+    public async Task ReportErrorAsync(ClientError error, CancellationToken ct = default)
+    {
+        using var response = await http.PostAsJsonAsync($"{Api}/client-errors", error, MelodexJson.Options, ct);
+        await EnsureAsync(response, ct);
+    }
 
     public async Task<SetupStatus> GetSetupAsync(CancellationToken ct = default) =>
         (await http.GetFromJsonAsync<SetupStatus>($"{Api}/setup", MelodexJson.Options, ct))!;
@@ -829,6 +943,197 @@ public sealed class MelodexClient(HttpClient http)
 
     // ---- Playlists ----
 
+    /// <summary>Your wishlist, less what the library has now.</summary>
+    public async Task<Wishlist> GetWishlistAsync(CancellationToken ct = default) =>
+        (await http.GetFromJsonAsync<Wishlist>($"{Api}/wishlist", MelodexJson.Options, ct))!;
+
+    /// <summary>Asks for everything on your wishlist; how many were asked for.</summary>
+    public async Task<AskedAgain> GetWishlistItemsAsync(CancellationToken ct = default)
+    {
+        using var response = await http.PostAsync($"{Api}/wishlist/get", null, ct);
+        await EnsureAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<AskedAgain>(MelodexJson.Options, ct))!;
+    }
+
+    public async Task AddToWishlistAsync(AddToWishlist add, CancellationToken ct = default)
+    {
+        using var response = await http.PostAsJsonAsync($"{Api}/wishlist", add, MelodexJson.Options, ct);
+        await EnsureAsync(response, ct);
+    }
+
+    /// <summary>Takes a song or album off your wishlist, by its track or album ID.</summary>
+    public async Task RemoveFromWishlistAsync(Guid targetId, CancellationToken ct = default)
+    {
+        using var response = await http.DeleteAsync($"{Api}/wishlist/{targetId}", ct);
+        await EnsureAsync(response, ct);
+    }
+
+    /// <summary>Your stars and ratings, the latest first.</summary>
+    public async Task<IReadOnlyList<ItemMark>> ListMarksAsync(CancellationToken ct = default) =>
+        await http.GetFromJsonAsync<List<ItemMark>>($"{Api}/marks", MelodexJson.Options, ct) ?? [];
+
+    /// <summary>Stars, unstars or rates a song (by track ID), album or artist; what's left of its mark, or null once it has neither.</summary>
+    public async Task<ItemMark?> SetMarkAsync(MarkKind kind, Guid id, SetMark change, CancellationToken ct = default)
+    {
+        using var response = await http.PutAsJsonAsync($"{Api}/marks/{kind.ToString().ToLowerInvariant()}/{id}", change, MelodexJson.Options, ct);
+        await EnsureAsync(response, ct);
+        return response.StatusCode == System.Net.HttpStatusCode.NoContent ? null : await response.Content.ReadFromJsonAsync<ItemMark>(MelodexJson.Options, ct);
+    }
+
+    /// <summary>Your play queue as you or a Subsonic player left it, or null if there's none.</summary>
+    public async Task<PlayQueue?> GetPlayQueueAsync(CancellationToken ct = default)
+    {
+        using var response = await http.GetAsync($"{Api}/player/queue", ct);
+        await EnsureAsync(response, ct);
+        return response.StatusCode == System.Net.HttpStatusCode.NoContent ? null : await response.Content.ReadFromJsonAsync<PlayQueue>(MelodexJson.Options, ct);
+    }
+
+    /// <summary>Keeps your play queue for the web player and Subsonic players; an empty one clears it.</summary>
+    public async Task<PlayQueue?> SavePlayQueueAsync(SavePlayQueue queue, CancellationToken ct = default)
+    {
+        using var response = await http.PutAsJsonAsync($"{Api}/player/queue", queue, MelodexJson.Options, ct);
+        await EnsureAsync(response, ct);
+        return response.StatusCode == System.Net.HttpStatusCode.NoContent ? null : await response.Content.ReadFromJsonAsync<PlayQueue>(MelodexJson.Options, ct);
+    }
+
+    // ---- Listening history (#2) ----
+
+    /// <summary>Your plays, the latest first.</summary>
+    public async Task<PlayPage> ListPlaysAsync(int skip = 0, int take = 50, CancellationToken ct = default) =>
+        (await http.GetFromJsonAsync<PlayPage>($"{Api}/plays?skip={skip}&take={take}", MelodexJson.Options, ct))!;
+
+    /// <summary>Your most played songs, albums or artists over a period, the most first.</summary>
+    public async Task<IReadOnlyList<TopItem>> ListMostPlayedAsync(TopKind kind, PlayPeriod period = PlayPeriod.All, int take = 50, CancellationToken ct = default) =>
+        await http.GetFromJsonAsync<List<TopItem>>($"{Api}/plays/top/{kind.ToString().ToLowerInvariant()}s?period={period}&take={take}", MelodexJson.Options, ct) ?? [];
+
+    /// <summary>Records a song you played; the play already recorded if it's the same one again.</summary>
+    public async Task<PlayRecord> RecordPlayAsync(RecordPlay play, CancellationToken ct = default)
+    {
+        using var response = await http.PostAsJsonAsync($"{Api}/plays", play, MelodexJson.Options, ct);
+        await EnsureAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<PlayRecord>(MelodexJson.Options, ct))!;
+    }
+
+    /// <summary>Says what you've started playing.</summary>
+    public async Task SetNowPlayingAsync(RecordPlay play, CancellationToken ct = default)
+    {
+        using var response = await http.PutAsJsonAsync($"{Api}/plays/now", play, MelodexJson.Options, ct);
+        await EnsureAsync(response, ct);
+    }
+
+    /// <summary>Takes a play out of your history.</summary>
+    public async Task DeletePlayAsync(Guid id, CancellationToken ct = default)
+    {
+        using var response = await http.DeleteAsync($"{Api}/plays/{id}", ct);
+        await EnsureAsync(response, ct);
+    }
+
+    /// <summary>The scrobbling services set up here, and your accounts on them.</summary>
+    public async Task<IReadOnlyList<ScrobbleService>> GetScrobblingAsync(CancellationToken ct = default) =>
+        (await http.GetFromJsonAsync<IReadOnlyList<ScrobbleService>>($"{Api}/account/scrobbling", MelodexJson.Options, ct))!;
+
+    public async Task<string> GetScrobbleLinkPageAsync(Guid service, string callback, CancellationToken ct = default)
+    {
+        using var response = await http.PostAsJsonAsync($"{Api}/account/scrobbling/{service}/link-page", new ScrobbleLinkPageRequest(callback), MelodexJson.Options, ct);
+        await EnsureAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<ScrobbleLinkPage>(MelodexJson.Options, ct))!.Url;
+    }
+
+    public async Task<ScrobbleLink> LinkScrobblingAsync(Guid service, string token, CancellationToken ct = default)
+    {
+        using var response = await http.PutAsJsonAsync($"{Api}/account/scrobbling/{service}", new LinkScrobbling(token), MelodexJson.Options, ct);
+        await EnsureAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<ScrobbleLink>(MelodexJson.Options, ct))!;
+    }
+
+    public async Task UnlinkScrobblingAsync(Guid service, CancellationToken ct = default)
+    {
+        using var response = await http.DeleteAsync($"{Api}/account/scrobbling/{service}", ct);
+        await EnsureAsync(response, ct);
+    }
+
+    /// <summary>What the discovery plugins that are on can find.</summary>
+    public async Task<DiscoveryStatus> GetDiscoveryAsync(CancellationToken ct = default) =>
+        (await http.GetFromJsonAsync<DiscoveryStatus>($"{Api}/discovery", MelodexJson.Options, ct))!;
+
+    /// <summary>Artists like this one, the closest first.</summary>
+    public async Task<IReadOnlyList<SimilarArtist>> ListSimilarArtistsAsync(Guid artistId, int take = 20, CancellationToken ct = default) =>
+        await http.GetFromJsonAsync<List<SimilarArtist>>($"{Api}/artists/{artistId}/similar?take={take}", MelodexJson.Options, ct) ?? [];
+
+    /// <summary>Albums like this one, the closest first (#226).</summary>
+    public async Task<IReadOnlyList<SimilarAlbum>> ListSimilarAlbumsAsync(Guid albumId, int take = 12, CancellationToken ct = default) =>
+        await http.GetFromJsonAsync<List<SimilarAlbum>>($"{Api}/albums/{albumId}/similar?take={take}", MelodexJson.Options, ct) ?? [];
+
+    /// <summary>Your mixes (#5), made first when they're from before today, or the weekly one from before Monday.</summary>
+    public async Task<IReadOnlyList<MixSummary>> ListMixesAsync(CancellationToken ct = default) =>
+        await http.GetFromJsonAsync<List<MixSummary>>($"{Api}/mixes", MelodexJson.Options, ct) ?? [];
+
+    /// <summary>One of your mixes with its songs; null when it's gone, as when it's been remade.</summary>
+    public async Task<MixDetail?> GetMixAsync(Guid id, CancellationToken ct = default)
+    {
+        using var response = await http.GetAsync($"{Api}/mixes/{id}", ct);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            return null;
+        await EnsureAsync(response, ct);
+        return await response.Content.ReadFromJsonAsync<MixDetail>(MelodexJson.Options, ct);
+    }
+
+    /// <summary>Copies a mix into a new playlist.</summary>
+    public async Task<PlaylistDetail> KeepMixAsync(Guid id, KeepMix body, CancellationToken ct = default)
+    {
+        using var response = await http.PostAsJsonAsync($"{Api}/mixes/{id}/keep", body, MelodexJson.Options, ct);
+        await EnsureAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<PlaylistDetail>(MelodexJson.Options, ct))!;
+    }
+
+    /// <summary>Deletes the playlist a mix was kept as; false when it wasn't kept, or is gone.</summary>
+    public async Task<bool> UnkeepMixAsync(Guid id, CancellationToken ct = default)
+    {
+        using var response = await http.DeleteAsync($"{Api}/mixes/{id}/keep", ct);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            return false;
+        await EnsureAsync(response, ct);
+        return true;
+    }
+
+    public async Task<IReadOnlyList<SimilarArtist>> ListArtistsForYouAsync(CancellationToken ct = default) =>
+        await http.GetFromJsonAsync<List<SimilarArtist>>($"{Api}/for-you/artists", MelodexJson.Options, ct) ?? [];
+
+    public async Task<IReadOnlyList<SimilarAlbum>> ListAlbumsForYouAsync(CancellationToken ct = default) =>
+        await http.GetFromJsonAsync<List<SimilarAlbum>>($"{Api}/for-you/albums", MelodexJson.Options, ct) ?? [];
+
+    /// <summary>Albums of your own you haven't played in a while, and some you never have.</summary>
+    public async Task<IReadOnlyList<AlbumSummary>> ListYourAlbumsToGoBackToAsync(CancellationToken ct = default) =>
+        await http.GetFromJsonAsync<List<AlbumSummary>>($"{Api}/for-you/your-albums", MelodexJson.Options, ct) ?? [];
+
+    /// <summary>The next songs for a radio (#4); null when what it was started from is gone.</summary>
+    public async Task<RadioBatch?> NextRadioAsync(RadioNext next, CancellationToken ct = default)
+    {
+        using var response = await http.PostAsJsonAsync($"{Api}/radio", next, MelodexJson.Options, ct);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+            return null;
+        await EnsureAsync(response, ct);
+        return await response.Content.ReadFromJsonAsync<RadioBatch>(MelodexJson.Options, ct);
+    }
+
+    /// <summary>Says a radio's song was skipped within its first half minute, so radios steer away from it and songs like it.</summary>
+    public async Task SkipRadioSongAsync(Guid trackId, CancellationToken ct = default)
+    {
+        using var response = await http.PostAsJsonAsync($"{Api}/radio/skips", new RadioSkipped(trackId), MelodexJson.Options, ct);
+        await EnsureAsync(response, ct);
+    }
+
+    public async Task<RadioSettings> GetRadioSettingsAsync(CancellationToken ct = default) =>
+        (await http.GetFromJsonAsync<RadioSettings>($"{Api}/radio/settings", MelodexJson.Options, ct))!;
+
+    /// <summary>Songs like this one, the closest first.</summary>
+    public async Task<IReadOnlyList<DiscoveredSong>> ListSimilarSongsAsync(Guid trackId, int take = 20, CancellationToken ct = default) =>
+        await http.GetFromJsonAsync<List<DiscoveredSong>>($"{Api}/tracks/{trackId}/similar?take={take}", MelodexJson.Options, ct) ?? [];
+
+    /// <summary>Songs recommended for you, the best first.</summary>
+    public async Task<IReadOnlyList<DiscoveredSong>> ListRecommendationsAsync(int take = 50, CancellationToken ct = default) =>
+        await http.GetFromJsonAsync<List<DiscoveredSong>>($"{Api}/discovery/recommendations?take={take}", MelodexJson.Options, ct) ?? [];
+
     public async Task<IReadOnlyList<PlaylistSummary>> ListPlaylistsAsync(CancellationToken ct = default) =>
         await http.GetFromJsonAsync<List<PlaylistSummary>>($"{Api}/playlists", MelodexJson.Options, ct) ?? [];
 
@@ -855,6 +1160,22 @@ public sealed class MelodexClient(HttpClient http)
         return (await response.Content.ReadFromJsonAsync<PlaylistAdded>(MelodexJson.Options, ct))!;
     }
 
+    /// <summary>How much of these songs each of your playlists holds.</summary>
+    public async Task<IReadOnlyList<PlaylistHolding>> GetPlaylistsHoldingAsync(AddToPlaylist songs, CancellationToken ct = default)
+    {
+        using var response = await http.PostAsJsonAsync($"{Api}/playlists/holding", songs, MelodexJson.Options, ct);
+        await EnsureAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<List<PlaylistHolding>>(MelodexJson.Options, ct))!;
+    }
+
+    /// <summary>Takes these songs out of a playlist, wherever they are in it.</summary>
+    public async Task<PlaylistTakenOut> TakeOutOfPlaylistAsync(Guid id, AddToPlaylist songs, CancellationToken ct = default)
+    {
+        using var response = await http.PostAsJsonAsync($"{Api}/playlists/{id}/songs/remove", songs, MelodexJson.Options, ct);
+        await EnsureAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<PlaylistTakenOut>(MelodexJson.Options, ct))!;
+    }
+
     public async Task<PlaylistDetail> ArrangePlaylistAsync(Guid id, ArrangePlaylist arrangement, CancellationToken ct = default)
     {
         using var response = await http.PutAsJsonAsync($"{Api}/playlists/{id}/songs", arrangement, MelodexJson.Options, ct);
@@ -879,9 +1200,25 @@ public sealed class MelodexClient(HttpClient http)
     }
 
     /// <summary>Gives the playlist a picture of its own, or with null, takes it away.</summary>
-    /// <summary>Your folders of playlists that have pictures of their own.</summary>
+    /// <summary>Your folders of playlists kept for themselves: those made empty, and those with pictures of their own.</summary>
     public async Task<IReadOnlyList<PlaylistFolderInfo>> GetPlaylistFoldersAsync(CancellationToken ct = default) =>
         (await http.GetFromJsonAsync<IReadOnlyList<PlaylistFolderInfo>>($"{Api}/playlists/folders", MelodexJson.Options, ct))!;
+
+    /// <summary>Makes a folder of playlists, kept even while it's empty.</summary>
+    public async Task<PlaylistFolderInfo> CreatePlaylistFolderAsync(string path, CancellationToken ct = default)
+    {
+        using var response = await http.PostAsJsonAsync($"{Api}/playlists/folders", new CreatePlaylistFolder(path), MelodexJson.Options, ct);
+        await EnsureAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<PlaylistFolderInfo>(MelodexJson.Options, ct))!;
+    }
+
+    /// <summary>Forgets a folder kept for itself, and its picture; the playlists in it stay.</summary>
+    public async Task DeletePlaylistFolderAsync(string path, CancellationToken ct = default)
+    {
+        using var response = await http.DeleteAsync($"{Api}/playlists/folders?path={Uri.EscapeDataString(path)}", ct);
+        if (response.StatusCode != System.Net.HttpStatusCode.NotFound)
+            await EnsureAsync(response, ct);
+    }
 
     /// <summary>Gives a folder of playlists a picture of its own, or with null takes it away.</summary>
     public async Task<PlaylistFolderInfo> SetPlaylistFolderCoverAsync(string path, string? upload, CancellationToken ct = default)

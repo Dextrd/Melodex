@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Melodex.Client;
 using Melodex.Core.Access;
 using Melodex.Core.Data;
@@ -35,9 +36,10 @@ public static class RequestEndpoints
             .WithSummary("Fetch an artist, album or track into the library. Asking for something already queued returns that request (200) instead of a new one (202). Refused (409) while a scan is reading the library.")
             .Produces<RequestInfo>(StatusCodes.Status202Accepted).Produces<RequestInfo>().Produces(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
 
-        requests.MapGet("", (RequestService service, bool? active, int? limit, CancellationToken ct) =>
-                service.ListAsync(active ?? false, Math.Clamp(limit ?? 100, 1, 500), ct))
-            .WithName("ListRequests").WithSummary("Requests asked for directly, newest first; parts of artist and album requests are under each one.");
+        requests.MapGet("", (RequestService service, bool? active, int? limit, DateTime? before, CancellationToken ct) =>
+                service.ListAsync(active ?? false, Math.Clamp(limit ?? 100, 1, active == true ? 10_000 : 500), ct, before?.ToUniversalTime()))
+            .WithName("ListRequests")
+            .WithSummary("Requests asked for directly, newest first; parts of artist and album requests are under each one. Up to 500 at a time, or 10,000 of those still going; `before` (the oldest one's createdAt) pages back.");
 
         requests.MapGet("/{id:guid}", async (Guid id, RequestService service, CancellationToken ct) =>
                 await service.GetAsync(id, ct) is { } info ? Results.Ok(info) : Results.NotFound())
@@ -54,6 +56,22 @@ public static class RequestEndpoints
             .RequireScope(Scopes.Request).WithName("CancelRequest")
             .WithSummary("Cancel a request and its unfinished parts. Files already in the library stay. A request that needs review or failed "
                          + "is dismissed: cancelled with its parts that did, so it leaves Couldn't fetch.");
+
+        requests.MapPost("/bulk", async (BulkChange body, MelodexDbContext db, RequestService service, CancellationToken ct) =>
+            {
+                var changed = 0;
+                foreach (var request in await db.Requests.Where(r => body.Ids.Contains(r.Id)).ToListAsync(ct))
+                    if (!RequestService.Finished.Contains(request.Status) && await (body.Action switch
+                        {
+                            BulkAction.Pause => service.PauseAsync(request, ct),
+                            BulkAction.Resume => service.ResumeAsync(request, ct),
+                            _ => service.CancelAsync(request, ct),
+                        }))
+                        changed++;
+                return new BulkChanged(changed);
+            })
+            .RequireScope(Scopes.Request).WithName("ChangeRequests")
+            .WithSummary("Pause, resume or cancel many requests at once, as each one's own action does. Finished ones are left as they are.");
 
         requests.MapPost("/{id:guid}/pause", async (Guid id, MelodexDbContext db, RequestService service, CancellationToken ct) =>
             {
@@ -85,6 +103,12 @@ public static class RequestEndpoints
             .WithSummary("Move an unfinished request, with its parts, to just before another in the queue, or to the end. Library and listen-now requests "
                          + "queue separately. 409 for a finished request, a part, or a before that isn't in the same queue.")
             .Produces(StatusCodes.Status204NoContent).Produces(StatusCodes.Status409Conflict);
+
+        requests.MapPost("/retry-failed", async (ScheduledTasks scheduled, CancellationToken ct) => Results.Ok(new AskedAgain(await scheduled.RetryFailedAsync(ct))))
+            .RequireScope(Scopes.Request).WithName("RetryFailedRequests")
+            .WithSummary("Queue every failed download again, with the parts of it that aren't in the library: those asked for into the library, "
+                         + "not upgrades or replacements. Asked says how many.")
+            .Produces<AskedAgain>();
 
         requests.MapPost("/{id:guid}/retry", async (Guid id, MelodexDbContext db, RequestService service, CancellationToken ct) =>
             {
@@ -132,6 +156,12 @@ public static class RequestEndpoints
                     errors["candidatesPerPlugin"] = ["Must be between 1 and 5."];
                 if (value.ListenNowExpiryMinutes is < 5 or > 7 * 24 * 60)
                     errors["listenNowExpiryMinutes"] = ["Must be between 5 minutes and a week."];
+                if (value.ListenNowAhead is < 0 or > 20)
+                    errors["listenNowAhead"] = ["Must be between 0 and 20."];
+                if (value.ListenNowBehind is < 0 or > 20)
+                    errors["listenNowBehind"] = ["Must be between 0 and 20."];
+                if (value.RadioMissingPercent is < 0 or > 100)
+                    errors["radioMissingPercent"] = ["Must be between 0 and 100."];
                 if (errors.Count > 0)
                     return Results.ValidationProblem(errors);
                 await s.SaveFetchAsync(value, ct);

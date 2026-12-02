@@ -34,7 +34,10 @@ public sealed class RequestPipeline(
     SettingsService settings,
     RequestService requests,
     ListenNowService listen,
+    ListenNowLyrics listenLyrics,
+    LyricsFinder lyricsFinder,
     Upgrades upgrades,
+    Tasks.TaskQueue tasks,
     IOptions<MelodexOptions> options,
     IOptions<RequestPipelineOptions> pipelineOptions,
     ILogger<RequestPipeline> logger)
@@ -55,19 +58,32 @@ public sealed class RequestPipeline(
 
         // An upgrade whose file has gone, or become good enough meanwhile, has nothing to do.
         FileQuality? upgrading = null;
-        if (request.UpgradesFileId is { } fileId)
+        string? cutoff = null;
+        // A replacement passes over the copy you have: the candidate it was fetched from, when Melodex fetched it.
+        HashSet<(Guid?, string)> passOver = [];
+        if (request is { Replace: true, UpgradesFileId: { } replacing })
+        {
+            if (await db.LibraryFiles.FindAsync([replacing], ct) is null)
+            {
+                await SetAsync(request, RequestStatus.Failed, "The file it would replace isn't in the library any more", ct);
+                return;
+            }
+            passOver = await FetchedFromAsync(request.TargetId, ct);
+        }
+        else if (request.UpgradesFileId is { } fileId)
         {
             if (await db.LibraryFiles.FindAsync([fileId], ct) is not { } old)
             {
                 await SetAsync(request, RequestStatus.Failed, "The file it would upgrade isn't in the library any more", ct);
                 return;
             }
-            if ((await upgrades.UpgradableAsync(db.LibraryFiles.Where(f => f.Id == fileId), ct)).Count == 0)
+            if (await upgrades.UpgradableAsync(db.LibraryFiles.Where(f => f.Id == fileId), ct) is not [var upgradable])
             {
                 await SetAsync(request, RequestStatus.InLibrary, $"It's {old.Quality.Label} now, which is good enough", ct);
                 return;
             }
             upgrading = old.Quality;
+            cutoff = upgradable.Cutoff;
         }
 
         var whole = request.TargetKind == EntityKind.Album;
@@ -154,14 +170,19 @@ public sealed class RequestPipeline(
                 tried.Add($"{plugin.Instance.Name} couldn't search ({error})");
                 continue;
             }
-            var fitting = Rank(candidates, target, fetch).Select(c => (plugin, c)).ToList();
-            // An upgrade only fetches what may be better: said to be, or not saying.
+            var ranked = Rank(candidates, target, fetch).Select(c => (plugin, c)).ToList();
+            var fitting = ranked.Where(f => !passOver.Contains((plugin.Instance.Id, f.c.CandidateId))).ToList();
+            // An upgrade only fetches what may be better, and reach the cutoff: said to, or not saying. A plugin that can
+            // only get lossy copies, such as yt-dlp, is passed over this way when the cutoff is lossless.
             var better = upgrading is null ? fitting : fitting.Where(f => Better(profile, CandidateRanking.QualityOf(f.c), upgrading) != false).ToList();
-            var wanted = CandidateRanking.Order(better, profile, listenNow, c => LengthOff(c, target)).Take(fetch.CandidatesPerPlugin).ToList();
+            var reaching = upgrading is null ? better : better.Where(f => Reaches(profile, CandidateRanking.QualityOf(f.c), cutoff)).ToList();
+            var wanted = CandidateRanking.Order(reaching, profile, listenNow, c => LengthOff(c, target)).Take(fetch.CandidatesPerPlugin).ToList();
             if (wanted.Count == 0)
             {
-                var why = better.Count < fitting.Count ? $"found nothing better than the {upgrading!.Label} you have"
-                    : fitting.Count > 0 ? "found nothing in a quality the profile allows" : "found nothing that fits";
+                var why = reaching.Count < better.Count ? $"found nothing that reaches the {CutoffName(profile, cutoff)} cutoff"
+                    : better.Count < fitting.Count ? $"found nothing better than the {upgrading!.Label} you have"
+                    : fitting.Count > 0 ? "found nothing in a quality the profile allows"
+                    : ranked.Count > 0 ? "found only the copy you have" : "found nothing that fits";
                 logger.LogInformation("[{Request}] {Plugin} {Why}", request.Title, plugin.Instance.Name, why);
                 tried.Add($"{plugin.Instance.Name} {why}");
                 continue;
@@ -181,6 +202,12 @@ public sealed class RequestPipeline(
         if (whole)
         {
             await SplitIntoTracksAsync(request, target, "No plugin could fetch the whole album, so it's fetched track by track", ct);
+            return;
+        }
+        if (request.Replace)
+        {
+            await SetAsync(request, RequestStatus.Failed, $"Nothing found to replace it with, so it stays as it is: {Summary(tried)}", ct);
+            logger.LogInformation("[{Request}] Nothing found to replace it with: {Reason}", request.Title, Summary(tried));
             return;
         }
         // The song is still in the library, as it was: it's looked for again another time.
@@ -371,6 +398,28 @@ public sealed class RequestPipeline(
             }
         }
 
+        // A replacement keeps any copy the profile allows, but not the very file you have.
+        if (request is { Replace: true, UpgradesFileId: { } replacesId })
+        {
+            var current = await db.LibraryFiles.FindAsync([replacesId], ct);
+            if (current is null)
+            {
+                await FinishJobAsync(job, JobStatus.Failed, "The file it would replace isn't in the library any more", ct);
+                DeleteStaging(job);
+                await SetAsync(request, RequestStatus.Failed, "The file it would replace isn't in the library any more", ct);
+                return Outcome.Stop;
+            }
+            if (verified.Files.Count != 1 || SameFile(Path.Combine(directory, verified.Files[0].Path), Path.Combine(Path.GetFullPath(options.Value.LibraryPath), current.Path)))
+            {
+                job.Verification = VerificationResult.NotBetter;
+                job.VerificationDetail = verified.Files.Count != 1 ? "It isn't one file, to put in the old one's place" : "It's the same file you have";
+                await FinishJobAsync(job, JobStatus.Failed, $"Didn't pass: {job.VerificationDetail}", ct);
+                DeleteStaging(job);
+                return Outcome.NextCandidate;
+            }
+            return await UpgradeAsync(request, job, current, verified.Files[0], actual ?? current.Quality, cutoffs, ct);
+        }
+
         // An upgrade keeps a copy only if it's better than the file it upgrades, by what it is, not what it was said to be.
         if (request.UpgradesFileId is { } upgradesId)
         {
@@ -383,12 +432,15 @@ public sealed class RequestPipeline(
                 return Outcome.Stop;
             }
             var profile = await settings.GetQualityAsync(ct);
-            if (verified.Files.Count != 1 || Better(profile, actual, old.Quality) != true)
+            var cutoff = (await upgrades.UpgradableAsync(db.LibraryFiles.Where(f => f.Id == upgradesId), ct)).FirstOrDefault()?.Cutoff;
+            if (verified.Files.Count != 1 || Better(profile, actual, old.Quality) != true || !profile.Meets(actual, cutoff))
             {
                 job.Verification = VerificationResult.NotBetter;
                 job.VerificationDetail = actual is null
                     ? $"Its quality couldn't be told, so it may be no better than the {old.Quality.Label} you have"
-                    : $"It's {actual.Label}, no better than the {old.Quality.Label} you have";
+                    : Better(profile, actual, old.Quality) == true
+                        ? $"It's {actual.Label}: better than the {old.Quality.Label} you have, but short of the {CutoffName(profile, cutoff)} cutoff"
+                        : $"It's {actual.Label}, no better than the {old.Quality.Label} you have";
                 await FinishJobAsync(job, JobStatus.Failed, $"Didn't pass: {job.VerificationDetail}", ct);
                 DeleteStaging(job);
                 return Outcome.NextCandidate;
@@ -419,25 +471,79 @@ public sealed class RequestPipeline(
         }
         var files = await RecordAsync(target, imported, verified.Files, cutoffs, ct);
         await FinishJobAsync(job, JobStatus.Succeeded, $"Filed {string.Join(", ", files.Select(f => f.Path))}", ct);
+        // New music gets its ReplayGain while songs are evened out, its album worked out again whole if it had some before (#23).
+        if ((await settings.GetPlaybackAsync(ct)).Levelling != VolumeLevelling.Off && files.Count > 0)
+            await Library.ReplayGainTask.StartAsync(db, tasks, new FormatScope(FormatScopeKind.Album, target.Edition.AlbumId), ct);
         DeleteStaging(job);
         await DeleteOtherStagingAsync(request.Id, job.Id, ct);
 
         // Added from listen now: the library has it now, so the listen-now copy goes.
         if (await db.ListenNowItems.FirstOrDefaultAsync(i => i.RequestId == request.Id && i.State == Data.ListenNowState.Importing, ct) is { } added)
         {
+            // Its lyrics go with it, rather than being looked for again.
+            if (listen.LyricsPath(added) is { } lyrics && File.Exists(lyrics))
+            {
+                string? problem;
+                try
+                {
+                    problem = await lyricsFinder.SaveAsync(files, await File.ReadAllTextAsync(lyrics, ct), ct);
+                }
+                catch (HttpRequestException e)
+                {
+                    problem = e.Message;
+                }
+                if (problem is not null)
+                    logger.LogWarning("[{Request}] Its lyrics couldn't go with it: {Reason}", request.Title, problem);
+            }
             listen.DeleteFile(added);
             added.State = Data.ListenNowState.InLibrary;
             await db.SaveChangesAsync(ct);
         }
 
         // Notify
-        var detail = await NotifyAsync(request, files, ct);
+        var detail = await NotifyAsync(request, files, ct) ?? $"Filed {Plural(files.Count, "file", "files")}";
         await SetAsync(request, RequestStatus.InLibrary, detail, ct);
         logger.LogInformation(Diagnostics.LogEvents.Success, "[{Request}] In the library: {Detail}", request.Title, detail);
         return Outcome.Imported;
     }
 
     /// <summary>Whether a quality is better than another by the profile; null when it isn't known.</summary>
+    /// <summary>Whether a candidate may reach an upgrade's cutoff: it says it does, or doesn't say.</summary>
+    private static bool Reaches(QualityProfile profile, FileQuality? quality, string? cutoff) =>
+        profile.Position(quality) is null || profile.Meets(quality, cutoff);
+
+    private static string CutoffName(QualityProfile profile, string? cutoff) =>
+        QualityStep.Parse(cutoff ?? profile.Cutoff) is { } step ? step.Name : "quality";
+
+    // The candidates a song's files were fetched from before, by plugin: a replacement passes over them.
+    private async Task<HashSet<(Guid?, string)>> FetchedFromAsync(Guid trackId, CancellationToken ct)
+    {
+        var jobs = await db.Jobs.Where(j => j.Status == JobStatus.Succeeded && j.CandidateJson != null
+                                            && j.Request.TargetKind == EntityKind.Track && j.Request.TargetId == trackId)
+            .Select(j => new { j.PluginInstanceId, j.CandidateJson }).ToListAsync(ct);
+        var fetched = new HashSet<(Guid?, string)>();
+        foreach (var job in jobs)
+            try
+            {
+                if (JsonSerializer.Deserialize<Candidate>(job.CandidateJson!, RetrievalJson.Options) is { } candidate)
+                    fetched.Add((job.PluginInstanceId, candidate.CandidateId));
+            }
+            catch (JsonException)
+            {
+            }
+        return fetched;
+    }
+
+    // Whether two files are the same, byte for byte.
+    private static bool SameFile(string one, string other)
+    {
+        if (!File.Exists(one) || !File.Exists(other) || new FileInfo(one).Length != new FileInfo(other).Length)
+            return false;
+        using var a = File.OpenRead(one);
+        using var b = File.OpenRead(other);
+        return System.Security.Cryptography.SHA256.HashData(a).AsSpan().SequenceEqual(System.Security.Cryptography.SHA256.HashData(b));
+    }
+
     private static bool? Better(QualityProfile profile, FileQuality? quality, FileQuality than) =>
         profile.Position(quality) is { } at && profile.Position(than) is { } old ? at < old : null;
 
@@ -462,12 +568,14 @@ public sealed class RequestPipeline(
             logger.LogError("[{Request}] Couldn't replace the old file: {Reason}", request.Title, e.Message);
             return Outcome.Stop;
         }
-        await FinishJobAsync(job, JobStatus.Succeeded, $"Upgraded {path} to {upgraded.Path}", ct);
+        await FinishJobAsync(job, JobStatus.Succeeded, $"{(request.Replace ? "Replaced" : "Upgraded")} {path} with {upgraded.Path}", ct);
         DeleteStaging(job);
         await DeleteOtherStagingAsync(request.Id, job.Id, ct);
 
-        var detail = await NotifyAsync(request, [upgraded], ct);
-        detail = $"Upgraded from {was.Label} to {upgraded.Quality.Label}. {detail}";
+        var told = await NotifyAsync(request, [upgraded], ct) is { } notified ? $" {notified}" : "";
+        var detail = request.Replace
+            ? $"Replaced the {was.Label} file with a new {upgraded.Quality.Label} one.{told}"
+            : $"Upgraded from {was.Label} to {upgraded.Quality.Label}.{told}";
         await SetAsync(request, RequestStatus.InLibrary, detail, ct);
         logger.LogInformation(Diagnostics.LogEvents.Success, "[{Request}] {Detail}", request.Title, detail);
         return Outcome.Imported;
@@ -493,12 +601,17 @@ public sealed class RequestPipeline(
         item.BitrateKbps = said?.BitrateKbps ?? probed.BitrateKbps;
         item.Duration = probed.Duration;
         item.EditionId = request.EditionId;
-        item.State = Data.ListenNowState.Playable;
         item.ExpiresAt = DateTime.UtcNow + await listen.ExpiryAsync(ct);
         await FinishJobAsync(job, JobStatus.Succeeded, $"Ready to play ({item.Codec ?? "unknown codec"}{(item.BitrateKbps is { } kbps ? $", {kbps} kbps" : "")})", ct);
         DeleteStaging(job);
         await DeleteOtherStagingAsync(request.Id, job.Id, ct);
+        // Looked for alongside, so they never hold it up; started first, so the player knows they're coming.
+        listenLyrics.Start(item.Id);
         await SetAsync(request, RequestStatus.Playable, "Ready to play", ct);
+        // Playable once its request is, not before: added to the library in between, the request's Playable would
+        // overwrite the add's Queued and leave it Importing for good. Nor over an add or discard made since.
+        await db.ListenNowItems.Where(i => i.Id == item.Id && (i.State == Data.ListenNowState.Requested || i.State == Data.ListenNowState.Fetching))
+            .ExecuteUpdateAsync(s => s.SetProperty(i => i.State, Data.ListenNowState.Playable), CancellationToken.None);
         logger.LogInformation(Diagnostics.LogEvents.Success, "[{Request}] Ready to listen to", request.Title);
     }
 
@@ -595,8 +708,10 @@ public sealed class RequestPipeline(
                 row.ModifiedAt = info.LastWriteTimeUtc;
                 try
                 {
-                    var (tags, duration, lyrics, quality) = LibraryScanner.ReadTags(full);
+                    var (tags, duration, lyrics, quality, genres, gains) = LibraryScanner.ReadTags(full);
                     row.TagsJson = tags.ToJson();
+                    row.Genres = genres;
+                    row.SetGains(gains);
                     row.SetQuality(quality);
                     // Its spectrum, as checked in staging: the music is the same, whatever beets did to its tags.
                     if (cutoffs.TryGetValue(file.Source, out var cutoff))
@@ -630,12 +745,15 @@ public sealed class RequestPipeline(
         return recorded;
     }
 
-    /// <summary>Tells the media server, then waits until it has every file. Not finding them in time isn't a failure.</summary>
-    private async Task<string> NotifyAsync(Request request, List<LibraryFile> files, CancellationToken ct)
+    /// <summary>
+    /// Tells the media server, then waits until it has every file. Not finding them in time isn't a failure. Null without
+    /// a media server, as there's nothing to say about one (#264).
+    /// </summary>
+    private async Task<string?> NotifyAsync(Request request, List<LibraryFile> files, CancellationToken ct)
     {
         var active = await connectors.GetActiveAsync(ct);
         if (active is not { } connector)
-            return $"Filed {Plural(files.Count, "file", "files")}; no media server is set up to tell";
+            return null;
 
         await SetAsync(request, RequestStatus.Notifying, $"Waiting for {connector.Instance.Name} to pick it up", ct);
         try
@@ -675,6 +793,8 @@ public sealed class RequestPipeline(
 
     private async Task SplitIntoTracksAsync(Request request, FetchTarget target, string why, CancellationToken ct)
     {
+        // Only if it wasn't cancelled meanwhile, as RequestWorker splits: else the parts would be fetched all the same.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         foreach (var track in target.Tracks)
             db.Requests.Add(new Request
             {
@@ -689,6 +809,11 @@ public sealed class RequestPipeline(
                 Paused = request.Paused,
             });
         await db.SaveChangesAsync(ct);
+        if (await db.Requests.Where(r => r.Id == request.Id && r.Status != RequestStatus.Cancelled)
+                .ExecuteUpdateAsync(s => s.SetProperty(r => r.Status, RequestStatus.InProgress).SetProperty(r => r.Detail, why)
+                    .SetProperty(r => r.UpdatedAt, DateTime.UtcNow), ct) == 0)
+            return;
+        await transaction.CommitAsync(ct);
         logger.LogInformation("[{Request}] {Why}", request.Title, why);
         await SetAsync(request, RequestStatus.InProgress, why, ct);
     }

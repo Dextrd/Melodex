@@ -295,6 +295,9 @@ public sealed record ArtistDetail(
 
     /// <summary>Songs of theirs you have that aren't on any album the catalogue lists.</summary>
     public IReadOnlyList<LibraryTrack> Songs { get; init; } = [];
+
+    /// <summary>Their genres from the catalogue, or else the ones their songs you have are tagged with, the most common first.</summary>
+    public IReadOnlyList<string> Genres { get; init; } = [];
 }
 
 /// <summary>Which releases the missing view shows for one artist.</summary>
@@ -327,7 +330,11 @@ public sealed record AlbumSummary(
     string? CoverUrl = null,
     bool Local = false,
     FileQuality? Quality = null,
-    bool MixedQuality = false);
+    bool MixedQuality = false)
+{
+    /// <summary>Not owned, but some of its songs are in the library on other albums: it's still missing, and says so.</summary>
+    public bool PartlyCovered => Status == AlbumStatus.Missing && OwnedTracks > 0;
+}
 
 /// <param name="OwnedEditionId">The edition the library has, if any.</param>
 /// <param name="ShownEditionId">The edition whose tracks are listed: the owned one, the requested one, or the best fit.</param>
@@ -341,6 +348,9 @@ public sealed record AlbumDetail(
 {
     /// <summary>Its editions are being fetched: look again shortly for them.</summary>
     public bool Fetching { get; init; }
+
+    /// <summary>Its songs' genres you have, the most common first; the catalogue's when you have none of it.</summary>
+    public IReadOnlyList<string> Genres { get; init; } = [];
 }
 
 public sealed record EditionSummary(
@@ -700,12 +710,17 @@ public sealed record TrackDetail(
     IReadOnlyList<ProviderId> Ids,
     string? CoverUrl,
     IReadOnlyList<TrackAppearance> Appearances,
-    IReadOnlyList<TrackFile> Files);
+    IReadOnlyList<TrackFile> Files)
+{
+    /// <summary>Its file's own genres, or else its album's or its artist's from the catalogue.</summary>
+    public IReadOnlyList<string> Genres { get; init; } = [];
+}
 
 /// <summary>An edition the song is on, and where on it.</summary>
 /// <param name="Title">The song's title on this edition, which can differ from the recording's.</param>
 /// <param name="InLibrary">A file of the song is filed under this edition.</param>
 /// <param name="AlbumStatus">How much of the album you have, as its artist's page shows it.</param>
+/// <param name="PartlyCovered">Not owned, but some of its songs are in the library on other albums.</param>
 public sealed record TrackAppearance(
     Guid AlbumId,
     string AlbumTitle,
@@ -718,7 +733,8 @@ public sealed record TrackAppearance(
     string Number,
     string Title,
     bool InLibrary,
-    AlbumStatus AlbumStatus);
+    AlbumStatus AlbumStatus,
+    bool PartlyCovered = false);
 
 /// <summary>A file of the song in the library, and the tags it has.</summary>
 /// <param name="Path">Relative to the music folder.</param>

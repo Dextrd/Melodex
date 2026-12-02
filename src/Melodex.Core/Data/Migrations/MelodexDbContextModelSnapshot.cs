@@ -36,6 +36,12 @@ namespace Melodex.Core.Data.Migrations
                     b.Property<string>("FirstReleaseDate")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Genres")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("GenresCheckedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<bool?>("HasOfficialRelease")
                         .HasColumnType("INTEGER");
 
@@ -97,6 +103,9 @@ namespace Melodex.Core.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("SubsonicSecret")
+                        .HasColumnType("TEXT");
+
                     b.Property<Guid?>("UserId")
                         .HasColumnType("TEXT");
 
@@ -123,6 +132,12 @@ namespace Melodex.Core.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Disambiguation")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Genres")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("GenresCheckedAt")
                         .HasColumnType("TEXT");
 
                     b.Property<bool>("InLibrary")
@@ -318,6 +333,9 @@ namespace Melodex.Core.Data.Migrations
                     b.Property<TimeSpan?>("Duration")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Genres")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime>("HeldAt")
                         .HasColumnType("TEXT");
 
@@ -506,6 +524,12 @@ namespace Melodex.Core.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
+                    b.Property<double?>("AlbumGain")
+                        .HasColumnType("REAL");
+
+                    b.Property<double?>("AlbumPeak")
+                        .HasColumnType("REAL");
+
                     b.Property<Guid?>("ArtistId")
                         .HasColumnType("TEXT");
 
@@ -537,6 +561,12 @@ namespace Melodex.Core.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime?>("FormattedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("GainsRead")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Genres")
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime?>("HiddenAt")
@@ -600,8 +630,14 @@ namespace Melodex.Core.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<double?>("TrackGain")
+                        .HasColumnType("REAL");
+
                     b.Property<Guid?>("TrackId")
                         .HasColumnType("TEXT");
+
+                    b.Property<double?>("TrackPeak")
+                        .HasColumnType("REAL");
 
                     b.Property<DateTime?>("TrustedAt")
                         .HasColumnType("TEXT");
@@ -736,6 +772,39 @@ namespace Melodex.Core.Data.Migrations
                     b.ToTable("ListenNowItems");
                 });
 
+            modelBuilder.Entity("Melodex.Core.Data.Mark", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("ChangedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("Rating")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("StarredAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "Kind", "ItemId")
+                        .IsUnique();
+
+                    b.ToTable("Marks");
+                });
+
             modelBuilder.Entity("Melodex.Core.Data.MediaServerLogin", b =>
                 {
                     b.Property<Guid>("UserId")
@@ -757,6 +826,124 @@ namespace Melodex.Core.Data.Migrations
                     b.HasIndex("PluginInstanceId");
 
                     b.ToTable("MediaServerLogins");
+                });
+
+            modelBuilder.Entity("Melodex.Core.Data.Mix", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.PrimitiveCollection<string>("Artists")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("KeptAs")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("KeptAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("MadeAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("INTEGER");
+
+                    b.PrimitiveCollection<string>("Tracks")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "Kind", "Number");
+
+                    b.ToTable("Mixes");
+                });
+
+            modelBuilder.Entity("Melodex.Core.Data.Play", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("AlbumId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AlbumTitle")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Announced")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ArtistCredit")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("ArtistId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Client")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CoverUrl")
+                        .HasColumnType("TEXT");
+
+                    b.Property<double?>("DurationSeconds")
+                        .HasColumnType("REAL");
+
+                    b.Property<Guid?>("FileId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("PlayedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RecordingMbid")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ReleaseMbid")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("SourceId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SourceKind")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SourceName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("TrackId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Announced");
+
+                    b.HasIndex("UserId", "PlayedAt");
+
+                    b.HasIndex("UserId", "TrackId");
+
+                    b.ToTable("Plays");
                 });
 
             modelBuilder.Entity("Melodex.Core.Data.Playlist", b =>
@@ -1010,6 +1197,31 @@ namespace Melodex.Core.Data.Migrations
                     b.ToTable("Crosswalk", (string)null);
                 });
 
+            modelBuilder.Entity("Melodex.Core.Data.RadioSkip", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("ArtistId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("SkippedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("TrackId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "SkippedAt");
+
+                    b.ToTable("RadioSkips");
+                });
+
             modelBuilder.Entity("Melodex.Core.Data.Request", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1043,6 +1255,9 @@ namespace Melodex.Core.Data.Migrations
 
                     b.Property<double>("QueueOrder")
                         .HasColumnType("REAL");
+
+                    b.Property<bool>("Replace")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("Requester")
                         .IsRequired()
@@ -1080,6 +1295,107 @@ namespace Melodex.Core.Data.Migrations
                     b.HasIndex("TargetKind", "TargetId", "Mode");
 
                     b.ToTable("Requests");
+                });
+
+            modelBuilder.Entity("Melodex.Core.Data.SavedPlayQueue", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("ChangedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ChangedBy")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Current")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ItemsJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OrderedJson")
+                        .HasColumnType("TEXT");
+
+                    b.Property<double>("Position")
+                        .HasColumnType("REAL");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("PlayQueues");
+                });
+
+            modelBuilder.Entity("Melodex.Core.Data.ScrobbleAccount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Error")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("LastSentAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("LinkedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("PluginInstanceId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Refused")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Secret")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Username")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PluginInstanceId");
+
+                    b.HasIndex("UserId", "PluginInstanceId")
+                        .IsUnique();
+
+                    b.ToTable("ScrobbleAccounts");
+                });
+
+            modelBuilder.Entity("Melodex.Core.Data.ScrobbleSend", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("NextAttemptAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("PlayId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId");
+
+                    b.HasIndex("NextAttemptAt");
+
+                    b.HasIndex("PlayId");
+
+                    b.ToTable("ScrobbleSends");
                 });
 
             modelBuilder.Entity("Melodex.Core.Data.Setting", b =>
@@ -1267,6 +1583,36 @@ namespace Melodex.Core.Data.Migrations
                     b.ToTable("WebhookDeliveries");
                 });
 
+            modelBuilder.Entity("Melodex.Core.Data.WishlistEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("AddedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("EditionId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("TargetId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "TargetId")
+                        .IsUnique();
+
+                    b.ToTable("WishlistEntries");
+                });
+
             modelBuilder.Entity("Melodex.Core.Data.Album", b =>
                 {
                     b.HasOne("Melodex.Core.Data.Artist", "Artist")
@@ -1392,6 +1738,15 @@ namespace Melodex.Core.Data.Migrations
                     b.Navigation("Track");
                 });
 
+            modelBuilder.Entity("Melodex.Core.Data.Mark", b =>
+                {
+                    b.HasOne("Melodex.Core.Data.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Melodex.Core.Data.MediaServerLogin", b =>
                 {
                     b.HasOne("Melodex.Core.Data.PluginInstance", "PluginInstance")
@@ -1407,6 +1762,24 @@ namespace Melodex.Core.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("PluginInstance");
+                });
+
+            modelBuilder.Entity("Melodex.Core.Data.Mix", b =>
+                {
+                    b.HasOne("Melodex.Core.Data.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Melodex.Core.Data.Play", b =>
+                {
+                    b.HasOne("Melodex.Core.Data.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Melodex.Core.Data.Playlist", b =>
@@ -1440,12 +1813,64 @@ namespace Melodex.Core.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Melodex.Core.Data.RadioSkip", b =>
+                {
+                    b.HasOne("Melodex.Core.Data.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Melodex.Core.Data.Request", b =>
                 {
                     b.HasOne("Melodex.Core.Data.Request", null)
                         .WithMany()
                         .HasForeignKey("ParentRequestId")
                         .OnDelete(DeleteBehavior.Cascade);
+                });
+
+            modelBuilder.Entity("Melodex.Core.Data.SavedPlayQueue", b =>
+                {
+                    b.HasOne("Melodex.Core.Data.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Melodex.Core.Data.ScrobbleAccount", b =>
+                {
+                    b.HasOne("Melodex.Core.Data.PluginInstance", null)
+                        .WithMany()
+                        .HasForeignKey("PluginInstanceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Melodex.Core.Data.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Melodex.Core.Data.ScrobbleSend", b =>
+                {
+                    b.HasOne("Melodex.Core.Data.ScrobbleAccount", "Account")
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Melodex.Core.Data.Play", "Play")
+                        .WithMany()
+                        .HasForeignKey("PlayId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Account");
+
+                    b.Navigation("Play");
                 });
 
             modelBuilder.Entity("Melodex.Core.Data.Track", b =>
@@ -1468,6 +1893,15 @@ namespace Melodex.Core.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Webhook");
+                });
+
+            modelBuilder.Entity("Melodex.Core.Data.WishlistEntry", b =>
+                {
+                    b.HasOne("Melodex.Core.Data.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Melodex.Core.Data.Album", b =>

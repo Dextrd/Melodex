@@ -1,0 +1,70 @@
+@inject MelodexClient Api
+
+@*
+    Songs like this one (#3), from the discovery plugins, on a song's page: only those the catalogue has, each saying
+    whether you have it. The section is shut until it's opened, and slides open and shut; the plugins are asked with the
+    page either way, so it opens on what they found. Nothing shows when no discovery plugin finds songs; when none found
+    any, the section says so.
+*@
+@* Shown while it's still being checked whether any plugin finds songs, so it's there, saying so, from the start. *@
+@if (_offered || _checked is null)
+{
+    <h2 class="section"><SectionToggle Open="Open" OnToggle="OnToggle">Similar songs</SectionToggle></h2>
+    <Collapsible Open="Open">
+        @if (_similar is null)
+        {
+            <SongSlots Text="Asking the discovery plugins…" />
+        }
+        else if (_similar.Count > 0)
+        {
+            <SongList Songs="_similar" />
+        }
+        else if (_error is null)
+        {
+            <div class="muted small">No similar songs found: the discovery plugins don't know this one well enough yet.</div>
+        }
+        @if (_error is not null) { <div class="muted small" role="status">Couldn't find similar songs: @_error</div> }
+    </Collapsible>
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid TrackId { get; set; }
+
+    /// <summary>How many to show.</summary>
+    [Parameter] public int Take { get; set; } = 15;
+
+    /// <summary>Whether the section is open, showing its songs.</summary>
+    [Parameter] public bool Open { get; set; }
+
+    [Parameter] public EventCallback OnToggle { get; set; }
+
+    private IReadOnlyList<DiscoveredSong>? _similar;
+    private Guid? _loaded;
+    private bool? _checked;
+    private bool _offered;
+    private string? _error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        try
+        {
+            if (_checked is null)
+            {
+                _offered = (await Api.GetDiscoveryAsync()).SimilarSongs;
+                _checked = true;
+            }
+            if (!_offered || TrackId == _loaded)
+                return;
+            (_loaded, _similar, _error) = (TrackId, null, null);
+            // Drawn as it's asked for, saying so, not only once the songs come.
+            StateHasChanged();
+            var similar = await Api.ListSimilarSongsAsync(TrackId, Take);
+            if (TrackId == _loaded)
+                _similar = similar;
+        }
+        catch (Exception e) when (e is HttpRequestException or MelodexApiException)
+        {
+            (_offered, _similar, _error) = (true, [], e.Message);
+        }
+    }
+}

@@ -79,7 +79,7 @@
                 }
                 else
                 {
-                    <div class="np-title ticker">@now.Title</div>
+                    <div class="np-title ticker">@if (now.TrackHref is { } song) { <a class="plain" href="@song" @onclick="CloseAsync">@now.Title</a> } else { @now.Title }</div>
                     <div class="muted ticker">
                         @if (now.ArtistId is { } artist) { <a class="muted" href="artists/@artist" @onclick="CloseAsync">@now.ArtistCredit</a> } else { @now.ArtistCredit }
                     </div>
@@ -97,7 +97,7 @@
                         aria-pressed="@(Player.Shuffle ? "true" : "false")" disabled="@(now is null)" @onclick="() => Player.SetShuffleAsync(!Player.Shuffle)">
                     <svg viewBox="0 0 24 24"><path d="M4 7h3.5c4.5 0 4.5 10 9 10H20M4 17h3.5c1.6 0 2.6-1.3 3.4-3M13.1 10c.8-1.7 1.8-3 3.4-3H20M17.5 4.5 20 7l-2.5 2.5M17.5 14.5 20 17l-2.5 2.5" /></svg>
                 </button>
-                <button class="icon" title="Previous (Shift+←)" disabled="@(now is null)" @onclick="Player.PreviousAsync">
+                <button class="icon" title="Previous (Shift+←)" disabled="@(!Player.HasPrevious)" @onclick="Player.PreviousAsync">
                     <svg viewBox="0 0 24 24"><path d="M6 5v14M18 5 8 12l10 7z" /></svg>
                 </button>
                 <button class="icon play" title="@(Player.Playing ? "Pause (Space)" : "Play (Space)")" disabled="@(now is null)" @onclick="Player.ToggleAsync">
@@ -138,6 +138,10 @@
                 else if (_lyrics is null)
                 {
                     <Loading Inline="true" />
+                    @if (now.ListenId is not null)
+                    {
+                        <p class="muted small np-note">Looking for its lyrics…</p>
+                    }
                 }
                 else if (_lyrics.Kind == LyricsKind.Synced)
                 {
@@ -158,11 +162,7 @@
                 {
                     <div class="np-note">
                         <p>No lyrics for this song.</p>
-                        @if (now.ListenId is not null && now.ListenState is not ListenNowState.InLibrary)
-                        {
-                            <p class="muted small">Songs fetched just to listen to get lyrics once they're added to your library.</p>
-                        }
-                        else if (now.FileId is null && Auth.May(UserPermissions.Format))
+                        @if (now.ListenId is null && now.FileId is null && Auth.May(UserPermissions.Format))
                         {
                             <button @onclick="FindLyricsAsync" disabled="@_finding">
                                 @if (_finding) { <span class="spinner"></span> }
@@ -178,7 +178,7 @@
     @* Inside, so it shows in full screen too. *@
     @if (_adding is { } adding && PlaylistNames.ItemOf(adding) is { } item)
     {
-        <AddToPlaylistDialog Name="@adding.Title" Songs="[item]" OnClose="() => _adding = null" />
+        <AddToPlaylistDialog Name="@adding.Title" Songs="[item]" Art="@adding.CoverUrl" OnClose="() => _adding = null" />
     }
 </div>
 
@@ -200,6 +200,7 @@
 
     private bool Visualiser => _visualiser && !_barsOff;
     private TrackLyrics? _lyrics;
+    private Timer? _lyricsRetry;
     private PlayerEntry? _lyricsOf;
     private bool _following, _finding;
     private string? _findError;
@@ -242,6 +243,16 @@
             var lyrics = await Player.LyricsAsync(now);
             if (ReferenceEquals(Player.Now, now))
                 _lyrics = lyrics;
+            // Still on their way, for a song fetched to listen to: asked again in a moment.
+            _lyricsRetry?.Dispose();
+            if (lyrics is null && ReferenceEquals(Player.Now, now))
+                _lyricsRetry = new Timer(_ => InvokeAsync(async () =>
+                {
+                    if (!ReferenceEquals(Player.Now, now) || !ReferenceEquals(_lyricsOf, now))
+                        return;
+                    _lyricsOf = null;
+                    await LoadLyricsAsync();
+                }), null, TimeSpan.FromSeconds(2), Timeout.InfiniteTimeSpan);
         }
         catch (Exception e) when (e is HttpRequestException or MelodexApiException)
         {
@@ -344,6 +355,7 @@
 
     public async ValueTask DisposeAsync()
     {
+        _lyricsRetry?.Dispose();
         Player.Changed -= Redraw;
         Player.TimeChanged -= Redraw;
         Player.Visualising = false;

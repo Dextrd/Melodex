@@ -1,5 +1,6 @@
 using Melodex.Client;
 using Melodex.Contracts.Plugins;
+using Melodex.Core.Library;
 
 namespace Melodex.Core.Data;
 
@@ -76,6 +77,34 @@ public class LibraryFile
 
     /// <summary>Tags as read from the file, as a JSON object of tag name to value.</summary>
     public string TagsJson { get; set; } = "{}";
+
+    /// <summary>
+    /// Its genres, from its tags, each on a line of its own: empty for none, null until they've been read, as they weren't
+    /// before Subsonic players were (#7).
+    /// </summary>
+    public string? Genres { get; set; }
+
+    /// <summary>
+    /// ReplayGain (#23), as its tags have it: gains in dB to ReplayGain's -18 LUFS (an Opus file's R128 gains, to -23,
+    /// taken to it), peaks with 1 as full scale. Null where it has none.
+    /// </summary>
+    public double? TrackGain { get; set; }
+
+    public double? TrackPeak { get; set; }
+
+    public double? AlbumGain { get; set; }
+
+    public double? AlbumPeak { get; set; }
+
+    /// <summary>Whether its ReplayGain has been read from its tags: it wasn't before #23, so a scan reads it once.</summary>
+    public bool GainsRead { get; set; }
+
+    /// <summary>Its ReplayGain, as read from its tags or just written to them.</summary>
+    public void SetGains(FileGains gains)
+    {
+        (TrackGain, TrackPeak, AlbumGain, AlbumPeak) = (gains.TrackGain, gains.TrackPeak, gains.AlbumGain, gains.AlbumPeak);
+        GainsRead = true;
+    }
 
     /// <summary>The artist the file is credited to, once resolved.</summary>
     public Guid? ArtistId { get; set; }
@@ -227,6 +256,13 @@ public class Request
     /// </summary>
     public Guid? UpgradesFileId { get; set; }
 
+    /// <summary>
+    /// With <see cref="UpgradesFileId"/>, a replacement asked for from the song's page: any copy the quality profile
+    /// allows takes the file's place, better or not, except the one you have, and it's matched by the catalogue's length,
+    /// as the file may be the wrong recording.
+    /// </summary>
+    public bool Replace { get; set; }
+
     /// <summary>Held back by the user: it isn't started until resumed. A request paused mid-fetch starts that fetch again.</summary>
     public bool Paused { get; set; }
 
@@ -268,6 +304,12 @@ public class HeldFile
 
     /// <summary>Its tags, as the library file had them, for putting it back.</summary>
     public string TagsJson { get; set; } = "{}";
+
+    /// <summary>
+    /// Its genres, from its tags, each on a line of its own: empty for none, null until they've been read, as they weren't
+    /// before Subsonic players were (#7).
+    /// </summary>
+    public string? Genres { get; set; }
 
     public long Size { get; set; }
     public TimeSpan? Duration { get; set; }

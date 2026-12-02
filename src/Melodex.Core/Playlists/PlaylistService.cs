@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Melodex.Client;
+using Melodex.Contracts.Catalogue;
 using Melodex.Contracts.Plugins;
+using Melodex.Core.Catalogue;
 using Melodex.Core.Data;
 using Melodex.Core.Library;
 using Melodex.Core.Requests;
@@ -255,18 +257,28 @@ public sealed class PlaylistService(MelodexDbContext db, SettingsService setting
             playlist.UpdatedAt = DateTime.UtcNow;
             moved++;
         }
-        // Folders' pictures go with them; taking everything out of one leaves it nothing to be the picture of.
-        foreach (var folder in await db.PlaylistFolders.Where(f => f.UserId == userId).ToListAsync(ct))
+        // Folders kept for themselves go with them; taking everything out of one leaves nothing to keep it for.
+        var folders = await db.PlaylistFolders.Where(f => f.UserId == userId).ToListAsync(ct);
+        var staying = folders.Where(f => f.Path != from && !f.Path.StartsWith(prefix, StringComparison.Ordinal)).ToDictionary(f => f.Path);
+        foreach (var folder in folders.Except(staying.Values))
         {
-            if (folder.Path != from && !folder.Path.StartsWith(prefix, StringComparison.Ordinal))
-                continue;
-            if (to.Length == 0 && folder.Path == from)
+            var path = folder.Path == from ? to : to.Length == 0 ? folder.Path[prefix.Length..] : to + body.Delimiter + folder.Path[prefix.Length..];
+            if (path.Length == 0)
             {
                 covers.Remove(folder);
                 db.PlaylistFolders.Remove(folder);
             }
+            // Into a folder that's kept already: the two are one now, with its picture, or else this one's.
+            else if (staying.TryGetValue(path, out var there))
+            {
+                if (there.CoverFile is null)
+                    (there.CoverFile, there.CoverType, there.CoverHash) = (folder.CoverFile, folder.CoverType, folder.CoverHash);
+                else
+                    covers.Remove(folder);
+                db.PlaylistFolders.Remove(folder);
+            }
             else
-                folder.Path = folder.Path == from ? to : to.Length == 0 ? folder.Path[prefix.Length..] : to + body.Delimiter + folder.Path[prefix.Length..];
+                folder.Path = path;
         }
         await db.SaveChangesAsync(ct);
         if (moved > 0)
@@ -293,10 +305,37 @@ public sealed class PlaylistService(MelodexDbContext db, SettingsService setting
 
     // ---- Folders ----
 
-    /// <summary>The user's folders that have pictures of their own.</summary>
+    /// <summary>The user's folders that are kept for themselves: those made empty, and those with pictures of their own.</summary>
     public async Task<IReadOnlyList<PlaylistFolderInfo>> FoldersAsync(Guid userId, CancellationToken ct) =>
-        (await db.PlaylistFolders.AsNoTracking().Where(f => f.UserId == userId && f.CoverFile != null).OrderBy(f => f.Path).ToListAsync(ct))
+        (await db.PlaylistFolders.AsNoTracking().Where(f => f.UserId == userId).OrderBy(f => f.Path).ToListAsync(ct))
         .Select(Info).ToList();
+
+    /// <summary>Makes a folder, so it's there before any playlist is in it. Making one that's there already changes nothing.</summary>
+    public async Task<PlaylistFolderInfo> CreateFolderAsync(Guid userId, string path, CancellationToken ct)
+    {
+        path = path.Trim();
+        if (path.Length == 0)
+            throw new PlaylistRefusedException("path", "Say what to call the folder.");
+        var folder = await db.PlaylistFolders.FirstOrDefaultAsync(f => f.UserId == userId && f.Path == path, ct);
+        if (folder is null)
+        {
+            db.PlaylistFolders.Add(folder = new PlaylistFolder { UserId = userId, Path = path });
+            await db.SaveChangesAsync(ct);
+        }
+        return Info(folder);
+    }
+
+    /// <summary>Forgets a folder kept for itself, and its picture. The playlists in it are left as they are.</summary>
+    public async Task<bool> DeleteFolderAsync(Guid userId, string path, CancellationToken ct)
+    {
+        path = path.Trim();
+        if (await db.PlaylistFolders.FirstOrDefaultAsync(f => f.UserId == userId && f.Path == path, ct) is not { } folder)
+            return false;
+        covers.Remove(folder);
+        db.PlaylistFolders.Remove(folder);
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
 
     private static PlaylistFolderInfo Info(PlaylistFolder folder) =>
         new(folder.Id, folder.Path, folder.CoverHash is { } hash ? $"api/v1/playlists/folders/{folder.Id}/cover?v={hash[..12]}" : null);
@@ -321,10 +360,11 @@ public sealed class PlaylistService(MelodexDbContext db, SettingsService setting
         {
             if (folder is null)
                 return new PlaylistFolderInfo(Guid.Empty, path, null);
+            // The folder stays, even empty: only its picture goes.
             covers.Remove(folder);
-            db.PlaylistFolders.Remove(folder);
+            folder.CoverFile = folder.CoverType = folder.CoverHash = null;
             await db.SaveChangesAsync(ct);
-            return new PlaylistFolderInfo(folder.Id, path, null);
+            return Info(folder);
         }
         var (data, type) = Picture(upload);
         if (folder is null)
@@ -336,6 +376,57 @@ public sealed class PlaylistService(MelodexDbContext db, SettingsService setting
 
     private Task<Playlist?> FindAsync(Guid userId, Guid id, CancellationToken ct) =>
         db.Playlists.Include(p => p.Entries).FirstOrDefaultAsync(p => p.Id == id && p.UserId == userId && p.DeletedAt == null, ct);
+
+    /// <summary>How many of these songs each of the user's playlists holds.</summary>
+    public async Task<IReadOnlyList<PlaylistHolding>> HoldingAsync(Guid userId, IReadOnlyList<PlaylistItem> items, CancellationToken ct)
+    {
+        var (tracks, files) = await SongsOfAsync(items, ct);
+        // Only songs in the library can be added, so only they count towards being all there.
+        var owned = await OwnedAsync(tracks, ct);
+        var of = tracks.Count(owned.Contains) + files.Count;
+        var entries = await db.PlaylistEntries.AsNoTracking()
+            .Where(e => e.Playlist.UserId == userId && e.Playlist.DeletedAt == null
+                        && (e.TrackId != null && tracks.Contains(e.TrackId.Value) || e.TrackId == null && e.FileId != null && files.Contains(e.FileId.Value)))
+            .Select(e => new { e.PlaylistId, e.TrackId, e.FileId })
+            .ToListAsync(ct);
+        var ids = await db.Playlists.AsNoTracking().Where(p => p.UserId == userId && p.DeletedAt == null).Select(p => p.Id).ToListAsync(ct);
+        var held = entries.GroupBy(e => e.PlaylistId).ToDictionary(g => g.Key, g => g.Select(e => e.TrackId ?? e.FileId).Distinct().Count());
+        return ids.Select(id => new PlaylistHolding(id, held.GetValueOrDefault(id), of)).ToList();
+    }
+
+    /// <summary>Takes these songs out of the playlist, every time each is in it. Null if it isn't the user's.</summary>
+    public async Task<PlaylistTakenOut?> TakeOutAsync(Guid userId, Guid id, IReadOnlyList<PlaylistItem> items, CancellationToken ct)
+    {
+        if (await FindAsync(userId, id, ct) is not { } playlist)
+            return null;
+        var (tracks, files) = await SongsOfAsync(items, ct);
+        var going = playlist.Entries
+            .Where(e => e.TrackId is { } t ? tracks.Contains(t) : e.FileId is { } f && files.Contains(f)).ToList();
+        if (going.Count == 0)
+            return new PlaylistTakenOut(0);
+        db.PlaylistEntries.RemoveRange(going);
+        var position = 0;
+        foreach (var entry in playlist.Entries.Except(going).OrderBy(e => e.Position))
+            entry.Position = position++;
+        await ChangedAsync(playlist, ct);
+        return new PlaylistTakenOut(going.Count);
+    }
+
+    // The songs these are, as playlists hold them: catalogue tracks, and files of your own for those no catalogue knows.
+    private async Task<(HashSet<Guid> Tracks, HashSet<Guid> Files)> SongsOfAsync(IReadOnlyList<PlaylistItem> items, CancellationToken ct)
+    {
+        var tracks = items.Where(i => i.FileId is null).Select(i => i.TrackId).OfType<Guid>().ToHashSet();
+        var fileIds = items.Select(i => i.FileId).OfType<Guid>().ToList();
+        var files = new HashSet<Guid>();
+        foreach (var file in await db.LibraryFiles.AsNoTracking().Where(f => fileIds.Contains(f.Id)).Select(f => new { f.Id, f.TrackId }).ToListAsync(ct))
+        {
+            if (file.TrackId is { } track)
+                tracks.Add(track);
+            else
+                files.Add(file.Id);
+        }
+        return (tracks, files);
+    }
 
     private async Task ChangedAsync(Playlist playlist, CancellationToken ct)
     {
@@ -445,9 +536,9 @@ public sealed class PlaylistService(MelodexDbContext db, SettingsService setting
             own = (await local.LoadAsync(ct)).Albums.SelectMany(a => a.Songs.Select(s => (a, s))).ToDictionary(x => x.s.File.Id);
 
         var inReview = await InReviewAsync(entries, ct);
-        var awaiting = entries.Where(e => e.AwaitingFile && e.TrackId is not null && !found.ContainsKey(e.Id)).Select(e => e.TrackId!.Value).Distinct().ToList();
-        var coming = await ComingAsync(awaiting, ct);
-        var places = await AwaitedPlacesAsync(awaiting, ct);
+        var waiting = entries.Where(e => e.AwaitingFile && e.TrackId is not null && !found.ContainsKey(e.Id)).ToList();
+        var coming = await ComingAsync(waiting.Select(e => e.TrackId!.Value).Distinct().ToList(), ct);
+        var places = await AwaitedPlacesAsync(waiting, ct);
         var songs = new List<PlaylistSong>();
         foreach (var e in entries)
         {
@@ -465,9 +556,9 @@ public sealed class PlaylistService(MelodexDbContext db, SettingsService setting
             }
             else if (e.AwaitingFile && e.TrackId is { } awaited && tracks.TryGetValue(awaited, out var song))
             {
-                var place = places.GetValueOrDefault(awaited);
+                var place = places.GetValueOrDefault(e.Id);
                 songs.Add(new PlaylistSong(e.Id, awaited, null, song.Title, song.ArtistCredit, song.ArtistId, place?.AlbumId, place?.AlbumTitle ?? e.Album,
-                    place is { } on ? LibraryView.CoverUrl(on.AlbumId, on.EditionId) : null, e.DurationSeconds,
+                    place is { } on ? LibraryView.CoverUrl(on.AlbumId, null) : null, e.DurationSeconds,
                     coming.Contains(awaited) ? PlaylistSongState.Coming : PlaylistSongState.Awaiting));
             }
             else
@@ -494,12 +585,31 @@ public sealed class PlaylistService(MelodexDbContext db, SettingsService setting
 
     private sealed record AwaitedPlace(Guid AlbumId, Guid EditionId, string AlbumTitle);
 
-    // The album each song not in the library yet is on, for its cover and link: the first edition the catalogue has it on.
-    private async Task<Dictionary<Guid, AwaitedPlace>> AwaitedPlacesAsync(IReadOnlyList<Guid> trackIds, CancellationToken ct) =>
-        trackIds.Count == 0 ? [] : (await db.EditionTracks.AsNoTracking().Where(et => trackIds.Contains(et.TrackId))
-                .Select(et => new { et.TrackId, et.EditionId, et.Edition.AlbumId, et.Edition.Album.Title, et.Edition.Album.FirstReleaseDate }).ToListAsync(ct))
-            .GroupBy(x => x.TrackId)
-            .ToDictionary(g => g.Key, g => g.OrderBy(x => x.FirstReleaseDate ?? "9999").Select(x => new AwaitedPlace(x.AlbumId, x.EditionId, x.Title)).First());
+    // The album each song not in the library yet is on, for its cover and link: the one the entry names if the catalogue
+    // has it on that, else an album proper before singles, live albums and compilations, the first released first. As
+    // songs found by discovery are given theirs, with the album's own cover, so a kept mix looks as the mix did.
+    private async Task<Dictionary<Guid, AwaitedPlace>> AwaitedPlacesAsync(IReadOnlyList<PlaylistEntry> entries, CancellationToken ct)
+    {
+        var trackIds = entries.Select(e => e.TrackId).OfType<Guid>().Distinct().ToList();
+        if (trackIds.Count == 0)
+            return [];
+        var on = (await db.EditionTracks.AsNoTracking().Where(et => trackIds.Contains(et.TrackId))
+                .Select(et => new { et.TrackId, et.EditionId, et.Edition.AlbumId, et.Edition.Album.Title, et.Edition.Album.Type, et.Edition.Album.SecondaryTypes,
+                    et.Edition.Album.FirstReleaseDate })
+                .ToListAsync(ct))
+            .ToLookup(x => x.TrackId);
+        var places = new Dictionary<Guid, AwaitedPlace>();
+        foreach (var e in entries)
+        {
+            var named = TextMatch.NormaliseTitle(e.Album);
+            if (on[e.TrackId!.Value].OrderByDescending(x => named.Length > 0 && TextMatch.NormaliseTitle(x.Title) == named)
+                    .ThenByDescending(x => x.Type == AlbumType.Album && x.SecondaryTypes.Count == 0)
+                    .ThenBy(x => x.FirstReleaseDate ?? "9999")
+                    .FirstOrDefault() is { } best)
+                places[e.Id] = new AwaitedPlace(best.AlbumId, best.EditionId, best.Title);
+        }
+        return places;
+    }
 
     /// <summary>
     /// Songs only the media server has that look to be among the files waiting for review: the same title, an artist in
@@ -574,10 +684,11 @@ public sealed class PlaylistService(MelodexDbContext db, SettingsService setting
             .ToList();
     }
 
-    // Each entry's cover, for the mosaics on the list.
+    // Each entry's cover, for the mosaics on the list: songs not in the library yet too, as the playlist's page shows them.
     private async Task<Dictionary<Guid, string>> CoversAsync(IReadOnlyList<PlaylistEntry> entries, CancellationToken ct)
     {
         var found = await FindFilesAsync(entries, ct);
+        var places = await AwaitedPlacesAsync(entries.Where(e => e.AwaitingFile && e.TrackId is not null && !found.ContainsKey(e.Id)).ToList(), ct);
         var preferFileCovers = (await settings.GetLibraryAsync(ct)).PreferFileCovers;
         var covers = new Dictionary<Guid, string>();
         foreach (var (entryId, file) in found)
@@ -587,6 +698,8 @@ public sealed class PlaylistService(MelodexDbContext db, SettingsService setting
             else if (file.AlbumId is { } album)
                 covers[entryId] = LibraryView.CoverUrl(album, file.EditionId);
         }
+        foreach (var (entryId, place) in places)
+            covers[entryId] = LibraryView.CoverUrl(place.AlbumId, null);
         return covers;
     }
 }

@@ -24,6 +24,15 @@ public sealed class EventFeed : DbCommandInterceptor
     public const string Library = "library";
     public const string Tasks = "tasks";
 
+    /// <summary>Someone's stars or ratings changed: each client reloads its own person's.</summary>
+    public const string Marks = "marks";
+
+    /// <summary>Someone's play queue was saved: each client reloads its own person's.</summary>
+    public const string Queue = "queue";
+
+    /// <summary>Someone played a song, or their linked scrobbling accounts changed: each client reloads its own person's.</summary>
+    public const string Plays = "plays";
+
     /// <summary>How long changes of one kind are gathered into one event.</summary>
     public static readonly TimeSpan Coalesce = TimeSpan.FromMilliseconds(250);
 
@@ -34,6 +43,10 @@ public sealed class EventFeed : DbCommandInterceptor
         ("\"Jobs\"", [Requests]),
         ("\"ListenNowItems\"", [Listen]),
         ("\"BackgroundTasks\"", [Tasks]),
+        ("\"Marks\"", [Marks]),
+        ("\"PlayQueues\"", [Queue]),
+        ("\"Plays\"", [Plays]),
+        ("\"ScrobbleAccounts\"", [Plays]),
     ];
 
     private readonly ConcurrentDictionary<Channel<Message>, byte> _subscribers = new();

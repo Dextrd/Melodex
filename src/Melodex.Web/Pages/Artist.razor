@@ -3,6 +3,7 @@
 @inject PageCache Pages
 @inject MelodexClient Api
 @inject Preferences Prefs
+@inject Player Player
 @inject Glimpses Glimpses
 @inject NavSections Sections
 
@@ -25,6 +26,7 @@ else
             <div class="row muted small">
                 @if (_artist.Disambiguation is not null) { <span>@_artist.Disambiguation</span> }
                 @if (_artist.Country is not null) { <span>@_artist.Country</span> }
+                @if (_artist.Genres.Count > 0) { <span>@string.Join(", ", _artist.Genres)</span> }
                 @if (_glimpsed)
                 {
                     <span>@Owned owned</span><span class="placeholder short"></span>
@@ -49,12 +51,16 @@ else
             @if (_artist.InLibrary)
             {
                 <IconButton Icon="format" Requires="@UserPermissions.Format" Label="Format" Title="Rewrite this artist's files: their tags, covers and where they live" OnClick="() => _formatting = true" />
+                <IconButton Icon="volume" Requires="@UserPermissions.Format" Label="Even volume" Title="Work out how loud this artist's songs are, and write it into their files as ReplayGain" OnClick="() => _levelling = true" />
             }
+            <IconButton Icon="radio" Requires="@UserPermissions.Listen" Label="Radio" Title="Start radio: play their songs and songs like them, without end"
+                        OnClick="() => Player.StartRadioAsync(_artist.Id)" />
             <IconButton Icon="hide" Requires="@UserPermissions.Settings" On="_artist.OwnShowing" Label="@(_artist.OwnShowing ? "Releases shown: their own" : "Releases shown")"
                         Title="Which kinds of release are listed for this artist: the choices in Settings, or their own" OnClick="() => _showingDialog = true" />
             @if (_artist.InLibrary)
             {
                 <QualityButton Kind="artists" Id="_artist.Id" Name="@_artist.Name" />
+                <StarButton Kind="MarkKind.Artist" Id="_artist.Id" />
             }
         </fieldset>
         <OwnershipFilter OnChange="StateHasChanged" OwnedHint="Only albums you have" MissingHint="Only missing albums, and albums with tracks missing" />
@@ -81,15 +87,13 @@ else
     {
         var open = IsOpen(group.Key);
         <h2 class="section">
-            <button class="section-toggle" aria-expanded="@(open ? "true" : "false")" @onclick="() => ToggleAsync(group.Key)">
-                <span class="chevron @(open ? "open" : "")" aria-hidden="true"></span>
+            <SectionToggle Open="open" OnToggle="() => ToggleAsync(group.Key)">
                 @Format.TypeName(group.Key) <span class="muted small">@group.Count()</span>
-            </button>
+            </SectionToggle>
         </h2>
-        @if (open)
-        {
+        <Collapsible Open="open">
             <AlbumTable Albums="group.ToList()" OnIgnore="ToggleIgnoreAsync" />
-        }
+        </Collapsible>
     }
 
     @if (_glimpsed)
@@ -144,11 +148,17 @@ else
         <p class="muted small">Music no catalogue knows, which you excluded from matching, shown as its tags say.</p>
         <AlbumTable Albums="_artist.Albums.Where(a => a.Local).ToList()" OnIgnore="ToggleIgnoreAsync" />
     }
+    <SimilarArtists ArtistId="_artist.Id" />
 }
 
 @if (_formatting && _artist is not null)
 {
     <FormatDialog Scope="new FormatScope(FormatScopeKind.Artist, _artist.Id)" Name="@_artist.Name" OnClose="() => _formatting = false" />
+}
+
+@if (_levelling && _artist is not null)
+{
+    <ReplayGainDialog Scope="new FormatScope(FormatScopeKind.Artist, _artist.Id)" Name="@_artist.Name" OnClose="() => _levelling = false" />
 }
 
 @if (_showingDialog && _artist is not null)
@@ -158,7 +168,7 @@ else
 }
 
 @code {
-    private bool _formatting;
+    private bool _formatting, _levelling;
     private bool _showingDialog;
 
     [Parameter] public Guid Id { get; set; }

@@ -20,6 +20,8 @@
     --partial-fill: #e5a32b;
     --covered-fill: #4a8fd6;
     --missing-fill: #f3cdc7;
+    /* Buttons that delete or can't be undone, outlined in it. */
+    --danger: #8f1d14;
     color-scheme: light;
 
     /* Pink, Melodex's own, until theme.js says otherwise. */
@@ -48,6 +50,7 @@
     --covered-bg: #18293a;
     --missing: #f08a7c;
     --missing-bg: #3a1d19;
+    --danger: #e5534b;
     --owned-fill: #5cc890;
     --partial-fill: #e8b453;
     --covered-fill: #78aee0;
@@ -83,6 +86,7 @@
     --covered-bg: #d6e9f7;
     --missing: #93306a;
     --missing-bg: #f6dcec;
+    --danger: #7a0d0d;
     --owned-fill: #009e73;
     --partial-fill: #e69f00;
     --covered-fill: #0072b2;
@@ -101,6 +105,7 @@
     --covered-bg: #0b2a40;
     --missing: #f08ccb;
     --missing-bg: #3d1530;
+    --danger: #ff6b63;
     --owned-fill: #2fc597;
     --partial-fill: #f2a91a;
     --covered-fill: #3fa3e8;
@@ -200,13 +205,15 @@ main { max-width: 1100px; margin: 0 auto; padding: 1.25rem 1rem 3rem; }
     html:has(.page-scroll), html:has(.page-scroll) body { height: 100%; overflow: hidden; }
     body:has(.page-scroll) #app { height: 100%; display: flex; flex-direction: column; }
     #app > * { flex: none; }
-    #app > .page-scroll { flex: 1; min-height: 0; overflow-y: auto; }
+    /* Room is kept for the scrollbar on every page, so short pages don't shift sideways from long ones. */
+    #app > .page-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
     /* The title stays at the top as the page scrolls, as the sections do below it (#126). */
     .settings-title {
         position: sticky; top: 0; z-index: 6; background: var(--bg);
         margin: -1.25rem 0 0; padding: 1.25rem 0 .75rem; height: 2rem; line-height: 2rem; box-sizing: content-box;
     }
-    .settings-nav { top: 4.25rem; }
+    /* Stuck exactly where it sits at the top of the page, below the title, so going between pages doesn't move it. */
+    .settings-nav { top: 4rem; }
 }
 
 /*
@@ -234,12 +241,50 @@ button, .button {
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 button:disabled { opacity: .55; cursor: default; }
 button.link { border: none; background: none; color: var(--accent); padding: 0; }
+
+/* Checkboxes are round, in the theme's colours, with a tick that pops in; --check colours one differently. */
+input[type=checkbox] {
+    appearance: none; -webkit-appearance: none; flex: none; box-sizing: border-box; width: 1.1rem; height: 1.1rem; margin: 0 .1rem;
+    display: inline-grid; place-content: center; vertical-align: -.2rem; cursor: pointer;
+    border: 2px solid color-mix(in srgb, var(--muted) 70%, var(--border)); border-radius: 50%; background: var(--surface);
+    transition: background-color .15s, border-color .15s;
+}
+input[type=checkbox]::before {
+    content: ""; width: .28rem; height: .52rem; margin-top: -.12rem; border: solid var(--accent-text); border-width: 0 2px 2px 0;
+    transform: rotate(45deg) scale(0); transition: transform .15s cubic-bezier(.2, .8, .2, 1.4);
+}
+input[type=checkbox]:checked { background: var(--check, var(--accent)); border-color: var(--check, var(--accent)); }
+input[type=checkbox]:checked::before { transform: rotate(45deg) scale(1); }
+/* Some of them, rather than all or none: filled, with a dash. */
+input[type=checkbox].mixed { background: var(--check, var(--accent)); border-color: var(--check, var(--accent)); }
+input[type=checkbox].mixed::before { width: .5rem; height: 0; margin-top: 0; border-width: 0 0 2px 0; transform: none; }
+input[type=checkbox]:hover:not(:disabled) { border-color: var(--check, var(--accent)); }
+input[type=checkbox]:focus-visible { outline: 2px solid var(--check, var(--accent)); outline-offset: 2px; }
+input[type=checkbox]:disabled { opacity: .45; cursor: default; }
+input[type=radio] { accent-color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { input[type=checkbox], input[type=checkbox]::before { transition: none; } }
+
+/* A file input is a button like the others, with the file chosen beside it. */
+input[type=file] { font: inherit; color: var(--muted); max-width: 100%; }
+input[type=file]::file-selector-button {
+    font: inherit; padding: .4rem .8rem; margin-right: .6rem; border-radius: 6px; cursor: pointer;
+    border: 1px solid var(--border); background: var(--surface); color: var(--text);
+}
+input[type=file]::file-selector-button:hover { border-color: var(--accent); }
+input[type=file]:focus-visible { outline: none; }
+input[type=file]:focus-visible::file-selector-button { outline: 2px solid var(--accent); outline-offset: 2px; }
 input[type=search], input[type=text], input[type=number], select, textarea {
     font: inherit; padding: .4rem .6rem; border: 1px solid var(--border); border-radius: 6px;
     background: var(--surface); color: var(--text);
 }
 textarea { resize: vertical; line-height: 1.45; }
 input[type=search] { width: 100%; max-width: 420px; }
+/* iOS zooms the page in on a field whose text is under 16px, and the page's own size is smaller. iPhone and iPad
+   only: every browser there is WebKit and nothing else matches this. */
+@supports (-webkit-touch-callout: none) {
+    input[type=search], input[type=text], input[type=number], input[type=password], input[type=time], select,
+    textarea { font-size: 16px; }
+}
 label { display: inline-flex; align-items: center; gap: .4rem; }
 
 .muted { color: var(--muted); }
@@ -255,6 +300,8 @@ label { display: inline-flex; align-items: center; gap: .4rem; }
 .table tr:last-child td { border-bottom: none; }
 .table td.num, .table th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .table tr.dim td, .table tr.played td { opacity: .6; }
+/* A greyed-out row's open menu isn't: the cell it opened from shows in full while it's open. */
+.table tr:is(.dim, .played) td:has(.menu) { opacity: 1; }
 
 /* Status badges */
 .badge {
@@ -299,7 +346,8 @@ label { display: inline-flex; align-items: center; gap: .4rem; }
 .day-toggles { display: inline-flex; gap: .25rem; flex-wrap: wrap; }
 .day-toggle { padding: .15rem .55rem; border-radius: 999px; font-size: .85rem; }
 .day-toggle.on { background: var(--accent); border-color: var(--accent); color: var(--accent-text, #fff); }
-.held-files { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .5rem; }
+.held-files { list-style: none; margin: 0; padding: .75rem 1rem; display: flex; flex-direction: column; gap: .75rem; }
+.held-files .held-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
 .held-files li { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
 .held-files .held-was { display: flex; align-items: baseline; gap: .4rem; flex-wrap: wrap; min-width: 0; overflow-wrap: anywhere; }
 
@@ -318,7 +366,17 @@ details > summary { cursor: pointer; color: var(--muted); margin: 1.5rem 0 .5rem
     display: none; position: fixed; bottom: 0; left: 0; right: 0; padding: .75rem 1rem;
     background: var(--missing-bg); color: var(--missing); z-index: 100;
 }
-#blazor-error-ui .dismiss { cursor: pointer; float: right; }
+#blazor-error-ui .error-line { display: flex; gap: .75rem; align-items: baseline; flex-wrap: wrap; }
+#blazor-error-ui .error-line > span:first-child { flex: 1; min-width: 12rem; overflow-wrap: anywhere; }
+/* Only once there's a message to give. */
+#blazor-error-ui .error-says:has(.error-message:empty) { display: none; }
+#blazor-error-ui button.link { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; }
+#blazor-error-ui .dismiss { text-decoration: none; }
+#blazor-error-ui .error-more { display: none; margin-top: .5rem; }
+#blazor-error-ui.open .error-more { display: block; }
+#blazor-error-ui .error-details { max-height: 12rem; overflow: auto; font-size: .75rem; white-space: pre-wrap; overflow-wrap: anywhere;
+    margin: 0 0 .5rem; padding: .5rem; background: color-mix(in srgb, currentColor 8%, transparent); border-radius: 6px; }
+#blazor-error-ui .error-more p { margin: 0; font-size: .85rem; }
 
 .show-narrow { display: none; }
 @media (max-width: 640px) {
@@ -419,6 +477,8 @@ p.error { max-width: none; white-space: normal; }
 /* The cover's foot level with the buttons' under the title. */
 .page-head { display: flex; gap: 1rem; align-items: flex-end; }
 .page-head > .cover { width: 96px; flex: none; }
+/* Its details take the rest of the row, so a rating pushed right reaches the edge of the page. */
+.page-head > div:last-child { flex: 1; min-width: 0; }
 /* On a phone, the artwork beside the title and what's under it, and the buttons across the page below. */
 @media (max-width: 640px) {
     .page-head { display: grid; grid-template-columns: 88px minmax(0, 1fr); column-gap: .9rem; row-gap: .25rem; align-items: center; }
@@ -431,14 +491,22 @@ p.error { max-width: none; white-space: normal; }
 .page-head + .card, .page-head + .notice + .card, .page-head + .error + .card { margin-top: 1rem; }
 .crumbs { margin-bottom: .35rem; }
 
-/* Collapsible sections on the artist page. */
+/* Collapsible sections on the artist and song pages. */
 h2.section { margin: 1.5rem 0 .5rem; }
 .section-toggle {
     font: inherit; font-weight: 700; border: none; background: none; padding: 0; color: var(--text);
-    display: inline-flex; align-items: center; gap: .5rem;
+    display: inline-flex; align-items: center; gap: .75rem;
 }
 .chevron { width: .5rem; height: .5rem; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-45deg); transition: transform .15s; }
 .chevron.open { transform: rotate(45deg); }
+/* A section sliding open and shut: its rows grow from nothing as it fades in. */
+.collapsible { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .2s ease-out, opacity .2s ease-out; }
+.collapsible.open { grid-template-rows: 1fr; opacity: 1; }
+.collapsible-inner { min-height: 0; overflow: hidden; }
+/* Buttons on a section's title row fade with it. */
+.section-actions-shut { opacity: 0; visibility: hidden; }
+.lyrics-actions { transition: opacity .2s ease-out, visibility .2s; }
+@media (prefers-reduced-motion: reduce) { .collapsible, .lyrics-actions { transition: none; } }
 
 /* Album lists start with a small cover. */
 .table .cover-col { width: 3.5rem; padding-right: 0; }
@@ -505,6 +573,17 @@ a.button:hover { text-decoration: none; border-color: var(--accent); }
     .review-item.matching .review-actions { min-width: 0; }
 }
 
+/* A long list's end, while more is coming. */
+.list-end { display: flex; align-items: center; justify-content: center; gap: .5rem; padding: 1rem; }
+
+/* What a link landed on flashes, then fades back. */
+.landed { animation: landed 2s ease-out; }
+@keyframes landed {
+    0%, 25% { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 70%, transparent); background-color: color-mix(in srgb, var(--accent) 14%, var(--surface, transparent)); }
+    100% { box-shadow: inset 0 0 0 2px transparent; }
+}
+@media (prefers-reduced-motion: reduce) { .landed { animation-duration: 3s; } }
+
 /* Activity: one row per request, opening to its parts and attempts. */
 .request { padding: .75rem 1rem; }
 .request + .request { border-top: 1px solid var(--border); }
@@ -551,6 +630,9 @@ button.request-toggle, div.request-toggle { cursor: pointer; }
 .attempts-track::-webkit-scrollbar { display: none; }
 .attempt-slide { flex: 0 0 100%; min-width: 0; box-sizing: border-box; padding: 0 .5rem; scroll-snap-align: start; scroll-snap-stop: always; }
 .attempt-slide > .job { border-top: none; }
+/* An attempt's head, badge and all, keeps clear of what's under it. */
+.job > .row:first-child { margin-bottom: .35rem; row-gap: .3rem; }
+.job > .row:first-child .badge { margin: .1rem 0; }
 .job details > summary { margin: .3rem 0; }
 .job-log { margin: 0; padding: .5rem .75rem; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; font-size: .8rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .notice.error { max-width: none; white-space: normal; }
@@ -570,6 +652,7 @@ code { font-size: .85em; background: var(--bg); padding: .05rem .3rem; border-ra
 .plugin-sections { display: flex; flex-direction: column; gap: 1.25rem; }
 .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
 .panel-head { display: flex; align-items: flex-start; gap: 1rem; padding: .9rem 1.1rem; border-bottom: 1px solid var(--border); }
+.panel-head > .panel-switch { margin-left: auto; flex: none; }
 .panel-title { flex: 1; min-width: 0; }
 .panel-title h2 { margin: 0; font-size: 1.05rem; }
 .panel-title p { margin: .25rem 0 0; }
@@ -740,6 +823,7 @@ button.icon.play .spinner { margin: 0; vertical-align: middle; }
 .queue-list li.now { background: var(--bg); }
 .queue-list li.now .queue-title > span:first-child { font-weight: 700; color: var(--accent); }
 .queue-list li.dim, .queue-list li.played { opacity: .55; }
+.queue-list li:is(.dim, .played):has(.menu) { opacity: 1; }
 .queue-list .queue-title { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; text-align: left; color: var(--text); }
 .queue-list .queue-title > span { max-width: 100%; }
 .queue-list .queue-cover { width: 2.25rem; flex: none; border-radius: 4px; }
@@ -828,7 +912,7 @@ button.icon.play .spinner { margin: 0; vertical-align: middle; }
 }
 .np-queue .queue-list li.now { background: color-mix(in srgb, var(--text) 10%, transparent); }
 /* Lyrics sit flush beside the cover, with no box, fading out at the top and bottom. */
-.np-panel.np-lyrics { background: none; backdrop-filter: none; border-radius: 0; padding-left: 0; padding-right: 0;
+.np-panel.np-lyrics { background: none; backdrop-filter: none; border-radius: 0; padding-left: 0; padding-right: 4%;
     mask-image: linear-gradient(to bottom, transparent, #000 14%, #000 86%, transparent); }
 .np-lyrics { padding: 30vh 2rem; font-size: clamp(1.25rem, 2.2vw, 2rem); font-weight: 700; line-height: 1.35; scrollbar-width: none; }
 .np-lyrics::-webkit-scrollbar { display: none; }
@@ -871,6 +955,13 @@ tr.playing td:nth-child(2) { color: var(--accent); font-weight: 600; }
 /* Library → Listen now: songs in a track table, an album's under it (#121). */
 .track-list col.left-col { width: 9.5rem; }
 .listen-table td:nth-child(5) { white-space: nowrap; }
+.wishlist-table td:nth-child(4) { white-space: nowrap; }
+.history-table td:last-child { white-space: nowrap; }
+
+/* Linked scrobbling accounts on Your account (#2). */
+.scrobble-links { display: grid; gap: 1rem; }
+.scrobble-link .row { margin-top: .5rem; gap: .5rem; flex-wrap: wrap; }
+.scrobble-link input { flex: 1 1 14rem; min-width: 0; }
 /* The fold column comes first, so a playing song's title is the third cell. */
 .listen-table tr.playing td:nth-child(2) { color: inherit; font-weight: inherit; }
 .listen-table tr.playing td:nth-child(3) { color: var(--accent); font-weight: 600; }
@@ -882,6 +973,15 @@ tr.playing td:nth-child(2) { color: var(--accent); font-weight: 600; }
 .listen-table col.fold-col { width: 2rem; }
 .listen-table td.fold-col { padding-right: 0; }
 .listen-table .chevron-button { border: none; background: none; padding: 0; width: 1.2rem; height: 2rem; display: grid; place-items: center; cursor: pointer; }
+/* A song's title, and beside it while it's added to the library a badge that's never cut off: the title gives way (#265).
+   On a phone the badge is short and no taller than the title, so the row keeps its height. */
+.listen-table .listen-title { display: flex; align-items: center; gap: .4rem; min-width: 0; }
+.listen-table .listen-title > a { min-width: 0; }
+.listen-table .listen-title .badge { flex: none; }
+@media (max-width: 640px) {
+    .listen-table .listen-title .badge { font-size: .7rem; padding: 0 .4rem; }
+    .listen-table .listen-title .badge .show-narrow { display: inline; }
+}
 
 /* Loading: a spinner beside what's loading. */
 .loading { display: flex; align-items: center; justify-content: center; gap: .6rem; padding: 2rem; color: var(--muted); }
@@ -891,9 +991,9 @@ tr.playing td:nth-child(2) { color: var(--accent); font-weight: 600; }
 /* The Log page's level toggles, in the colours of the entries they show. */
 /* Each tick box is given its colour: currentColor leaves them black. The warning's edge is the meter's brighter amber,
    as the darker text colour looks brown against the light tint. */
-.toggle.level.information input { accent-color: var(--accent); }
-.toggle.level.warning input { accent-color: var(--partial); }
-.toggle.level.error input { accent-color: var(--missing); }
+.toggle.level.information input { --check: var(--accent); }
+.toggle.level.warning input { --check: var(--partial); }
+.toggle.level.error input { --check: var(--missing); }
 .toggle.level.information:has(input:checked) { border-color: var(--border); color: var(--text); background: var(--surface); }
 .toggle.level.warning:has(input:checked) { border-color: var(--partial-fill); color: var(--partial); background: var(--partial-bg); }
 .toggle.level.error:has(input:checked) { border-color: var(--missing); color: var(--missing); background: var(--missing-bg); }
@@ -936,9 +1036,9 @@ tr.playing td:nth-child(2) { color: var(--accent); font-weight: 600; }
 .task-row.waiting .scan-file-text { opacity: .55; }
 /* An import's songs before it's applied: a tick for each, to go in or be left out, sliding in as matching finishes. */
 .scan-file.choosable { grid-template-columns: auto 2.25rem minmax(0, 1fr) auto; }
-.scan-file.choosable > input[type=checkbox] { margin: 0; width: 1rem; }
+.scan-file.choosable > input[type=checkbox] { margin: 0; }
 .ticks-arriving .scan-file.choosable > input[type=checkbox] { animation: tick-in .3s ease-out; }
-@keyframes tick-in { from { width: 0; margin-right: -.6rem; opacity: 0; } to { width: 1rem; margin-right: 0; opacity: 1; } }
+@keyframes tick-in { from { width: 0; margin-right: -.6rem; opacity: 0; } to { width: 1.1rem; margin-right: 0; opacity: 1; } }
 /* A list on an import's page grows open and shrinks shut. */
 .import-body { display: grid; grid-template-rows: 1fr; animation: grow-open .25s ease-out; }
 .import-body.closing { grid-template-rows: 0fr; margin-top: 0; animation: shrink-shut .25s ease-in; }
@@ -976,6 +1076,16 @@ tr.playing td:nth-child(2) { color: var(--accent); font-weight: 600; }
 td.actions > :is(.icon-button, .queue-menu, .song-menu) + :is(.icon-button, .queue-menu, .song-menu),
 td.actions > :is(.icon-button, .queue-menu, .song-menu) + .badge, td.actions > .badge + :is(.icon-button, .queue-menu, .song-menu) { margin-left: .3rem; }
 .album-actions { gap: .4rem; }
+
+/* A rating, 1 to 5 (#7): stars that fill up to the one chosen, and to the one pointed at before choosing. */
+.rating { display: inline-flex; align-items: center; gap: .05rem; }
+.rating-star { background: none; border: none; padding: .2rem; cursor: pointer; color: var(--muted); line-height: 0; border-radius: 4px; }
+.rating-star svg { width: 1.1rem; height: 1.1rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+.rating-star svg .fill { fill: currentColor; stroke: none; }
+.rating-star.on { color: var(--accent); }
+.rating:hover .rating-star { color: var(--accent); }
+.rating-star:hover ~ .rating-star { color: var(--muted); }
+.rating-star:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .track-list col.icons-2-col { width: 5.5rem; }
 .track-list col.icons-3-col { width: 9.5rem; }
 .track-list col.icons-4-col { width: 12.5rem; }
@@ -990,10 +1100,17 @@ td.actions > :is(.icon-button, .queue-menu, .song-menu) + .badge, td.actions > .
 /* "blank", not "empty": that's the padded "nothing here" card. */
 .cover.blank img { display: none; }
 .cover.loaded img { animation: fade-in .25s ease-out; }
-.cover.pending {
-    background: linear-gradient(100deg, var(--bg) 30%, var(--border) 50%, var(--bg) 70%) 0 0 / 300% 100%;
-    animation: shimmer 1.4s linear infinite;
+/* The shine sweeps across on a layer of its own, moved rather than repainted, so a page of them stays smooth. */
+.cover.pending::after, .shimmer-line::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(100deg, transparent 30%, var(--border) 50%, transparent 70%);
+    transform: translateX(-100%); animation: sweep 1.4s linear infinite; will-change: transform;
 }
+@keyframes sweep { to { transform: translateX(100%); } }
+/* Something still loading on a page that's otherwise there: lines shimmering where it will be. */
+.loading-card { display: flex; flex-direction: column; gap: .7rem; }
+.shimmer-line { position: relative; overflow: hidden; display: block; height: .9rem; border-radius: 4px; background: var(--bg); }
+@media (prefers-reduced-motion: reduce) { .cover.pending::after, .shimmer-line::after { animation: none; transform: none; } }
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 /* Something on its way: a blank where it'll go, shimmering like a cover does. */
@@ -1046,6 +1163,8 @@ fieldset.row { border: 0; margin: 0; padding: 0; min-width: 0; }
     background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 12px 40px rgb(0 0 0 / .35);
 }
 .dialog:focus { outline: none; }
+/* From the left, wherever it's opened from, such as a table's right-aligned cell. */
+.dialog { text-align: left; }
 .dialog h2 { margin: 0 0 .75rem; font-size: 1.15rem; }
 .dialog p { margin: .5rem 0; }
 .dialog-list { margin: .25rem 0 .75rem; padding-left: 1.2rem; }
@@ -1087,8 +1206,8 @@ a.plain:hover { color: var(--accent); }
 .format-choices label > span { display: flex; flex-direction: column; }
 .format-choices select { width: 100%; }
 @media (max-width: 480px) { .format-choices label { grid-template-columns: 1fr; gap: .25rem; } }
-button.danger { background: var(--missing); border-color: var(--missing); color: #fff; }
-button.danger:hover:not(:disabled) { filter: brightness(1.1); }
+button.danger { background: transparent; border: 1.5px solid var(--danger); color: var(--danger); font-weight: 600; }
+button.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 12%, transparent); }
 button .spinner { width: .85rem; height: .85rem; vertical-align: -2px; margin-right: .3rem; }
 
 /* A tile, with its menu, or a button in its corner shown on hover or focus. */
@@ -1096,6 +1215,30 @@ button .spinner { width: .85rem; height: .85rem; vertical-align: -2px; margin-ri
 .tile-corner { position: absolute; top: .4rem; right: .4rem; opacity: 0; transition: opacity .15s; }
 .tile-wrap:hover .tile-corner, .tile-wrap:focus-within .tile-corner { opacity: 1; }
 @media (hover: none) { .tile-corner { opacity: 1; } }
+/* A mix's play button (#5), round over its tile's corner. */
+/* A mix's play button: a circle centred inside its picture's top right corner, so well over a quarter of it shows, cut off by the picture's edges. Behind it, a circle the colour of the tile a little larger reads as a gap
+   cut into the picture. Pointed at, the button grows into that gap, and the gap a little with it, from their centre. */
+.mix-corner {
+    --mix-r: 1.85rem; --mix-in: .65rem; --mix-gap: 6px; --mix-ease: .4s cubic-bezier(.4, 0, .2, 1);
+    position: absolute; top: calc(.75rem + 1px); right: calc(.75rem + 1px); width: 4rem; height: 4rem;
+    overflow: hidden; border-top-right-radius: 6px; pointer-events: none;
+}
+.mix-corner::before, .mix-corner > .mix-play { position: absolute; border-radius: 50%; transition: transform var(--mix-ease); }
+.mix-corner::before {
+    content: ""; background: var(--surface);
+    top: calc(var(--mix-in) - var(--mix-r) - var(--mix-gap)); right: calc(var(--mix-in) - var(--mix-r) - var(--mix-gap));
+    width: calc(2 * (var(--mix-r) + var(--mix-gap))); height: calc(2 * (var(--mix-r) + var(--mix-gap)));
+}
+.mix-corner > .mix-play {
+    top: calc(var(--mix-in) - var(--mix-r)); right: calc(var(--mix-in) - var(--mix-r));
+    width: calc(2 * var(--mix-r)); height: calc(2 * var(--mix-r)); min-width: 0; padding: 0; border: none; pointer-events: auto;
+}
+/* The icon sits in the part that shows, toward the picture. */
+.mix-corner > .mix-play svg { width: 1.3rem; height: 1.3rem; transform: translate(-.35rem, .35rem); }
+.mix-corner > .mix-play:hover:not(:disabled), .mix-corner > .mix-play:focus-visible { transform: scale(1.2); filter: brightness(1.1); }
+/* The gap grows less than the button, so the button takes up most of it: from 6px to about 3px. */
+.mix-corner:has(> .mix-play:hover:not(:disabled), > .mix-play:focus-visible)::before { transform: scale(1.1); }
+@media (prefers-reduced-motion: reduce) { .mix-corner::before, .mix-corner > .mix-play { transition: none; } }
 /* The button in the tile's corner, and its menu below it, as wide as it needs; songmenu.js keeps it on screen whichever
    column the tile is in. More specific than .song-menu's own place in a row, which comes later. */
 .tile-wrap > .song-menu.tile-menu { position: static; opacity: 0; transition: opacity .15s; }
@@ -1103,6 +1246,8 @@ button .spinner { width: .85rem; height: .85rem; vertical-align: -2px; margin-ri
 .tile-wrap > .tile-menu > .menu { top: 2.6rem; left: auto; right: .4rem; width: max-content; }
 .tile-wrap:hover > .tile-menu, .tile-wrap:focus-within > .tile-menu, .tile-wrap > .tile-menu:has(.menu) { opacity: 1; }
 @media (hover: none) { .tile-menu { display: none; } .tile-wrap:has(.tile-menu) { -webkit-touch-callout: none; } }
+/* Opened by a press, its menu shows though its button doesn't. */
+@media (hover: none) { .tile-wrap > .tile-menu:has(.menu) { display: block; } .tile-wrap > .tile-menu:has(.menu) > .icon-button { visibility: hidden; } }
 .icon-button.remove:hover:not(:disabled) { color: var(--missing); border-color: var(--missing); }
 
 /* The library's sort: what by, and which way. */
@@ -1121,7 +1266,8 @@ svg.flip { transform: scaleY(-1); }
 .song-menu:has(> .menu.at-pointer) > .icon-button.on:not(:hover) { border-color: var(--border); color: var(--text); }
 
 /* Sorting: a button that opens the ways to sort, and one that reverses the order. */
-.sort-menu { position: relative; display: inline-flex; gap: .3rem; flex: none; }
+/* Its two buttons as far apart as the toolbar's others. */
+.sort-menu { position: relative; display: inline-flex; gap: inherit; flex: none; }
 .sort-menu svg.flip { transform: scaleY(-1); }
 .menu-backdrop { position: fixed; inset: 0; z-index: 30; }
 .menu {
@@ -1171,6 +1317,8 @@ svg.flip { transform: scaleY(-1); }
 .library-bar .toolbar { margin: 0; }
 .toolbar.one-line { flex-wrap: nowrap; }
 .toolbar.one-line > * { flex: none; }
+/* Except the space that pushes what's after it to the right. */
+.toolbar.one-line > .spacer { flex: 1; }
 .toolbar.one-line .filter { flex: 1 1 12rem; min-width: 8rem; max-width: 420px; }
 .toolbar.one-line .count { margin-left: auto; white-space: nowrap; }
 .filter-toggle, .filter-drop { display: none; }
@@ -1259,13 +1407,33 @@ svg.flip { transform: scaleY(-1); }
 .settings-nav a { padding: .45rem .75rem; border-radius: 6px; color: var(--muted); text-decoration: none; }
 .settings-nav a:hover { background: var(--surface); color: var(--text); }
 .settings-nav a.active { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: inset 3px 0 0 var(--accent); }
+/* Your account first, as a large button with your initial and name (#238); the rest in titled groups. */
+.settings-nav a.settings-account { display: flex; align-items: center; gap: .65rem; padding: .6rem .7rem; margin-bottom: 1.4rem; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
+.settings-nav a.settings-account:hover { border-color: var(--accent); }
+.settings-nav a.settings-account.active { border-color: var(--accent); box-shadow: none; }
+.settings-account .avatar { flex: none; width: 2.6rem; height: 2.6rem; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--accent); color: var(--accent-text); font-size: 1.15rem; }
+.settings-account-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.settings-group { display: flex; flex-direction: column; gap: .15rem; }
+.settings-group + .settings-group { margin-top: 1.4rem; }
+.settings-group h2 { margin: 0 0 .4rem; padding: 0 .75rem; font-size: .82rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--text); }
+.section-save { margin-top: .75rem; }
+.others-keys { margin-top: 1.5rem; }
+.log-retention { margin-bottom: 1rem; }
+.log-retention > summary { cursor: pointer; color: var(--muted); margin-bottom: .5rem; }
 .settings-body > :first-child { margin-top: 0; }
+/* At least as tall as the list beside it, so a page that's loading doesn't leave it nothing to stick to. */
+.settings-body { min-height: 100%; }
+.settings-page { min-height: calc(100dvh - 12rem); }
 @media (max-width: 720px) {
     .settings-page { grid-template-columns: minmax(0, 1fr); gap: .75rem; }
-    /* Every section in sight, on as many lines as it takes. */
+    /* Every page in sight, on as many lines as it takes, without the groups' titles. */
     .settings-nav { flex-direction: row; flex-wrap: wrap; position: static; }
     .settings-nav a { padding: .4rem .6rem; }
     .settings-nav a.active { box-shadow: inset 0 -2px 0 var(--accent); }
+    .settings-nav a.settings-account { flex: 1 0 100%; margin-bottom: .25rem; }
+    .settings-group + .settings-group { margin-top: 0; }
+    .settings-group { display: contents; }
+    .settings-group h2 { display: none; }
 }
 
 /* Signing in, and the first run's setup */
@@ -1289,11 +1457,18 @@ svg.flip { transform: scaleY(-1); }
 .scope-list { display: flex; flex-wrap: wrap; gap: .3rem; }
 .secret-box { display: flex; align-items: center; gap: .5rem; padding: .5rem .5rem .5rem .75rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); }
 .secret-box code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: .85rem; }
+/* A key for a Subsonic player, just made: what to type into it, a row each. */
+.subsonic-login { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .5rem 1rem; align-items: center; margin: 0 0 .75rem; }
+.subsonic-login dt { font-weight: 600; }
+.subsonic-login dd { margin: 0; }
+@media (max-width: 30rem) { .subsonic-login { grid-template-columns: minmax(0, 1fr); } }
 .table-scroll { overflow-x: auto; }
 
 /* Settings → Appearance. Each swatch shows its colour's accent in light and dark, half each. */
 .appearance { display: grid; gap: .6rem; padding: 1rem 1.1rem 1.2rem; max-width: 40rem; }
 .appearance .field-label:not(:first-child) { margin-top: .6rem; }
+/* A line saying what a section is sits just under its title, as a choice's hint does. */
+.appearance .field-label + p { margin: -.45rem 0 0; }
 .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: .5rem; }
 .swatch {
     display: flex; align-items: center; gap: .6rem; padding: .55rem .7rem; font: inherit; color: var(--text); cursor: pointer;
@@ -1363,7 +1538,7 @@ svg.flip { transform: scaleY(-1); }
 .setup-body .error { max-width: none; white-space: normal; }
 
 /* Settings → About. */
-.about { padding: 1.2rem 1.4rem 1.4rem; max-width: 44rem; }
+.about { padding: 1.2rem 1.4rem 1.4rem; }
 .about-head { display: flex; align-items: center; gap: 1rem; margin-bottom: 1.2rem; }
 .about-head h2 { margin: 0; font-size: 1.5rem; }
 .about-head p { margin: .2rem 0 0; }
@@ -1380,6 +1555,15 @@ svg.flip { transform: scaleY(-1); }
 .settings-card > .muted.small { margin-top: -.35rem; }
 .settings-card > .dialog-choice { margin: 0; }
 .setting-line { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; min-height: 2.25rem; }
+/* Scheduled tasks: a box for each task, then when the window next opens and how its last run went. */
+.schedule-tasks { list-style: none; margin: .25rem 0 0; padding: 0; display: flex; flex-direction: column; gap: .35rem; }
+.schedule-tasks .dialog-choice { margin: 0; }
+.schedule-tasks .unavailable strong { opacity: .5; }
+.schedule-tasks .unavailable input { opacity: .5; }
+.schedule-when { display: flex; flex-direction: column; gap: .25rem; margin-top: .25rem; }
+.schedule-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .15rem; }
+.schedule-steps li > span:first-child { display: inline-block; width: 1rem; }
+.schedule-note { display: block; }
 
 /* The quality profile: its steps, best first, under a heading for each level; those under the cutoff fainter, and those
    turned off fainter still. */
@@ -1480,7 +1664,13 @@ input[type=search]:disabled { opacity: .6; }
 
 /* Playlists: a tree of folders, each playlist with a small cover; four album covers in a square once it has them. */
 .playlist-mosaic { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
-.playlist-mosaic img { position: static; width: 100%; height: 100%; }
+.playlist-mosaic .mosaic-part { position: relative; overflow: hidden; min-width: 0; min-height: 0; }
+.playlist-mosaic .mosaic-part img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* A part whose picture didn't load: hidden while it's asked after again, the placeholder once there's none. */
+.playlist-mosaic .mosaic-part svg { display: none; }
+.playlist-mosaic .mosaic-part img[data-failed] { opacity: 0; }
+.playlist-mosaic .mosaic-part.blank img { display: none; }
+.playlist-mosaic .mosaic-part.blank svg { display: block; }
 .playlist-mosaic.pending img { opacity: 0; }
 .playlist-mosaic.loaded img { animation: fade-in .25s ease-out; }
 .cover.small { width: 2.75rem; flex: none; }
@@ -1503,13 +1693,26 @@ input[type=search]:disabled { opacity: .6; }
 @media (prefers-reduced-motion: reduce) { .folder-toggle .chevron { transition: none; } }
 
 /* Adding to a playlist: a new one at the top, then the rest, most recently changed first. */
-.playlist-picker { width: min(30rem, 100%); }
-.picker-list { list-style: none; margin: .25rem 0 0; padding: 0; max-height: 18rem; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius); }
+.playlist-picker { width: min(38rem, 100%); }
+.playlist-picker h2 { margin-bottom: 1rem; }
+.playlist-picker .field { margin: 0 0 1rem; }
+.playlist-picker .field input { width: 100%; max-width: none; box-sizing: border-box; }
+.playlist-picker .dialog-buttons { margin-top: 1.25rem; }
+.picker-crumbs { margin: 0 0 .6rem; }
+/* The same height however many are in the folder open, so the dialog doesn't change size as you go. */
+.picker-list { list-style: none; margin: 0; padding: 0; height: min(26rem, 55vh); overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius); }
 .picker-list li + li { border-top: 1px solid var(--border); }
-.picker-list button { display: flex; align-items: baseline; gap: .25rem; width: 100%; padding: .55rem .75rem; text-align: left; background: none; border: 0; border-radius: 0; color: inherit; }
-.picker-list button:hover:not(:disabled) { background: var(--bg); }
-.picker-list .spacer-left { margin-left: auto; white-space: nowrap; }
-.playlist-picker .row input { flex: 1; min-width: 0; }
+/* A folder to open, or a playlist to tick: its arrow or box, its cover, then its name and length. */
+.picker-row {
+    display: flex; align-items: center; gap: .75rem; width: 100%; padding: .6rem .75rem; text-align: left; cursor: pointer;
+    background: none; border: 0; border-radius: 0; color: inherit; font: inherit;
+}
+.picker-row:hover { background: var(--bg); }
+.picker-row > .cover { width: 3rem; height: 3rem; flex: none; }
+/* In the box's place, its size, so folders' pictures line up with playlists'. */
+.picker-row > .chevron { width: 1.1rem; height: 1.1rem; margin: 0 .1rem; flex: none; border: 0; transform: none; fill: none; stroke: var(--muted); stroke-width: 2; }
+.picker-name { display: flex; flex-direction: column; gap: .1rem; min-width: 0; flex: 1; }
+.picker-empty { padding: .9rem .75rem; }
 
 /* Rows and results that arrive after the page has shown, as MusicBrainz answers, fade in rather than jump. */
 @keyframes arrive { from { opacity: 0; transform: translateY(4px); } }
@@ -1540,11 +1743,44 @@ input[type=search]:disabled { opacity: .6; }
 .page-tabs .tab-count { margin-left: .35rem; padding: 0 .4rem; border-radius: 999px; font-size: .75rem; background: var(--border); color: var(--text); }
 
 /* Pins: on a square, shown on hover like other tile buttons, and always once pinned; in a list, faint until wanted. */
+/* A playlist's pin sits in its tile's top left; its menu has the top right. */
+.tile-pin { left: .4rem; right: auto; }
 .tile-pin.pinned, .row-pin.pinned { opacity: 1; color: var(--accent); }
 .row-pin { opacity: .45; }
 .playlist-row:hover .row-pin, .row-pin:focus-visible { opacity: 1; }
 .pinned-row { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(150px, 180px); overflow-x: auto; padding-bottom: .25rem; }
 .tiles .playlist-mosaic, .tiles .cover { width: 100%; }
+
+/*
+    One row of tiles that scrolls sideways (Carousel.razor), the full width of the page. Round arrows float over its ends,
+    each only while there's more that way, and that end fades out rather than cutting off. On a touch screen it's swiped.
+*/
+.carousel { position: relative; --carousel-fade: 3rem; }
+.carousel-track {
+    display: flex; gap: 1rem; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; overscroll-behavior-x: contain;
+    padding: .1rem 0;
+}
+.carousel-track::-webkit-scrollbar { display: none; }
+.carousel-track > * { flex: 0 0 150px; scroll-snap-align: start; }
+.carousel-track .cover { width: 100%; }
+.carousel.can-back .carousel-track { mask-image: linear-gradient(to right, transparent, #000 var(--carousel-fade)); }
+.carousel.can-on .carousel-track { mask-image: linear-gradient(to left, transparent, #000 var(--carousel-fade)); }
+.carousel.can-back.can-on .carousel-track {
+    mask-image: linear-gradient(to right, transparent, #000 var(--carousel-fade), #000 calc(100% - var(--carousel-fade)), transparent);
+}
+.carousel > .icon-button {
+    position: absolute; top: 50%; z-index: 1; width: 2.4rem; min-width: 0; height: 2.4rem; padding: 0; border-radius: 50%;
+    background: var(--surface); box-shadow: 0 2px 8px rgb(0 0 0 / .35);
+    transform: translateY(-50%); opacity: 0; pointer-events: none; transition: opacity .2s ease;
+}
+.carousel > .carousel-back { left: .25rem; }
+.carousel > .carousel-on { right: .25rem; }
+.carousel.can-back > .carousel-back, .carousel.can-on > .carousel-on { opacity: 1; pointer-events: auto; }
+@media (max-width: 640px), (hover: none) {
+    .carousel > .icon-button { display: none; }
+    .carousel { --carousel-fade: 1.5rem; }
+    .carousel-track > * { flex-basis: 130px; }
+}
 .playlist-cover-preview { width: min(14rem, 100%); margin: 0 auto 1rem; }
 .playlist-cover-preview img.cover { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; }
 
@@ -1553,7 +1789,11 @@ input[type=search]:disabled { opacity: .6; }
 .lyrics-status { display: flex; align-items: baseline; gap: .6rem; flex-wrap: wrap; margin: .6rem 0 0; }
 .lyrics-status + .lyrics-status { margin-top: .3rem; }
 .dialog.lyrics-dialog { width: min(42rem, 100%); }
-.lyrics-view { max-height: min(60vh, 34rem); overflow: auto; margin: 0; padding-right: .5rem; }
+/* As far below its title row as the File section's cards are. */
+.lyrics-card { padding: .75rem 1rem; margin-top: .5rem; }
+.lyrics-card > .lyrics-status:first-child { margin-top: 0; }
+/* About nine lines, then it scrolls. */
+.lyrics-box { max-height: 13.5rem; overflow: auto; margin: .6rem 0 0; padding-right: .5rem; }
 .dialog label.check { display: flex; align-items: center; gap: .45rem; margin: .5rem 0; cursor: pointer; }
 .lyrics-edit-bar { margin: 0 0 .6rem; }
 .lyrics-edit-bar label.check { margin: 0; }
@@ -1607,6 +1847,7 @@ input[type=search]:disabled { opacity: .6; }
 /* What can't be undone without asking: red as it's pointed at. */
 .menu button.menu-danger:hover:not(:disabled) { color: var(--missing); background: var(--missing-bg); }
 .menu button.menu-danger:hover:not(:disabled) .glyph { color: inherit; }
+.menu button.menu-red, .menu button.menu-red .glyph { color: var(--missing); }
 
 /* Shuffle and repeat: quieter than the transport until they're on, then in the accent, with a dot beneath. */
 button.icon.mode { color: var(--muted); position: relative; }
@@ -1706,8 +1947,9 @@ table.slots thead th { height: 32px; box-sizing: border-box; }
 
 /* Tools: a card for each, and imports from a list. */
 .tool-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: .75rem; margin: 1rem 0; }
-a.card.tool-card { display: flex; gap: .85rem; align-items: flex-start; padding: 1rem; color: var(--text); text-decoration: none; transition: border-color .15s; }
-a.card.tool-card:hover { border-color: var(--accent); text-decoration: none; }
+button.card.tool-card { font: inherit; text-align: left; width: 100%; cursor: pointer; }
+:is(a, button).card.tool-card { display: flex; gap: .85rem; align-items: flex-start; padding: 1rem; color: var(--text); text-decoration: none; transition: border-color .15s; }
+:is(a, button).card.tool-card:hover { border-color: var(--accent); text-decoration: none; }
 .tool-card > .glyph { flex: none; width: 1.6rem; height: 1.6rem; color: var(--accent); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .tool-card > span { display: flex; flex-direction: column; gap: .3rem; }
 .tool-card > .glyph .fill { fill: currentColor; stroke: none; }
@@ -1738,6 +1980,11 @@ label.check { cursor: pointer; }
 /* A greyed row in a table of slots greys what's in its cells, not the cells, so the slots behind don't show through. */
 table.slots > tbody > tr.dim > td { opacity: 1; color: color-mix(in srgb, var(--text) 60%, transparent); }
 table.slots > tbody > tr.dim > td > * { opacity: .6; }
+table.slots > tbody > tr.dim > td:has(.menu) { color: var(--text); }
+table.slots > tbody > tr.dim > td > :has(.menu) { opacity: 1; }
+/* Only what's said of a song you can't play is greyed: its buttons work, so they look it. */
+table.slots > tbody > tr.dim > td.actions { color: var(--text); }
+table.slots > tbody > tr.dim > td.actions > * { opacity: 1; }
 
 /* Export: which playlists, as what; the library's columns. */
 a.button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
@@ -1752,3 +1999,73 @@ a.button.primary:hover { filter: brightness(1.1); }
 .export-columns { display: flex; flex-wrap: wrap; gap: .4rem; margin: .5rem 0; }
 .export-columns .toggle { display: inline-flex; align-items: center; gap: .35rem; }
 .export-columns .toggle:has(input:checked) { border-color: var(--accent); color: var(--text); background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
+
+/* A song whose request ended without a copy: a note by its title, and a button to Review outlined in the "to review" yellow. */
+.fetch-note { margin-left: .4rem; font-size: .75rem; color: var(--partial); white-space: nowrap; }
+.icon-button.review-flag { border-color: var(--partial); color: var(--partial); text-decoration: none; }
+.icon-button.review-flag:hover { background: var(--partial-bg); text-decoration: none; }
+
+/* Use the default, under the qualities it puts back. */
+.toolbar.quality-reset { margin-top: .6rem; }
+
+/* Notifications: a stack at the bottom right, above the player, the newest at the bottom; full width on a phone. */
+.toasts {
+    position: fixed; right: 1rem; bottom: 1rem; z-index: 25; width: min(22rem, calc(100vw - 2rem));
+    display: flex; flex-direction: column; gap: .5rem; pointer-events: none;
+}
+body:has(.player) .toasts { bottom: 6.5rem; }
+.toast {
+    display: flex; align-items: center; gap: .6rem; padding: .6rem .9rem .6rem .8rem; pointer-events: auto;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: 0 6px 24px rgb(0 0 0 / .18); animation: toast-in .25s ease-out;
+}
+.toast.failed { border-color: var(--missing); }
+.toast.failed .toast-glyph { color: var(--missing); }
+.toast-glyph { display: inline-grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 6px; flex: none;
+    color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.toast-glyph svg { width: 1.25rem; height: 1.25rem; }
+.toast.failed .toast-glyph { background: color-mix(in srgb, var(--missing) 14%, transparent); }
+.toast-art { width: 2.5rem; height: 2.5rem; border-radius: 6px; object-fit: cover; flex: none; }
+.toast-body { display: flex; flex-direction: column; min-width: 0; flex: 1; color: var(--text); text-decoration: none; }
+a.toast-body:hover .toast-title { text-decoration: underline; }
+.toast-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toast-text { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+/* Dismissed as a song is taken out of the queue. */
+.toast-close { flex: none; }
+.toast-more { background: var(--bg); }
+@keyframes toast-in { from { opacity: 0; transform: translateX(1.5rem); } }
+@media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
+@media (max-width: 760px) {
+    .toasts { left: .5rem; right: .5rem; bottom: .5rem; width: auto; }
+    body:has(.player) .toasts { bottom: 5rem; }
+}
+/* Activity's Recent view: Running, Queued and Completed, each with a heading that opens and closes it. */
+.activity-section { margin: 1.25rem 0 .5rem; font-size: 1rem; }
+.activity-section:first-child { margin-top: .5rem; }
+.activity-section .request-toggle { display: inline-flex; align-items: center; gap: .5rem; padding: 0; border: none; background: none; color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
+.activity-list .request { position: relative; background: var(--surface); }
+.notice.upgrade-run { display: flex; align-items: center; gap: .6rem; margin: .5rem 0 1rem; }
+.notice.upgrade-run > span:nth-child(2) { flex: 1; }
+.track-file-head { align-items: center; gap: .5rem; margin-bottom: .3rem; flex-wrap: wrap; }
+/* The first file a little below the title row, as h2.section leaves. */
+.section-head + .track-file, .section-head + .collapsible > .collapsible-inner > .track-file:first-child { margin-top: .5rem; }
+/* The path takes the room the buttons leave. */
+.track-file-head > code { overflow-wrap: anywhere; min-width: 0; flex: 1 1 16rem; }
+.dialog .warning { color: var(--partial); }
+
+/* Read out, not shown. */
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Tiles and songs on their way (TileSlots, SongSlots): shaped as they'll be, shimmering. */
+.shimmer-line.small { height: .7rem; }
+.tile-slot { gap: .55rem; pointer-events: none; }
+.tile-slot:hover { border-color: var(--border); }
+.slot-row { display: flex; gap: 1rem; overflow: hidden; padding: .1rem 0; }
+.slot-row > .tile-slot { flex: 0 0 150px; }
+.tile-slot .cover, .song-slot .cover { border-color: transparent; }
+.song-slot { display: grid; grid-template-columns: 2.5rem 1fr; gap: 1rem; align-items: center; padding: .5rem .75rem; border-bottom: 1px solid var(--border); }
+.song-slot:last-child { border-bottom: none; }
+.song-slot .cover { width: 2.5rem; }
+.song-slot > div:last-child { display: flex; flex-direction: column; gap: .45rem; }
+
+/* Review's upgrades: play the original or the upgrade, under each (#239). */
+.review-item .held-play { margin-top: .4rem; }

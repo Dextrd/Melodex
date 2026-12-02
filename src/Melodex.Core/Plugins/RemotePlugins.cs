@@ -5,14 +5,16 @@ using Melodex.Contracts.Catalogue;
 using Melodex.Contracts.Plugins;
 using Melodex.Contracts.Plugins.Artwork;
 using Melodex.Contracts.Plugins.Connectors;
+using Melodex.Contracts.Plugins.Discovery;
 using Melodex.Contracts.Plugins.Index;
 using Melodex.Contracts.Plugins.Lyrics;
 using Melodex.Contracts.Plugins.Remote;
+using Melodex.Contracts.Plugins.Scrobbling;
 
 namespace Melodex.Core.Plugins;
 
 /// <summary>
-/// A catalogue, artwork, lyrics or media-server plugin that isn't loaded into Melodex but reached at an address, over
+/// A catalogue, artwork, lyrics, discovery, scrobbling or media-server plugin that isn't loaded into Melodex but reached at an address, over
 /// the HTTP contract for its kind (docs/contracts/remote-plugins.md). It's used just as one loaded in process is.
 /// </summary>
 public abstract class RemotePlugin(HttpClient http, JsonElement settings, PluginManifest manifest) : IPlugin
@@ -25,6 +27,8 @@ public abstract class RemotePlugin(HttpClient http, JsonElement settings, Plugin
         PluginType.Index => new RemoteIndexPlugin(http, settings, manifest),
         PluginType.Artwork => new RemoteArtworkPlugin(http, settings, manifest),
         PluginType.Lyrics => new RemoteLyricsPlugin(http, settings, manifest),
+        PluginType.Discovery => new RemoteDiscoveryPlugin(http, settings, manifest),
+        PluginType.Scrobbling => new RemoteScrobblingPlugin(http, settings, manifest),
         PluginType.Connector => RemoteConnector.Create(http, settings, manifest),
         _ => throw new InvalidOperationException($"{type} plugins aren't reached this way."),
     };
@@ -77,13 +81,13 @@ public abstract class RemotePlugin(HttpClient http, JsonElement settings, Plugin
             {
             }
             var message = error?.Error ?? $"{Manifest.Name} answered {(int)response.StatusCode} {response.ReasonPhrase}";
-            throw Failure(message, error?.Code == RemoteErrorCodes.Unavailable
-                                   || response.StatusCode is HttpStatusCode.ServiceUnavailable or HttpStatusCode.TooManyRequests);
+            throw Failure(message, error?.Code, error?.Code == RemoteErrorCodes.Unavailable
+                                                || response.StatusCode is HttpStatusCode.ServiceUnavailable or HttpStatusCode.TooManyRequests);
         }
     }
 
     /// <summary>What the plugin's refusal is to Melodex: a catalogue that can't answer now is tried again later.</summary>
-    protected virtual Exception Failure(string message, bool unavailable) => new RemotePluginException(message, unavailable);
+    protected virtual Exception Failure(string message, string? code, bool unavailable) => new RemotePluginException(message, unavailable);
 }
 
 /// <summary>A plugin at an address said no, with its reason.</summary>
@@ -94,7 +98,7 @@ public sealed class RemotePluginException(string message, bool unavailable) : Ex
 }
 
 public sealed class RemoteIndexPlugin(HttpClient http, JsonElement settings, PluginManifest manifest)
-    : RemotePlugin(http, settings, manifest), IIndexPlugin, IIsrcLookup, IRecordingAlbums
+    : RemotePlugin(http, settings, manifest), IIndexPlugin, IIsrcLookup, IRecordingAlbums, IGenreLookup
 {
     public async Task<IndexSearchResults> SearchAsync(IndexSearchQuery query, CancellationToken cancellationToken) =>
         await CallAsync<IndexSearchQuery, IndexSearchResults>("v1/search", query, cancellationToken) ?? IndexSearchResults.Empty;
@@ -119,8 +123,18 @@ public sealed class RemoteIndexPlugin(HttpClient http, JsonElement settings, Plu
             ? ListAsync<IdInput, IndexAlbum>("v1/recording-albums", new IdInput(recordingId), cancellationToken)
             : Task.FromResult<IReadOnlyList<IndexAlbum>>([]);
 
-    protected override Exception Failure(string message, bool unavailable) =>
-        unavailable ? new IndexUnavailableException(message) : base.Failure(message, unavailable);
+    public Task<IReadOnlyList<IndexGenre>> GetAlbumGenresAsync(string albumId, CancellationToken cancellationToken) =>
+        Declares(IndexCapabilities.Genres)
+            ? ListAsync<IdInput, IndexGenre>("v1/album-genres", new IdInput(albumId), cancellationToken)
+            : Task.FromResult<IReadOnlyList<IndexGenre>>([]);
+
+    public Task<IReadOnlyList<IndexGenre>> GetArtistGenresAsync(string artistId, CancellationToken cancellationToken) =>
+        Declares(IndexCapabilities.Genres)
+            ? ListAsync<IdInput, IndexGenre>("v1/artist-genres", new IdInput(artistId), cancellationToken)
+            : Task.FromResult<IReadOnlyList<IndexGenre>>([]);
+
+    protected override Exception Failure(string message, string? code, bool unavailable) =>
+        unavailable ? new IndexUnavailableException(message) : base.Failure(message, code, unavailable);
 }
 
 public sealed class RemoteArtworkPlugin(HttpClient http, JsonElement settings, PluginManifest manifest)
@@ -143,6 +157,67 @@ public sealed class RemoteLyricsPlugin(HttpClient http, JsonElement settings, Pl
         Declares(LyricsCapabilities.Search)
             ? ListAsync<LyricsSearch, LyricsResult>("v1/search", query, cancellationToken)
             : Task.FromResult<IReadOnlyList<LyricsResult>>([]);
+}
+
+public sealed class RemoteDiscoveryPlugin(HttpClient http, JsonElement settings, PluginManifest manifest)
+    : RemotePlugin(http, settings, manifest), IDiscoveryPlugin
+{
+    public Task<IReadOnlyList<DiscoveredArtist>> SimilarArtistsAsync(DiscoveryArtist artist, int count, CancellationToken cancellationToken) =>
+        Declares(DiscoveryCapabilities.SimilarArtists)
+            ? ListAsync<SimilarArtistsInput, DiscoveredArtist>("v1/similar-artists", new(artist, count), cancellationToken)
+            : Task.FromResult<IReadOnlyList<DiscoveredArtist>>([]);
+
+    public Task<IReadOnlyList<DiscoveredRecording>> SimilarRecordingsAsync(DiscoveryRecording recording, int count, CancellationToken cancellationToken) =>
+        Declares(DiscoveryCapabilities.SimilarRecordings)
+            ? ListAsync<SimilarRecordingsInput, DiscoveredRecording>("v1/similar-recordings", new(recording, count), cancellationToken)
+            : Task.FromResult<IReadOnlyList<DiscoveredRecording>>([]);
+
+    public Task<IReadOnlyList<DiscoveredRecording>> RecommendAsync(DiscoveryListener listener, int count, CancellationToken cancellationToken) =>
+        Declares(DiscoveryCapabilities.Recommendations)
+            ? ListAsync<RecommendationsInput, DiscoveredRecording>("v1/recommendations", new(listener, count), cancellationToken)
+            : Task.FromResult<IReadOnlyList<DiscoveredRecording>>([]);
+
+    public Task<IReadOnlyList<DiscoveredGenre>> ArtistGenresAsync(DiscoveryArtist artist, int count, CancellationToken cancellationToken) =>
+        Declares(DiscoveryCapabilities.ArtistGenres)
+            ? ListAsync<ArtistGenresInput, DiscoveredGenre>("v1/artist-genres", new(artist, count), cancellationToken)
+            : Task.FromResult<IReadOnlyList<DiscoveredGenre>>([]);
+}
+
+public sealed class RemoteScrobblingPlugin(HttpClient http, JsonElement settings, PluginManifest manifest)
+    : RemotePlugin(http, settings, manifest), IScrobblingPlugin
+{
+    public async Task<Uri> LinkPageAsync(Uri callback, CancellationToken cancellationToken) =>
+        (await CallAsync<LinkPageInput, LinkPageOutput>("v1/link-page", new(callback), cancellationToken))?.Url
+        ?? throw new ScrobbleLinkException($"{Manifest.Name} has no page to link on.");
+
+    public async Task<LinkedAccount> LinkAsync(string token, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await CallAsync<LinkInput, LinkedAccount>("v1/link", new(token), cancellationToken)
+                   ?? throw new ScrobbleLinkException($"{Manifest.Name} doesn't know that token.");
+        }
+        catch (RemotePluginException e)
+        {
+            throw new ScrobbleLinkException(e.Message);
+        }
+    }
+
+    public Task ScrobbleAsync(string secret, IReadOnlyList<Listen> listens, CancellationToken cancellationToken) =>
+        SendAsync("v1/scrobble", new ScrobbleInput(secret, listens), cancellationToken);
+
+    public Task NowPlayingAsync(string secret, Listen listen, CancellationToken cancellationToken) =>
+        Declares(ScrobblingCapabilities.NowPlaying)
+            ? SendAsync("v1/now-playing", new NowPlayingInput(secret, listen), cancellationToken)
+            : Task.CompletedTask;
+
+    protected override Exception Failure(string message, string? code, bool unavailable) => code switch
+    {
+        RemoteErrorCodes.LinkRefused => new ScrobbleLinkRefusedException(message),
+        RemoteErrorCodes.Rejected => new ScrobbleRejectedException(message),
+        RemoteErrorCodes.BadToken => new ScrobbleLinkException(message),
+        _ => base.Failure(message, code, unavailable),
+    };
 }
 
 /// <summary>

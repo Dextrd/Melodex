@@ -73,6 +73,18 @@ public static class PlaylistEndpoints
             .WithSummary("Add songs from your library to the end of a playlist. Songs already in it are left out unless duplicates=true.")
             .Produces<PlaylistAdded>().Produces(StatusCodes.Status404NotFound);
 
+        playlists.MapPost("/holding", async (AddToPlaylist body, HttpContext http, PlaylistService service, CancellationToken ct) =>
+                Owner(http) is { } user ? Results.Ok(await service.HoldingAsync(user, body.Songs, ct)) : NoOwner())
+            .WithName("GetPlaylistsHolding")
+            .WithSummary("How many of these songs each of your playlists holds, for ticking those they're in.")
+            .Produces<IReadOnlyList<PlaylistHolding>>();
+
+        playlists.MapPost("/{id:guid}/songs/remove", async (Guid id, AddToPlaylist body, HttpContext http, PlaylistService service, CancellationToken ct) =>
+                Owner(http) is { } user ? await service.TakeOutAsync(user, id, body.Songs, ct) is { } taken ? Results.Ok(taken) : Results.NotFound() : NoOwner())
+            .WithName("TakeOutOfPlaylist")
+            .WithSummary("Take songs out of a playlist, every time each is in it.")
+            .Produces<PlaylistTakenOut>().Produces(StatusCodes.Status404NotFound);
+
         playlists.MapPut("/{id:guid}/songs", async (Guid id, ArrangePlaylist body, HttpContext http, PlaylistService service, CancellationToken ct) =>
                 Owner(http) is { } user
                     ? await Refusable(async () => await service.ArrangeAsync(user, id, body, ct) is { } playlist ? Results.Ok(playlist) : Results.NotFound())
@@ -110,8 +122,18 @@ public static class PlaylistEndpoints
 
         playlists.MapGet("/folders", async (HttpContext http, PlaylistService service, CancellationToken ct) =>
                 Owner(http) is { } user ? Results.Ok(await service.FoldersAsync(user, ct)) : NoOwner())
-            .WithName("ListPlaylistFolders").WithSummary("Your folders of playlists that have pictures of their own. Folders are parts of playlists' names.")
+            .WithName("ListPlaylistFolders")
+            .WithSummary("Your folders of playlists kept for themselves: those made before anything was in them, and those with pictures of their own. "
+                         + "Other folders are only parts of playlists' names.")
             .Produces<IReadOnlyList<PlaylistFolderInfo>>();
+        playlists.MapPost("/folders", async (CreatePlaylistFolder body, HttpContext http, PlaylistService service, CancellationToken ct) =>
+                Owner(http) is { } user ? await Refusable(async () => Results.Ok(await service.CreateFolderAsync(user, body.Path, ct))) : NoOwner())
+            .WithName("CreatePlaylistFolder").WithSummary("Make a folder of playlists, kept even while it's empty. Making one that's there already changes nothing.")
+            .Produces<PlaylistFolderInfo>().ProducesValidationProblem();
+        playlists.MapDelete("/folders", async (string path, HttpContext http, PlaylistService service, CancellationToken ct) =>
+                Owner(http) is { } user ? await service.DeleteFolderAsync(user, path, ct) ? Results.NoContent() : Results.NotFound() : NoOwner())
+            .WithName("DeletePlaylistFolder").WithSummary("Forget a folder kept for itself, and its picture. The playlists in it are left as they are.")
+            .Produces(StatusCodes.Status204NoContent).Produces(StatusCodes.Status404NotFound);
         playlists.MapGet("/folders/{id:guid}/cover", async (Guid id, HttpContext http, PlaylistService service, CancellationToken ct) =>
                 Owner(http) is { } user
                     ? await service.FolderCoverAsync(user, id, ct) is { } cover ? Picture(http, cover) : Results.NotFound()
@@ -126,7 +148,7 @@ public static class PlaylistEndpoints
             .Produces<PlaylistFolderInfo>().ProducesValidationProblem();
         playlists.MapDelete("/folders/cover", async (string path, HttpContext http, PlaylistService service, CancellationToken ct) =>
                 Owner(http) is { } user ? await Refusable(async () => Results.Ok(await service.SetFolderCoverAsync(user, path, null, ct))) : NoOwner())
-            .WithName("RemovePlaylistFolderCover").WithSummary("Take a folder's picture away, so the folder icon stands for it again.")
+            .WithName("RemovePlaylistFolderCover").WithSummary("Take a folder's picture away, so the folder icon stands for it again. The folder stays.")
             .Produces<PlaylistFolderInfo>().ProducesValidationProblem();
 
         MapLogins(api);
@@ -164,21 +186,24 @@ public static class PlaylistEndpoints
             .WithSummary("Forget your login on one media server. Your playlists stay in both places, but no longer change together while it's in use.")
             .Produces(StatusCodes.Status204NoContent);
 
+        // Someone else's logins are changed only by whoever may change their account (AccessEndpoints.OutOfReach): the admin's
+        // only by the admin.
         api.MapGet("/users/{id:guid}/media-servers", (Guid id, MelodexDbContext db, ConnectorPlugins connectors, CancellationToken ct) => AccountsAsync(id, db, connectors, ct))
             .RequireScope(Scopes.Users).WithTags("Access")
             .WithName("ListUserMediaServerAccounts")
             .WithSummary("Someone's login on each media server that syncs playlists.")
             .Produces<List<MediaServerAccount>>().Produces(StatusCodes.Status404NotFound);
 
-        api.MapPut("/users/{id:guid}/media-servers/{serverId:guid}", (Guid id, Guid serverId, LinkMediaServer body, MelodexDbContext db, ConnectorPlugins connectors,
-                PlaylistSync sync, PlaylistSyncer syncer, CancellationToken ct) => LinkAccountAsync(id, serverId, body, db, connectors, sync, syncer, ct))
+        api.MapPut("/users/{id:guid}/media-servers/{serverId:guid}", async (Guid id, Guid serverId, LinkMediaServer body, HttpContext http, MelodexDbContext db,
+                ConnectorPlugins connectors, PlaylistSync sync, PlaylistSyncer syncer, CancellationToken ct) =>
+                await AccessEndpoints.OutOfReachAsync(http, id, db, ct) ?? await LinkAccountAsync(id, serverId, body, db, connectors, sync, syncer, ct))
             .RequireScope(Scopes.Users).WithTags("Access")
             .WithName("LinkUserMediaServerAccount")
             .WithSummary("Link someone's login on one media server for them, in use or not.")
             .Produces<MediaServerAccount>().ProducesValidationProblem().Produces(StatusCodes.Status404NotFound);
 
-        api.MapDelete("/users/{id:guid}/media-servers/{serverId:guid}", (Guid id, Guid serverId, MelodexDbContext db, CancellationToken ct) =>
-                UnlinkAccountAsync(id, serverId, db, ct))
+        api.MapDelete("/users/{id:guid}/media-servers/{serverId:guid}", async (Guid id, Guid serverId, HttpContext http, MelodexDbContext db, CancellationToken ct) =>
+                await AccessEndpoints.OutOfReachAsync(http, id, db, ct) ?? await UnlinkAccountAsync(id, serverId, db, ct))
             .RequireScope(Scopes.Users).WithTags("Access")
             .WithName("UnlinkUserMediaServerAccount")
             .WithSummary("Forget someone's login on one media server.")
@@ -197,14 +222,15 @@ public static class PlaylistEndpoints
             .WithSummary("Stop syncing your playlists. They stay in Melodex and on the media server, but no longer change together.")
             .Produces(StatusCodes.Status204NoContent);
 
-        api.MapPut("/users/{id:guid}/media-server", (Guid id, LinkMediaServer body, MelodexDbContext db, PlaylistSync sync, PlaylistSyncer syncer, CancellationToken ct) =>
-                LinkAsync(id, body, db, sync, syncer, ct))
+        api.MapPut("/users/{id:guid}/media-server", async (Guid id, LinkMediaServer body, HttpContext http, MelodexDbContext db, PlaylistSync sync,
+                PlaylistSyncer syncer, CancellationToken ct) => await AccessEndpoints.OutOfReachAsync(http, id, db, ct) ?? await LinkAsync(id, body, db, sync, syncer, ct))
             .RequireScope(Scopes.Users).WithTags("Access")
             .WithName("LinkUserMediaServer")
             .WithSummary("Link someone's login on the media server for them, so their playlists are synced.")
             .Produces<PlaylistSyncStatus>().ProducesValidationProblem().Produces(StatusCodes.Status404NotFound);
 
-        api.MapDelete("/users/{id:guid}/media-server", (Guid id, MelodexDbContext db, CancellationToken ct) => UnlinkAsync(id, db, ct))
+        api.MapDelete("/users/{id:guid}/media-server", async (Guid id, HttpContext http, MelodexDbContext db, CancellationToken ct) =>
+                await AccessEndpoints.OutOfReachAsync(http, id, db, ct) ?? await UnlinkAsync(id, db, ct))
             .RequireScope(Scopes.Users).WithTags("Access")
             .WithName("UnlinkUserMediaServer")
             .WithSummary("Stop syncing someone's playlists.")

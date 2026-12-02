@@ -30,14 +30,12 @@ public sealed class Upgrades(
     /// <summary>Who scheduled upgrades are asked for by, on the Activity page.</summary>
     public const string ScheduledRequester = "Scheduled upgrades";
 
-    /// <summary>The most a look through the whole library by hand asks for.</summary>
-    public const int MostByHand = 500;
-
     // Upgrades go after anything asked for by hand, made before or after them: they're never in a hurry.
     private const double Later = 1e10;
 
     /// <summary>A matched file that's below its cutoff, and where its quality stands in the profile (higher is worse).</summary>
-    public sealed record Upgradable(Guid FileId, Guid TrackId, Guid? EditionId, FileQuality Quality, int Position);
+    /// <param name="Cutoff">The cutoff that applies to it: its song's, album's or artist's own, or null for the main profile's.</param>
+    public sealed record Upgradable(Guid FileId, Guid TrackId, Guid? EditionId, FileQuality Quality, int Position, string? Cutoff = null);
 
     /// <summary>
     /// The files in a set that can be upgraded: matched (not deferred, excluded or hidden), of a quality that's known,
@@ -69,7 +67,7 @@ public sealed class Upgrades(
             var fileQuality = LibraryFile.QualityOf(row.Codec, row.BitrateKbps, row.BitDepth, row.SampleRate, row.CutoffHz);
             if (profile.Position(fileQuality) is not { } position || profile.Meets(fileQuality, setting))
                 continue;
-            upgradable.Add(new Upgradable(row.Id, row.TrackId, row.EditionId, fileQuality, position));
+            upgradable.Add(new Upgradable(row.Id, row.TrackId, row.EditionId, fileQuality, position, setting));
         }
         return upgradable;
     }
@@ -123,56 +121,175 @@ public sealed class Upgrades(
     }
 
     /// <summary>
-    /// The scheduled look through the whole library, run every minute. While a window is open it keeps as many upgrades
-    /// going as fetches run at once, asking for more as they finish, until it's asked for as many as a look may, there
-    /// are none left, or the window closes; then those not started yet are cancelled. Returns how many it asked for.
+    /// Asks for a new file for a song you have in place of one of its files, better or not, passing over the one you have:
+    /// for a song fetched as the wrong recording. It keeps its place in the library and in playlists. The request going
+    /// for the song already, if there is one; null when the file isn't a matched one.
+    /// </summary>
+    public async Task<Request?> AskToReplaceAsync(Guid fileId, string requester, CancellationToken ct)
+    {
+        if (await db.LibraryFiles.FindAsync([fileId], ct) is not { TrackId: { } trackId } file)
+            return null;
+        if (await db.Requests.FirstOrDefaultAsync(r => r.Mode == RequestMode.Permanent && !RequestService.Finished.Contains(r.Status)
+                                                       && (r.UpgradesFileId == fileId || r.TargetKind == EntityKind.Track && r.TargetId == trackId), ct) is { } going)
+            return going;
+        var title = await db.Tracks.Where(t => t.Id == trackId).Select(t => t.Title + " · " + t.ArtistCredit).FirstOrDefaultAsync(ct);
+        var request = new Request
+        {
+            TargetKind = EntityKind.Track,
+            TargetId = trackId,
+            EditionId = file.EditionId,
+            UpgradesFileId = file.Id,
+            Replace = true,
+            Title = title ?? "A song",
+            Requester = requester,
+            Mode = RequestMode.Permanent,
+        };
+        db.Requests.Add(request);
+        await db.SaveChangesAsync(ct);
+        signal.Wake();
+        logger.LogInformation("Looking for a new file for {Title} in place of {Path}", request.Title, file.Path);
+        return request;
+    }
+
+    /// <summary>
+    /// Keeps the run through the whole library that's going, run every few seconds: it keeps as many upgrades going as
+    /// the settings say, asking for the next as each finishes, until every upgradable song has been tried. One in a
+    /// window ends when the window closes, and those not started yet are cancelled. Returns how many it asked for.
     /// </summary>
     public async Task<int> RunScheduledAsync(DateTime utcNow, CancellationToken ct)
     {
+        var run = await settings.GetUpgradeRunAsync(ct);
+        if (!run.Going)
+            return 0;
+        if (run.Until is { } until && utcNow >= until)
+        {
+            await EndAsync(run, false, utcNow, ct);
+            return 0;
+        }
+        var (queued, _) = await TopUpAsync(run, await settings.GetUpgradesAsync(ct), ct);
+        return queued;
+    }
+
+    /// <summary>
+    /// Starts the scheduled look through the library, in a window that's open, until the window closes. While a look is
+    /// going already, by hand or not, it carries on as it is. Returns how many it asked for first.
+    /// </summary>
+    public async Task<int> StartScheduledAsync(DateTime opens, DateTime closes, DateTime utcNow, CancellationToken ct)
+    {
+        var run = await settings.GetUpgradeRunAsync(ct);
+        if (run.Going)
+            return 0;
+        var (queued, _) = await TopUpAsync(new UpgradeRun { Window = opens, Until = closes, StartedAt = utcNow }, await settings.GetUpgradesAsync(ct), ct);
+        return queued;
+    }
+
+    /// <summary>The scheduled look that started in a window, while it's going; null once it's over or if another's going.</summary>
+    public async Task<UpgradeRun?> ScheduledRunAsync(DateTime opens, CancellationToken ct) =>
+        await settings.GetUpgradeRunAsync(ct) is { Going: true, ByHand: false } run && run.Window == opens ? run : null;
+
+    /// <summary>
+    /// Upgrade now: starts a run through the whole library by hand, which ends with the window upgrades are scheduled
+    /// in if it starts in one. While a run's going already, it carries on as it is.
+    /// </summary>
+    public async Task<UpgradeSearch> StartAsync(string requester, DateTime utcNow, CancellationToken ct)
+    {
         var upgrades = await settings.GetUpgradesAsync(ct);
         var run = await settings.GetUpgradeRunAsync(ct);
-        var window = upgrades.Scheduled ? UpgradeWindows.Current(upgrades, utcNow) : null;
-        if (window is not { } open)
+        if (!run.Going)
         {
-            if (run.Window is not null && !run.Closed)
-            {
-                var cancelled = await db.Requests.Where(r => r.Requester == ScheduledRequester && r.Status == RequestStatus.Queued)
-                    .ExecuteUpdateAsync(u => u.SetProperty(r => r.Status, RequestStatus.Cancelled)
-                        .SetProperty(r => r.Detail, "Not started before the upgrade window closed").SetProperty(r => r.UpdatedAt, utcNow), ct);
-                await settings.SaveUpgradeRunAsync(run with { Closed = true }, ct);
-                logger.LogInformation("The upgrade window closed, having asked for {Asked} upgrades ({Cancelled} not started)", run.Asked, cancelled);
-            }
-            return 0;
+            var window = ScheduleWindows.For(await settings.GetScheduleAsync(ct), ScheduledTask.Upgrades, utcNow);
+            run = new UpgradeRun { ByHand = true, Requester = requester, StartedAt = utcNow, Window = window?.Start, Until = window?.End };
         }
-        if (run.Window != open.Start)
-            run = new UpgradeRun { Window = open.Start };
-        if (run.Done)
-            return 0;
+        var (queued, upgradable) = await TopUpAsync(run, upgrades, ct);
+        return new UpgradeSearch(upgradable, queued);
+    }
 
-        var active = await db.Requests.CountAsync(r => r.Requester == ScheduledRequester && !RequestService.Finished.Contains(r.Status), ct);
-        var slots = Math.Clamp((await settings.GetFetchAsync(ct)).ParallelFetches, 1, 8) - active;
-        var take = upgrades.PerRun is { } most ? Math.Min(slots, Math.Clamp(most, 1, 500) - run.Asked) : slots;
-        var queued = 0;
-        if (upgrades.PerRun is { } limit && run.Asked >= Math.Clamp(limit, 1, 500))
-            run = run with { Done = true };
-        else if (take > 0)
+    /// <summary>Stops the run that's going: those not started yet are cancelled. False if none is.</summary>
+    public async Task<bool> StopAsync(CancellationToken ct)
+    {
+        var run = await settings.GetUpgradeRunAsync(ct);
+        if (!run.Going)
+            return false;
+        await EndAsync(run, true, DateTime.UtcNow, ct);
+        return true;
+    }
+
+    /// <summary>Whether the run going has room for more upgrades, so it's worth topping up before the next minute.</summary>
+    public async Task<bool> WantsMoreAsync(CancellationToken ct)
+    {
+        var run = await settings.GetUpgradeRunAsync(ct);
+        return run.Going && await GoingAsync(ct) < AtATime(await settings.GetUpgradesAsync(ct));
+    }
+
+    private static int AtATime(UpgradeSettings upgrades) => Math.Clamp(upgrades.AtATime, 1, UpgradeSettings.MostAtATime);
+
+    // Upgrades not finished, whoever asked: each takes a place.
+    private Task<int> GoingAsync(CancellationToken ct) =>
+        db.Requests.CountAsync(r => r.UpgradesFileId != null && !r.Replace && r.Mode == RequestMode.Permanent && !RequestService.Finished.Contains(r.Status), ct);
+
+    // Asks for upgrades into the places free, and saves the run; it's done once there's nothing left to try or going.
+    private async Task<(int Queued, int Upgradable)> TopUpAsync(UpgradeRun run, UpgradeSettings upgrades, CancellationToken ct)
+    {
+        var going = await GoingAsync(ct);
+        var places = AtATime(upgrades) - going;
+        var found = new UpgradeSearch(0, 0);
+        if (places > 0)
         {
-            queued = (await SearchAsync(new FormatScope(FormatScopeKind.Library), take, ScheduledRequester, ct, lookedBefore: open.Start)).Queued;
-            run = run with { Asked = run.Asked + queued, Done = queued == 0 && active == 0 };
+            found = await SearchAsync(new FormatScope(FormatScopeKind.Library), places, run.Requester, ct, lookedBefore: run.Began);
+            run = run with { Asked = run.Asked + found.Queued, Done = found.Queued == 0 && going == 0 };
+            if (run.Done)
+                logger.LogInformation("The look for upgrades is done, having asked for {Asked}", run.Asked);
         }
         await settings.SaveUpgradeRunAsync(run, ct);
-        return queued;
+        return (found.Queued, found.Upgradable);
+    }
+
+    // Ends a run, its window closed or stopped, cancelling those it asked for that haven't started.
+    private async Task EndAsync(UpgradeRun run, bool stopped, DateTime utcNow, CancellationToken ct)
+    {
+        var why = stopped ? "Not started before the look for upgrades was stopped" : "Not started before the upgrade window closed";
+        var began = run.Began;
+        var cancelled = await db.Requests
+            .Where(r => r.Requester == run.Requester && r.UpgradesFileId != null && !r.Replace && r.Status == RequestStatus.Queued && r.CreatedAt >= began)
+            .ExecuteUpdateAsync(u => u.SetProperty(r => r.Status, RequestStatus.Cancelled)
+                .SetProperty(r => r.Detail, why).SetProperty(r => r.UpdatedAt, utcNow), ct);
+        await settings.SaveUpgradeRunAsync(run with { Closed = true, Stopped = stopped }, ct);
+        logger.LogInformation(stopped ? "The look for upgrades was stopped, having asked for {Asked} ({Cancelled} not started)"
+            : "The upgrade window closed, having asked for {Asked} upgrades ({Cancelled} not started)", run.Asked, cancelled);
     }
 
     public async Task<UpgradeStatus> StatusAsync(CancellationToken ct)
     {
-        var upgrades = await settings.GetUpgradesAsync(ct);
-        var now = DateTime.UtcNow;
-        var run = await settings.GetUpgradeRunAsync(ct);
-        var running = upgrades.Scheduled && UpgradeWindows.Current(upgrades, now) is { } open && !(run.Window == open.Start && run.Done);
-        DateTime? next = upgrades.Scheduled ? UpgradeWindows.Next(upgrades, now) : null;
+        var schedule = await settings.GetScheduleAsync(ct);
+        var upgrades = WithSchedule(await settings.GetUpgradesAsync(ct), schedule);
+        var repeat = schedule.WhenRuns(ScheduledTask.Upgrades);
+        DateTime? next = repeat is { } r ? ScheduleWindows.Next(schedule, r, DateTime.UtcNow) : null;
         var upgradable = await UpgradableAsync(db.LibraryFiles, ct);
-        return new UpgradeStatus(upgrades, await WarningAsync(ct), next, upgradable.Count, await HeldAsync(null, ct), running);
+        var going = await RunAsync(ct);
+        return new UpgradeStatus(upgrades, await WarningAsync(ct), next, upgradable.Count, await HeldAsync(null, ct), going is not null, going);
+    }
+
+    /// <summary>Upgrades' settings, saying when they're scheduled as the schedules have it, for those reading them from before.</summary>
+    public static UpgradeSettings WithSchedule(UpgradeSettings upgrades, ScheduleSettings schedule)
+    {
+        var repeat = schedule.WhenRuns(ScheduledTask.Upgrades);
+        var window = schedule.Of(repeat ?? ScheduleRepeat.Weekly);
+        IReadOnlyList<DayOfWeek> days = window switch
+        {
+            WeeklySchedule weekly => [weekly.Day],
+            DailySchedule => Enum.GetValues<DayOfWeek>(),
+            _ => [],
+        };
+        return upgrades with { Scheduled = repeat is not null, Days = days, From = window.From, Until = window.Until, TimeZone = schedule.TimeZone };
+    }
+
+    /// <summary>The look through the library that's going, if one is.</summary>
+    public async Task<UpgradeRunInfo?> RunAsync(CancellationToken ct)
+    {
+        var run = await settings.GetUpgradeRunAsync(ct);
+        if (!run.Going)
+            return null;
+        return new UpgradeRunInfo(run.ByHand, run.Requester, run.Began, run.Asked, await GoingAsync(ct), run.Until);
     }
 
     /// <summary>Files held after an upgrade, newest first, of one song or all.</summary>
@@ -186,26 +303,33 @@ public sealed class Upgrades(
             var better = h.LibraryFileId is { } id ? now.GetValueOrDefault(id) : null;
             // The better copy's cover, which is the old one's: it took its tags and art.
             return new HeldFileInfo(h.Id, h.TrackId, h.Title, h.Path, h.ReplacedBy, h.Quality, better?.Quality, h.HeldAt, h.DeleteAt,
-                better is null ? null : LocalMusic.CoverUrl(better.Id), (better?.Duration ?? h.Duration)?.TotalSeconds);
+                better is null ? null : LocalMusic.CoverUrl(better.Id), (better?.Duration ?? h.Duration)?.TotalSeconds, better?.Id);
         }).ToList();
     }
+
+    // How long the media server has to say which version it is.
+    private static readonly TimeSpan ServerWait = TimeSpan.FromSeconds(5);
 
     /// <summary>
     /// Why an upgrade may lose a song's stars, ratings, play counts and playlists in the media server, or null when it
     /// keeps them: Navidrome 0.55 and later gives a song the same ID when its file is replaced by one tagged the same.
+    /// Without a media server there's nothing to lose (#264).
     /// </summary>
     public async Task<string?> WarningAsync(CancellationToken ct)
     {
         const string keeps = "Navidrome 0.55 or later keeps a song's stars, ratings, play counts and playlists when it's upgraded";
         if (await connectors.GetActiveAsync(ct) is not { } active)
-            return $"No media server is connected, so Melodex can't tell whether the app you listen with keeps what you've done with a song when it's upgraded. {keeps}; other apps may treat it as a new song.";
+            return null;
         ServerIdentity? server = null;
         try
         {
+            // Not long: the Quality page's upgrades wait for it.
+            using var quick = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            quick.CancelAfter(ServerWait);
             if (active.Connector is IServerIdentity identity)
-                server = await identity.GetServerAsync(ct);
+                server = await identity.GetServerAsync(quick.Token);
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             logger.LogDebug("Couldn't ask {Server} what it is: {Reason}", active.Instance.Name, e.Message);
         }
@@ -258,8 +382,10 @@ public sealed class Upgrades(
             old.ModifiedAt = new FileInfo(full).LastWriteTimeUtc;
             try
             {
-                var (tags, duration, lyrics, read) = LibraryScanner.ReadTags(full);
+                var (tags, duration, lyrics, read, genres, gains) = LibraryScanner.ReadTags(full);
                 old.TagsJson = tags.ToJson();
+                old.Genres = genres;
+                old.SetGains(gains);
                 old.TrustedAt = null;
                 old.SetQuality(read);
                 old.Duration = duration ?? old.Duration;
@@ -351,11 +477,17 @@ public sealed class Upgrades(
             logger.LogInformation("Deleted {Count} files upgrades replaced, held long enough", due.Count);
     }
 
-    private void DeleteHeld(HeldFile held)
+    /// <summary>Where a held file is, or null when it isn't in the staging folder where it should be.</summary>
+    public string? HeldFullPath(HeldFile held)
     {
         var staging = Path.GetFullPath(options.Value.StagingPath);
         var full = Path.GetFullPath(Path.Combine(staging, held.HeldPath));
-        if (!full.StartsWith(staging + Path.DirectorySeparatorChar))
+        return held.HeldPath != "" && full.StartsWith(staging + Path.DirectorySeparatorChar) ? full : null;
+    }
+
+    private void DeleteHeld(HeldFile held)
+    {
+        if (HeldFullPath(held) is not { } full)
             return;
         try
         {
@@ -371,22 +503,34 @@ public sealed class Upgrades(
     }
 }
 
-/// <summary>Looks through the library for upgrades in their window, when that's on, and deletes held files whose time is up.</summary>
+/// <summary>
+/// Keeps a look through the library for upgrades going, ending it when its window closes, and deletes held files whose
+/// time is up, every minute; in between, a look that's going gets the next upgrade as soon as one finishes. Scheduled
+/// tasks start the scheduled looks.
+/// </summary>
 public sealed class UpgradeScheduler(IServiceScopeFactory scopes, ILogger<UpgradeScheduler> logger) : BackgroundService
 {
     public static readonly TimeSpan Interval = TimeSpan.FromMinutes(1);
+    public static readonly TimeSpan TopUp = TimeSpan.FromSeconds(5);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(Interval);
+        using var timer = new PeriodicTimer(TopUp);
+        var full = DateTime.MinValue;
         do
         {
             try
             {
                 using var scope = scopes.CreateScope();
                 var upgrades = scope.ServiceProvider.GetRequiredService<Upgrades>();
-                await upgrades.SweepAsync(stoppingToken);
-                await upgrades.RunScheduledAsync(DateTime.UtcNow, stoppingToken);
+                if (DateTime.UtcNow >= full)
+                {
+                    full = DateTime.UtcNow + Interval;
+                    await upgrades.SweepAsync(stoppingToken);
+                    await upgrades.RunScheduledAsync(DateTime.UtcNow, stoppingToken);
+                }
+                else if (await upgrades.WantsMoreAsync(stoppingToken))
+                    await upgrades.RunScheduledAsync(DateTime.UtcNow, stoppingToken);
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {

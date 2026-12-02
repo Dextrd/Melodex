@@ -61,12 +61,18 @@ public sealed class RequestService(MelodexDbContext db, RequestSignal signal, Re
             return await DismissAsync(request, ct);
         if (Finished.Contains(request.Status))
             return false;
-        var ids = await SubtreeAsync(request.Id, ct);
-        await db.Requests.Where(r => ids.Contains(r.Id) && !Finished.Contains(r.Status))
-            .ExecuteUpdateAsync(s => s.SetProperty(r => r.Status, RequestStatus.Cancelled).SetProperty(r => r.Detail, "Cancelled")
-                .SetProperty(r => r.UpdatedAt, DateTime.UtcNow), ct);
-        foreach (var id in ids)
-            cancellations.Cancel(id);
+        // Parts split off while this runs aren't read the first time, so again until there are none: once a part is
+        // cancelled, it can't split any more (RequestWorker splits only what's still queued).
+        var done = new HashSet<Guid>();
+        while ((await SubtreeAsync(request.Id, ct)).Where(id => !done.Contains(id)).ToList() is { Count: > 0 } ids)
+        {
+            await db.Requests.Where(r => ids.Contains(r.Id) && !Finished.Contains(r.Status))
+                .ExecuteUpdateAsync(s => s.SetProperty(r => r.Status, RequestStatus.Cancelled).SetProperty(r => r.Detail, "Cancelled")
+                    .SetProperty(r => r.UpdatedAt, DateTime.UtcNow), ct);
+            foreach (var id in ids)
+                cancellations.Cancel(id);
+            done.UnionWith(ids);
+        }
         await UpdateAncestorsAsync(request.ParentRequestId, ct);
         return true;
     }
@@ -312,11 +318,13 @@ public sealed class RequestService(MelodexDbContext db, RequestSignal signal, Re
     }
 
     /// <summary>Requests asked for directly (not parts of others), newest first.</summary>
-    public async Task<IReadOnlyList<RequestInfo>> ListAsync(bool activeOnly, int limit, CancellationToken ct)
+    public async Task<IReadOnlyList<RequestInfo>> ListAsync(bool activeOnly, int limit, CancellationToken ct, DateTime? before = null)
     {
         var query = db.Requests.Where(r => r.ParentRequestId == null);
         if (activeOnly)
             query = query.Where(r => !Finished.Contains(r.Status));
+        if (before is { } cursor)
+            query = query.Where(r => r.CreatedAt < cursor);
         var requests = await query.OrderByDescending(r => r.CreatedAt).Take(limit).ToListAsync(ct);
         return await ToInfosAsync(requests, ct);
     }
@@ -350,7 +358,8 @@ public sealed class RequestService(MelodexDbContext db, RequestSignal signal, Re
         var parts = r.TargetKind == EntityKind.Track ? null : await PartsAsync(r.Id, ct);
         return new RequestInfo(r.Id, ToKind(r.TargetKind), r.TargetId, r.EditionId, r.Title, (RequestState)(int)r.Status, r.Detail,
             r.ParentRequestId, r.CreatedAt, r.UpdatedAt, parts is { Total: > 0 } ? parts : null, ListenNow: r.Mode == RequestMode.ListenNow,
-            Paused: r.Paused, QueueOrder: r.QueueOrder, Upgrade: r.UpgradesFileId != null, Target: target, Ended: ended);
+            Paused: r.Paused, QueueOrder: r.QueueOrder, Upgrade: r.UpgradesFileId != null && !r.Replace, Target: target, Ended: ended,
+            Replace: r.Replace);
     }
 
     // What each request is for, as the catalogue has it now, in a few queries for them all; missing once that's gone from it.

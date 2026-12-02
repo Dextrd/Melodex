@@ -46,11 +46,13 @@ else
             </div>
             <div class="row album-actions" style="margin-top: .5rem;">
                 <IconButton Icon="play" Requires="@UserPermissions.Listen" Primary="true" Large="true" Label="Play" Title="Play the playlist" Disabled="playable.Count == 0"
-                            OnClick="() => Player.PlayAsync(playable)" />
+                            OnClick="() => Player.PlayAsync(playable, from: From)" />
                 <IconButton Icon="shuffle" Requires="@UserPermissions.Listen" Large="true" Title="Shuffle: play in a random order" Disabled="playable.Count == 0"
-                            OnClick="() => Player.PlayAsync(playable.OrderBy(_ => Random.Shared.Next()).ToList())" />
+                            OnClick="() => Player.PlayAsync(playable.OrderBy(_ => Random.Shared.Next()).ToList(), from: From)" />
                 <QueueButton Large="true" Left="true" Title="Add to the queue: play next, or play last" Disabled="playable.Count == 0"
-                            OnQueue="next => Player.AddAsync(playable, next)" />
+                            OnQueue="next => Player.AddAsync(playable, next, From)" />
+                <IconButton Icon="radio" Requires="@UserPermissions.Listen" Large="true" Title="Start radio: play songs like the playlist's, without end"
+                            Disabled="playable.Count == 0" OnClick="() => Player.StartRadioAsync(summary.Id)" />
                 @if (Awaiting.Count > 0 && Auth.May(UserPermissions.Request))
                 {
                     <IconButton Icon="get" Large="true" Label="@($"Get {Awaiting.Count}")" Disabled="_busy"
@@ -58,10 +60,9 @@ else
                                 OnClick="GetAwaitingAsync" />
                 }
                 <IconButton Icon="rename" Large="true" Label="Edit" Title="Rename it, move it to another folder, change its comment, or choose where songs you add go" OnClick="StartRename" />
-                <IconButton Icon="image" Large="true" Label="Picture" Title="Give it a picture of its own, or take it away" OnClick="() => _choosingCover = true" />
                 <IconButton Icon="export" Large="true" Title="Export it, as an M3U8 playlist or a CSV" OnClick="@(() => Nav.NavigateTo($"tools/export?playlist={Id}"))" />
-                <IconButton Icon="pin" Large="true" On="summary.Pinned" Title="@(summary.Pinned ? "Unpin it" : "Pin it, to show it first among your playlists")" OnClick="PinAsync" />
-                <IconButton Icon="remove" Large="true" Title="Delete the playlist" OnClick="() => _deleting = true" />
+                <PlaylistMenu Large="true" Pinned="summary.Pinned" OnPin="PinAsync" OnEdit="StartRename" OnPicture="() => _choosingCover = true"
+                              OnRemove="() => _deleting = true" RemoveLabel="Delete the playlist…" />
             </div>
         </div>
     </div>
@@ -139,6 +140,11 @@ else
                                     {
                                         <IconButton Icon="play" Requires="@UserPermissions.Listen" Title="Play the playlist from here" OnClick="() => PlayFromAsync(song)" />
                                     }
+                                    else if (song.State is PlaylistSongState.Awaiting or PlaylistSongState.Coming && song.TrackId is { } listen)
+                                    {
+                                        <IconButton Icon="listen" Requires="@UserPermissions.Listen" Title="Listen: fetch it to play now, without adding it to your library"
+                                                    OnClick="() => Player.ListenAsync(listen)" />
+                                    }
                                     <ItemMenu Entry="@(canPlay ? PlaylistNames.Playable([song]).FirstOrDefault() : null)" Name="@song.Title"
                                               Keep="@(song.State == PlaylistSongState.Library && song.TrackId is { } kept ? [new PlaylistItem(kept)] : null)"
                                               UpgradeTrackId="@(song.State == PlaylistSongState.Library ? song.TrackId : null)" AlbumHref="@albumHref"
@@ -211,6 +217,9 @@ else
 
     [Parameter] public Guid Id { get; set; }
 
+    /// <summary>What a playlist's menu elsewhere asked to do here: edit, picture or delete.</summary>
+    [SupplyParameterFromQuery(Name = "do")] public string? Do { get; set; }
+
     private PlaylistDetail? _playlist;
     private bool _notFound, _busy, _renaming, _deleting;
 
@@ -233,6 +242,17 @@ else
         Tracker.Changed -= Redraw;
         Tracker.Changed += Redraw;
         await Task.WhenAll(LoadAsync(), Tracker.EnsureLoadedAsync());
+        if (Do is { } asked && _playlist is not null)
+        {
+            switch (asked)
+            {
+                case "edit": StartRename(); break;
+                case "picture": _choosingCover = true; break;
+                case "delete": _deleting = true; break;
+            }
+            // Done once: back or a reload doesn't ask again.
+            Nav.NavigateTo($"playlists/{Id}", replace: true);
+        }
     }
 
     private void Redraw() => InvokeAsync(StateHasChanged);
@@ -273,8 +293,11 @@ else
     private Task PlayFromAsync(PlaylistSong from)
     {
         var playable = _playlist!.Songs.Where(s => s.State is PlaylistSongState.Library or PlaylistSongState.Local).ToList();
-        return Player.PlayAsync(PlaylistNames.Playable(playable), playable.IndexOf(from));
+        return Player.PlayAsync(PlaylistNames.Playable(playable), playable.IndexOf(from), From);
     }
+
+    // Songs played from here say so in your listening history.
+    private PlaySource? From => _playlist is { } playlist ? new PlaySource(PlaySourceKind.Playlist, playlist.Playlist.Id, playlist.Playlist.Name) : null;
 
     // Songs an import put in that aren't in your library yet, nor asked for.
     private List<Guid> Awaiting => _playlist is null ? [] : _playlist.Songs

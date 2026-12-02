@@ -1,7 +1,10 @@
 # Tools
 
-The **Tools** page holds things you run now and then: importing lists of songs, and exporting your playlists and
-library. Importing needs the **Request** permission; what it does shows in **Activity** as it goes.
+The **Tools** page holds things you run now and then. **Import / Export** has importing lists of songs, and exporting
+your playlists and library; importing needs the **Request** permission. **Maintenance** looks after what's in the
+library: what new music gets as it comes, for music that was there before, and looking for upgrades. **Formatting**
+[formats](library.md#formatting) the whole library's files, which needs the **Format** permission. What each does
+shows in **Activity** as it goes.
 
 ## Importing from a list
 
@@ -80,10 +83,44 @@ YouTube's playlists hold only each video's ID: Melodex asks YouTube for each one
 (a song from YouTube Music's own catalogue has an "Artist - Topic" channel, which names its artist), and a video that's
 gone or private is shown as couldn't match.
 
+## Importing from Deezer
+
+**Import from Deezer** reads the copy of your personal data Deezer gives you, so your playlists, favourite tracks and
+favourite albums come across. It needs no Deezer account linked to Melodex.
+
+To get the copy, on Deezer's website open **Account settings → Privacy settings** and, under **My personal data**, ask
+for it. An email brings a link to a spreadsheet (`deezer-data_….xlsx`), usually within a day. Choose it as it is.
+
+The spreadsheet has a sheet for each kind of data Deezer keeps, your account's details and listening among them.
+Melodex opens only three: your **favourite tracks**, which become a playlist (call it what you like), your **favourite
+albums**, which can be asked for, and **each playlist you made**. The rest is left unread. Favourite artists are left
+out too: they're artists you follow, not music to fetch.
+
+Deezer's copy names each song's ISRC, so its songs match surely, by the recording itself.
+
+## Importing from Apple Music
+
+**Import from Apple Music** reads the copy of your data Apple gives you, so your favourite songs, the songs in your
+library and your playlists come across. It needs no Apple account linked to Melodex.
+
+To get the copy, at [privacy.apple.com](https://privacy.apple.com) choose **Request a copy of your data**, tick
+**Apple Media Services information** and ask for it. An email brings a link to download it, usually within a week. It
+can come in parts: choose the one with your Apple Music data in (`Apple Media Services information Part 1 of 2.zip`),
+as it is.
+
+Apple's copy holds a lot besides your music: purchases, payments, devices and what you've listened to. Melodex opens
+only three files in it, from its `Apple Music Activity` folder: your **library's songs**, **your playlists**, and your
+**favourites**. Your favourite songs become a playlist (call it what you like), and so do the songs in your library and
+each playlist you made. Favourite albums and artists are left out: Apple names an album without its artist, and
+artists are ones you follow, not music to fetch.
+
+Apple's copy doesn't name songs' ISRCs, so its songs are matched by title, artist, album and length.
+
 ## Checking and applying the lists
 
-Choose **Start Import**, and each list is matched as a list import is, by its songs' titles, artists and albums. Neither
-service's copy has lengths or ISRCs, so it's worth checking the matches. The list being matched opens by itself and comes
+Choose **Start Import**, and each list is matched as a list import is, by its songs' ISRCs where the copy has them, and
+otherwise their titles, artists and albums. Spotify's and YouTube Music's copies have no lengths or ISRCs, so it's worth
+checking the matches. The list being matched opens by itself and comes
 into view, closing the one before unless you opened it yourself or are using it. Untick any song you don't want, or open
 **Check its matches** to choose another song.
 
@@ -95,6 +132,26 @@ as they're fetched. Songs that couldn't be matched, or are to review, go to Revi
 **Importing again updates.** Melodex knows each playlist by its name on the service, and each song by the service's ID
 for it, so a later copy brings only what's new since: new songs go on the end of the playlist made the first time, and a
 list with nothing new is shown as such and left out. Songs taken off a playlist on the service stay in Melodex's.
+
+## Maintenance
+
+New music gets most of these as it comes: a download is checked for lossy music passed off as lossless before it's
+filed, after each scan new and changed files are checked and new songs get their visualiser bars, and new music has its
+volume evened out while that's on. Music that was in your library before Melodex, or added all at once, can have them
+here:
+
+- **Check lossless files** looks for lossy music passed off as lossless in your FLAC, WAV and AIFF files (see [Lossless
+  that seems lossy](requests-and-listening.md#lossless-that-seems-lossy)). It checks those not checked yet, or all of
+  them again. Files are only read. It needs the **Scan** permission.
+- **Look for missing lyrics** asks the lyrics plugins for every song without lyrics (see
+  [lyrics](library.md#lyrics)). It needs the **Scan** permission.
+- **Even volume** works out how loud each song and album is and writes it into the files (see [even
+  volume](library.md#even-volume)). It asks before it starts, and needs the **Format** permission.
+- **Look for upgrades** looks for better copies of every song below its cutoff now, as the schedule does (see
+  [upgrades](requests-and-listening.md#upgrades)), and says how many there are. While a look is going, it can stop it.
+  It needs the **Request** permission.
+- **Make visualiser bars** makes the [visualiser](requests-and-listening.md#the-visualiser)'s bars for every song
+  without them, in a `.bars` file beside it. It's there while **Settings → Playback** keeps bars beside songs.
 
 ## Exporting
 

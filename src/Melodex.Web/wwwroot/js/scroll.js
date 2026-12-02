@@ -7,6 +7,21 @@ window.melodexScroll = {
         return box && getComputedStyle(box).overflowY === 'auto' ? box : document.scrollingElement;
     },
     get: () => window.melodexScroll.scroller().scrollTop,
+    // Calls MoreAsync on the page when a long list's end comes near the screen. The page watches its end again each
+    // time it's drawn, so while the end stays near and more keeps coming, more is asked for.
+    atEnd: (end, page) => {
+        window.melodexScroll.endObserver?.disconnect();
+        if (!end)
+            return;
+        const observer = new IntersectionObserver(entries => {
+            if (!entries.some(e => e.isIntersecting))
+                return;
+            observer.disconnect();
+            page.invokeMethodAsync('MoreAsync').catch(() => { });
+        }, { rootMargin: '0px 0px 600px 0px' });
+        window.melodexScroll.endObserver = observer;
+        observer.observe(end);
+    },
     to: y => {
         let tries = 0;
         const go = () => {
@@ -46,6 +61,27 @@ window.melodexScroll = {
         }, 280);
     },
     touched: 0,
+    // A link's landing: the element it names (by its id, or the first a selector such as ".review-item" finds), once
+    // the page has drawn it, scrolled to the middle of the screen and flashed so it stands out. Gives up after a few
+    // seconds if it never comes.
+    land: id => {
+        const started = Date.now();
+        const go = () => {
+            const element = id.startsWith('.') ? document.querySelector(id) : document.getElementById(id);
+            if (!element) {
+                if (Date.now() - started < 5000)
+                    setTimeout(go, 100);
+                return;
+            }
+            const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+            element.scrollIntoView({ block: 'center', behavior: reduce ? 'instant' : 'smooth' });
+            element.classList.remove('landed');
+            void element.offsetWidth;
+            element.classList.add('landed');
+            setTimeout(() => element.classList.remove('landed'), 2200);
+        };
+        go();
+    },
     // A row of tabs that scrolls sideways on a phone: the open tab, centred where it can be.
     tabIntoView: () => {
         const tab = document.querySelector('.page-tabs .active');
@@ -100,6 +136,12 @@ window.melodexScanList = {
     let here = location.href;
     const leave = () => positions.set(here, window.melodexScroll.get());
     history.scrollRestoration = 'manual';
+    // Where this page was scrolled to when it was last left, by a link too: for pages that come back as they were.
+    window.melodexScroll.toLeft = () => {
+        const y = positions.get(location.href);
+        if (y)
+            window.melodexScroll.to(y);
+    };
 
     const push = history.pushState.bind(history);
     history.pushState = (...args) => {

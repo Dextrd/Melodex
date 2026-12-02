@@ -37,6 +37,16 @@ public enum RequestState
 /// <param name="EditionId">For an album or track, the edition to fetch; otherwise the one you own, or the planner's pick.</param>
 public sealed record CreateRequest(RequestKind Kind, Guid Id, Guid? EditionId = null);
 
+/// <summary>What <c>POST /requests/bulk</c> and <c>POST /tasks/bulk</c> do to each one given.</summary>
+public enum BulkAction { Pause, Resume, Cancel }
+
+/// <summary>Body of <c>POST /requests/bulk</c> and <c>POST /tasks/bulk</c>: one action for many at once.</summary>
+/// <param name="Ids">Requests or tasks to act on. Any already past it (cancelling a finished one, say) are left as they are.</param>
+public sealed record BulkChange(BulkAction Action, IReadOnlyList<Guid> Ids);
+
+/// <summary>How many of those given were changed.</summary>
+public sealed record BulkChanged(int Changed);
+
 /// <summary>Body of <c>POST /requests/{id}/move</c> and <c>POST /tasks/{id}/move</c>.</summary>
 /// <param name="Before">Put it just before this one in the queue; null for the end.</param>
 public sealed record MoveInQueue(Guid? Before);
@@ -56,6 +66,7 @@ public sealed record KeepCopy(Guid JobId);
 /// <param name="ListenNow">A track fetched to listen to, not for the library; see <c>/listen</c>.</param>
 /// <param name="Paused">Held back: it won't start until resumed. One paused mid-fetch starts that fetch again.</param>
 /// <param name="QueueOrder">Its place in the queue: lower starts first.</param>
+/// <param name="Replace">A new file for a song you have, asked for from its page, in place of the one you have.</param>
 public sealed record RequestInfo(
     Guid Id,
     RequestKind Kind,
@@ -75,7 +86,8 @@ public sealed record RequestInfo(
     double QueueOrder = 0,
     bool Upgrade = false,
     RequestTarget? Target = null,
-    ListenNowEnd? Ended = null)
+    ListenNowEnd? Ended = null,
+    bool Replace = false)
 {
     /// <summary>Whether it can still change: not in the library, failed, needing review or cancelled.</summary>
     public bool Active => State is not (RequestState.InLibrary or RequestState.NeedsReview or RequestState.Failed or RequestState.Cancelled or RequestState.Playable);
@@ -175,4 +187,22 @@ public sealed record FetchSettings
 
     /// <summary>How long a listen-now track that isn't added is kept after it was last played, from 5 minutes to a week.</summary>
     public int ListenNowExpiryMinutes { get; init; } = 60;
+
+    /// <summary>
+    /// How many songs after the one playing are fetched to listen to ahead of time, from 0 to 20. Songs further on in the
+    /// queue wait until it comes near them.
+    /// </summary>
+    public int ListenNowAhead { get; init; } = 3;
+
+    /// <summary>How many songs before the one playing are fetched to listen to, for going back, from 0 to 20.</summary>
+    public int ListenNowBehind { get; init; } = 2;
+
+    /// <summary>
+    /// What share of a radio's songs, for every account, are ones not in the library, fetched to listen to: from 0 to 100
+    /// percent. A target, kept to over the radio as it plays: a batch short of them, when too few are found, is made up later.
+    /// </summary>
+    public int RadioMissingPercent { get; init; } = 25;
+
+    /// <summary>When a queue runs out, the web player carries on with a radio from its last song, for every account.</summary>
+    public bool RadioAutoplay { get; init; } = true;
 }

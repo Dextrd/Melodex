@@ -6,6 +6,328 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ### Added
 
+- **Import from Spotify** on the Tools page, from the copy of your account data Spotify sends you (no Spotify account
+  linked): your liked songs, saved albums and playlists, local files among them, matched and applied as the other
+  imports are (#22).
+
+## [2.0.2] - 2026-12-01
+
+### Added
+
+- The full-screen player's song title goes to the song's page, and the queue's ⋯ menu has Go to song (#267).
+
+### Fixed
+
+- On a phone, the current lyric is no longer cut off on the right as it grows (#260).
+- On WebKit browsers (iOS), pages no longer zoom into text boxes when typing (#269).
+- On a phone, a Listen now song's row no longer breaks while it's added to the library: its badge says "Adding…" and
+  the title gives way to it (#265).
+- Without a media server, Melodex no longer warns that upgrades may lose stars, plays and playlists, and a filed song's
+  status no longer says there's no media server to tell. A media server whose plugin was removed counts as none (#264).
+- A song you have on another album, as a different recording with the same ISRC, no longer shows as missing on its
+  own page or in mixes and radio, and plays from that file (#261).
+
+## [2.0.1] - 2026-11-27
+
+### Security
+
+- Someone who may manage users could set a new password for anyone who wasn't the admin, including people who may do
+  more than they can, and then sign in as them. They could also set anyone's media server login, the admin's
+  included. Now they can only change or remove someone who may do nothing they can't, and only the admin changes the
+  admin's account.
+
+### Fixed
+
+- On an iPhone or iPad, a song that wasn't queued or played lately took several seconds to start in the web app, as
+  the server made the whole of the copy it sends there before sending any of it. It's sent as it's made now (#257).
+
+## [2.0.0] - 2026-11-25
+
+Melodex becomes a full music server: Subsonic players with stars, ratings and a shared play queue; listening history,
+scrobbling and discovery plugins; radio, and For you's daily mixes and weekly discoveries; even volume; gapless playback
+on iPhones; genres from MusicBrainz; import from Apple Music; Maintenance on Tools; and Settings in sections. Retrieval
+plugins have repositories of their own, so the compose file is just the core and the beets worker: see
+[upgrading](docs/guide/upgrading.md). The core and beets worker images change; the database migrates on start.
+
+### Added
+
+- **Play upgrades from Review**: each upgrade on the **Upgraded** tab can be played, and so can the file it replaced,
+  while it's held, to hear the difference. Each plays the rest of the upgrades (or their originals) after it, so you
+  can skip through them. Originals aren't kept in listening history. The API has `GET /upgrades/held/{id}/play` (#239).
+- **Subsonic players**: Melodex speaks the Subsonic API with OpenSubsonic's extensions, at `/rest`, so Symfonium,
+  Amperfy, Substreamer, Tempo, Feishin and other Subsonic apps can browse your library, search it, play it (turned
+  into MP3, Opus or AAC at a lower bitrate when a player asks), show covers and lyrics, and keep your playlists, the
+  same ones as in Melodex. Players sign in with an API key: tick **Let a Subsonic player sign in with it** when you
+  make one under **Settings → API keys**, and it's the password with your username. See the new guide page, Subsonic
+  players (#7).
+- Songs' genres are read from their tags. Files scanned before have theirs read on the next scan (#7).
+- **Stars and ratings**: star songs, albums and artists you have, and rate songs and albums 1 to 5, from their pages
+  or their **⋯** menus. The Library page's star shows only what's starred, and albums and tracks sort by your rating.
+  Each person has their own, the same in Subsonic players (`star`, `setRating`, `getStarred2`, and the starred and
+  highest-rated album lists) and in the API (`GET /marks`, `PUT /marks/{kind}/{id}`) (#7).
+- **The play queue is kept on the server**, so it follows you to another browser, and Subsonic players share it
+  (`getPlayQueue` and `savePlayQueue`, and by index): carry on in a player that keeps its queue on the server, such as
+  Feishin, from where the browser left off, and back. A browser that isn't playing picks up a queue changed elsewhere at once. The API has `GET` and
+  `PUT /player/queue` (#7).
+- **Listening history**: every song you play, in the web player or a Subsonic player, is kept once it's played for
+  half its length or four minutes, with what it was played from. The Library's new **History** tab lists them, and what
+  you've played most this week, month, year or all time; Subsonic players get play counts, the most and recently played
+  album lists, `scrobble` and now playing. The API has `POST`, `GET` and `DELETE /plays`, `GET /plays/top/{kind}` and
+  `PUT /plays/now`, and webhooks a `play.recorded` event (#2).
+- **Scrobbling to ListenBrainz and Last.fm**: link your accounts under **Scrobbling** on your account page and your plays
+  are sent there too, with what's playing now; plays that can't be sent wait until they can (#2). The services are
+  **scrobbling plugins**, a seventh kind, under **Settings → Plugins → Scrobbling**: ListenBrainz is set up from the
+  start, and Last.fm takes the admin's own API key and shared secret. Plugins at an address can be scrobbling plugins
+  too; see the new scrobbling contract (#236).
+- **Discovery plugins**, a sixth kind: similar artists, similar songs and recommendations, in the order you choose
+  under **Settings → Plugins → Discovery**, with what they agree on first. An artist's page shows **Similar artists**
+  and a song's page **Similar songs** at its foot: songs the catalogue has, listed as search lists them, to play,
+  listen to or get. Every section of a song's page opens and closes; similar songs and replaced files start shut, and
+  it remembers what you open. **ListenBrainz** is set up from the
+  start and needs no account; it also recommends songs for you once your ListenBrainz account is linked. **Last.fm**
+  needs an API key of your own. The API has `GET /artists/{id}/similar`, `GET /tracks/{id}/similar`,
+  `GET /discovery/recommendations` and `GET /discovery`, and plugins at an address can be discovery plugins (#3).
+  Similar songs and artists are asked for as their page loads, and a plugin that's slow to answer is left out after
+  15 seconds. Similar artists are one row you scroll sideways, in a section that opens and shuts.
+- **Similar albums** on an album's page, in a row you scroll sideways: the albums songs like its songs come from, and
+  albums by artists like its artist. The API has `GET /albums/{id}/similar` (#226).
+- **Radio**: start one from a song, album, artist or playlist (its page, or the **⋯** menu of any song or album) and
+  it plays songs like it without end, kept a few songs ahead as it plays. It's a mix of what you have and, a quarter of
+  it by default, songs you don't, fetched to listen to. The share is a target for every account, set from none to all
+  under **Radio** on the Playback settings page, and a radio keeps to it over the songs it plays. Nothing comes twice, not even live or remixed, nothing you played in the last two days while there's
+  enough else, and the same artist not within three songs while there's someone else. Star what you like and it plays more like it; skip a song in its first half minute
+  and no radio plays it to you for 90 days, and its artist comes up less. With **Autoplay** on, as it is to start with,
+  the player carries on with a radio from the last song when the queue runs out; it's turned off for everyone in the
+  same **Radio** section. Subsonic players' instant mix
+  (`getSimilarSongs`, `getSimilarSongs2`) is a radio of songs you have. The API has `POST /radio`,
+  `POST /radio/skips` and `GET /radio/settings`, and `radioMissingPercent` and `radioAutoplay` in the fetch settings (#4).
+- **For you**, the Library's first tab and where it now opens: up to four **daily mixes**, each around a few of the
+  artists you play most and others like them, mostly songs you have with the radio's share of ones you don't; a
+  **Weekly discoveries** mix, made each Monday, of songs you don't have like what you've played lately, with
+  ListenBrainz's recommendations for you among them; and rows of **Artists for you** and **Albums for you** you don't
+  have, **Back to your albums** you haven't played in a while, and ListenBrainz's recommendations. Daily mixes are made
+  again each day, named for their artists' genres, such as "Trip hop & dub". **Keep** copies a mix into a playlist of
+  yours, synced to Navidrome like any other, with songs you don't have holding their place until they arrive, and asks
+  whether to get them (or not to ask again). Pressed again, **Kept** deletes that playlist, warning if it's been changed.
+  A mix can start a radio too. The Library's other views are at
+  `/browse`. The API has `GET /mixes`, `GET /mixes/{id}`, `POST /mixes/{id}/keep`, `GET /for-you/artists`,
+  `GET /for-you/albums` and `GET /for-you/your-albums`, and `DELETE /mixes/{id}/keep` (#5).
+- Songs in a playlist you don't have yet show their covers in its picture, and keep a **Listen** button and a menu that
+  look as usable as they are; only what's said of them is greyed (#5).
+- Tiles and songs still loading on For you and in similar artists, albums and songs shimmer where they'll be (#5).
+- Discovery plugin contract 1.1: an artist's genres, with the `artist-genres` capability, `ArtistGenresAsync`, and
+  `POST /v1/artist-genres` for plugins at an address. ListenBrainz gives the genres MusicBrainz's users tagged an artist
+  with (#5).
+- Melodex's own Subsonic extension, `melodex`: each song's ID in the API, and whether you have all of an album (#7).
+- **Settings → Scheduled tasks**: daily, weekly and monthly windows, each with its own times (running past midnight
+  if it ends earlier than it starts), the weekly one on a day you pick and the monthly one on a day of the month (in a
+  shorter month, its last day), all in one time zone. Tick what each runs: a scan, a catalogue update, a look for
+  missing lyrics, retrying failed fetches, getting what's on wishlists, and upgrades. A window runs them once, in that
+  order; retries and wishlists keep a few fetches going (5 to start with, set under **Settings → Fetching**), as
+  upgrades keep theirs, until all have been asked for or the window closes. Each schedule shows when it next runs and
+  how its last run went. New installs scan and update the catalogue daily from 01:00 to 06:00, and do the rest weekly
+  on Mondays (#112).
+- Every scheduled task can still be run straight away where it lives, which says which schedule it's on: **Look for
+  missing lyrics** and **Look for upgrades** on Tools, **Retry failed** on **Activity → Fetches** and **Get them all**
+  on the wishlist are new (#112).
+- How often playlists sync for changes made in the media server can be set, under **Settings → Scheduled tasks** (#112).
+- Each song's spectrum, which the visualiser's bars are drawn from, is a documented part of the API for any app to
+  use, at `/spectrum` beside a song's stream: each band's level unsmoothed, from 40 Hz to 16 kHz over a wider range of
+  loudness, with each moment's loudness and peak, its waveform's outline and where the beats fall, and a choice of 8,
+  16, 32 or 64 bands. The client guide describes the format (#102).
+- The API has `GET` and `PUT /schedules`, `POST /library/lyrics`, `POST /library/bars`, `POST /requests/retry-failed`
+  and `POST /wishlist/get` (#112).
+- **Gapless playback on iPhones and iPads** (iOS 17.1 or later): the queue plays as one stream, each song added to the
+  end as soon as it's next, so songs run into each other as elsewhere, and skipping to the next one, from the lock screen
+  too, is a jump with nothing to load. Songs come in an MP4 file the server makes and keeps, like the WebM copies for
+  Safari: their own sound where the phone takes it, otherwise AAC at 256 kbps. Stream URLs take `as=mp4` and `keep` for
+  it (#109).
+- **Even volume**: Melodex works out how loud each song and album is and writes it into the files as ReplayGain (R128
+  tags for Opus), from **Tools**, an artist's or album's page, and for new music as it's added while it's on. The player turns songs
+  up or down by it, for each song or each album as chosen under **Settings → Playback**, to -18 LUFS or a loudness you
+  choose, and Subsonic players get it as OpenSubsonic's `replayGain`. Files that have ReplayGain already are left as
+  they are unless you ask. The API has `POST /library/replaygain`, and songs' play info carries their gains (#23).
+- **Import from Apple Music** on the Tools page, from the copy of your data Apple gives you (no Apple account linked):
+  your favourite songs and library songs become playlists, and so does each playlist you made. Only Apple Music's
+  library and favourites are read from the zip, and importing a later copy brings only what's new (#25).
+
+### Changed
+
+- **Checking lossless files and making the visualiser's bars are on Tools**, under **Maintenance**, and no longer
+  scheduled tasks: new music gets them as it comes, so they're only needed for music that was there before. Schedules
+  that had them ticked carry on without them, and their buttons in Settings → Quality and Playback have moved there,
+  as has **Look for upgrades** (#237).
+- **Tools** is in sections: **Import / Export**, **Maintenance** (with the new Even volume) and **Formatting**.
+  Formatting the whole library has moved there, from the Library page's Scan menu (#23).
+- **Settings in sections**: your account comes first, a large button with your initial and name, with your login and
+  media server logins in sections and **Sign out** at the foot. The rest are under **Library** (with **Fetching** and
+  **Scheduled tasks**), **Web app** (**Appearance**, and **Notifications**, out of Appearance), **Server** (with
+  **API keys**) and **Melodex**. **General** is gone: its library settings are the **Library** page, with the folder
+  layout as **Library format**; fetching, matching, listen now's settings and how many scheduled fetches go at once
+  have a **Fetching** page; how long logs are kept is on the **Log** page; and resetting Melodex is on **About**. The
+  old `/account` link still opens your account (#238).
+- **A scan no longer updates the catalogue after it**, and its setting is gone: **Update the catalogue** runs on its
+  own schedule, after the scan in the daily window to start with, or from the Scan menu (#238).
+- **Look for missing lyrics** is a card on Tools, rather than a button under Settings → Library (#238).
+- **Activity's Downloads tab is Fetches**, as Melodex calls them everywhere else; old links to it still work, and the
+  scheduled task is **Retry failed fetches** (#238).
+- **API keys** shows **Your keys**, and for the admin, **Other people's keys** in a section of its own, any of which
+  they can revoke (#238).
+- **Editing someone under Settings → Users changes what they may do**, and can set a new password for someone who's
+  forgotten theirs: the rest of their login, and their media server logins, are theirs to change, on their own account.
+  Your own card opens yours (#238).
+- **Plugins with nothing to set have no settings button**, and buttons that delete or can't be undone are outlined in
+  red (#238).
+- **Retrieval plugins have repositories of their own**, `dextrd/melodex-retriever-<name>`, each with its own releases
+  and image, which keeps its name. Each README has the lines to add to your compose file. Melodex's own compose file
+  is just Melodex now: the core and the beets worker, with no plugins and no `COMPOSE_PROFILES`. The guide's Plugins
+  page lists them, and upgrading says what to change (#219).
+- The visualiser's bars reach 16 kHz, where they stopped at 10 kHz, and a song's spectrum is version 2 of its format.
+  `.bars` files beside songs are made again in it as the visualiser's bars are next made when matching, and take
+  about a third more room. `/bars` still gives version 1, for apps written for it (#102).
+- Everyone can make API keys under **Settings → API keys**, as many as they like, each able to do only what they may. The
+  permission that was **API keys and webhooks** is now **Webhooks**; on a key it still lets an app make and revoke its
+  owner's keys (#7).
+- The upgrade schedule has moved from **Settings → Quality** to **Settings → Scheduled tasks**, as it was set: on the
+  daily schedule if it ran every day, or else the weekly one on the first of its days. Nothing else is scheduled on an
+  existing install until you tick it. The upgrade settings' `scheduled`, `days`, `from`, `until` and `timeZone` are read
+  only in the API now, saying what the schedules say (#112).
+- **Genres from MusicBrainz**: after a scan, Melodex looks up the genres of each album and artist you have, the three
+  MusicBrainz's users voted for most, or ListenBrainz's for an artist MusicBrainz has none for, and again every 90
+  days. Songs whose files have no genre tags take their album's, or else its artist's, and album, artist and track
+  pages show them. Subsonic players' genres go by them, daily mixes are named from them before the discovery
+  plugins', and formatting has a **Genres** choice that writes them into files without their own, or over every
+  file's own. Index plugins have an optional `genres` capability
+  (contract 1.1), and plugins at an address answer `v1/album-genres` and `v1/artist-genres` (#229).
+
+### Fixed
+
+- **Previous** works once the queue has run out, playing its last song again; it was greyed out (#241).
+- An artist, album or song page opened from Review, Activity or a link shows the Library as the page you're on in the top
+  bar, where nothing was (#240).
+- Starting a song you don't have, or skipping to one, no longer sometimes plays the song after it instead, or skips
+  songs on its own while they're fetched: a song not yet asked for was remembered as having nothing to play. And a song
+  chosen while another is still playing is no longer skipped past when that one ends first (#109).
+- Copy buttons work when Melodex is opened over plain http, such as at the server's own address at home, rather than
+  showing an error: browsers only offer the clipboard to https pages, so the text is copied the older way (#7).
+- A tab left open while another device plays no longer replays everything it played, song by song and seek by seek,
+  when you come back to it: it goes straight to where the other device is now (#232).
+
+## [1.6.0] - 2026-11-19
+
+Notifications at the bottom right, Replace and Remove on a song's page, ticking several playlists at once with empty
+folders kept, rolling upgrades, Activity in Running, Queued and Completed sections, catalogue updates as their own task,
+and import from Deezer. Only the core image changes; the database gains a column for replacements, added on start.
+
+### Added
+
+- **Import from Deezer** on the Tools page, from the spreadsheet of your personal data Deezer gives you (no Deezer
+  account linked): your playlists and favourite tracks become playlists, and favourite albums can be asked for. Only
+  those sheets are read; your account's details and listening are left unopened. Songs match by their ISRCs, on the
+  album Deezer names, and importing a later copy brings only what's new (#25).
+- A list's song matched by its ISRC is shown on the album the list names, not the first it came out on (#25).
+- **Notifications** at the bottom right, over every page: when a task finishes (a scan says if there's something to
+  review, and goes there), when a download or upgrade finishes or fails, with its album's cover, and for what a song's
+  menu does. Each closes itself after a few seconds, or stays while you point at it, and has a **✕**; clicking one opens
+  what it's about, lit up in Activity. **Settings → Appearance** chooses which kinds you see (#178).
+- **Replace** and **Remove** on a song's page, beside its file. Replace fetches a new file in its place, better or not,
+  passing over the one you have; it's tagged as the old one was and goes where it was, so the song keeps its place in
+  playlists, and the old file is held as an upgrade's is. Remove takes it out of the library (#193).
+- Adding to a playlist opens a list of your playlists with their covers and a round box each, ticked when it has the
+  songs, half-ticked when it has some: tick several to add to them at once, or untick to take the songs out. Folders
+  open one at a time, and **New playlist** and **New folder** below the list make one in the folder open (#201).
+- Playlist folders can be made empty, and are kept until you remove them (#201).
+- Updating the catalogue is a task of its own on Activity, with its own live view, **Update catalogue** in the Scan
+  menu, and a library setting to run one after each scan (on to start with) (#191).
+- A file deferred from Review whose tags name an artist and album shows in the library as they say, until it's matched
+  (#190).
+
+### Changed
+
+- Upgrades keep a few going at a time, **Upgrades at a time** under **Settings → Quality** (5 to start with), asking for
+  the next as each finishes, until every song below its cutoff has been tried or the window closes. The limit per run is
+  gone. A look that's going shows on Settings → Quality and Activity, with **Stop looking** (#147).
+- Activity's Recent view is in **Running**, **Queued** and **Completed** sections, each of which can be closed; rows
+  slide between them as things change (#175).
+- Settings → Appearance is one panel for an admin, with a **You** / **Everyone** switch between their own look and
+  everyone's defaults (#197).
+- A song's lyrics show on its page in a box that scrolls, with their badge beside the title and **Edit** to change them;
+  the separate view of them is gone (#200).
+- A song's page has its file's quality, **Format**, **Cover** and **Quality** on the File title, and **Add to queue** and
+  **Add to playlist** say what they are (#193).
+- A song on another of your albums is badged **Covered**, and an album with some of its songs on your other albums is
+  **Partly covered**, in yellow, rather than **Missing** (#199).
+
+### Fixed
+
+- The **Something went wrong** banner no longer shows when leaving the library or Activity while they load, and when
+  something does go wrong it says what, with the details, and puts it in the server's log (#192).
+- Settings → Quality shows straight away, rather than waiting for the media server; the count of songs below the cutoff
+  shimmers until it's known, and a media server that doesn't answer is given up on after 5 seconds (#196).
+- Review's buttons for every item sit at the right, over each item's own, and the library's sort and quality buttons are
+  evenly spaced (#198).
+
+## [1.5.2] - 2026-11-18
+
+Fixes and small additions from using 1.5: **Pause all** and **Cancel all** in Activity, Listen now fetching only the
+songs near the one playing, upgrades that keep to the cutoff and the same recording, and a clearer plugin address.
+The core and Soulseek plugin images change; the database is unchanged.
+
+### Added
+
+- **Pause all** and **Cancel all** on Activity's Downloads and Tasks, for everything still going; with a filter on,
+  **Pause these** and **Cancel these** act on what's shown. Cancelling asks first, saying how many (#176).
+
+### Changed
+
+- An upgrade that found nothing better is badged **Unchanged** in yellow, not green, which is kept for **Upgraded**
+  (#172).
+- A song's **Replaced by an upgrade** card has the same icon buttons as Review's, spaced apart and clear of the card's
+  edge (#170).
+- Adding a plugin asks for its **Plugin address**, and says it's the plugin's own container, not the service it uses. Given
+  a web page instead (such as slskd's), or a name nothing answers to, it says so in plain words. A plugin is added even
+  if its settings mark some as required, as they're filled in once it's added (#168).
+- An upgrade only fetches and keeps a copy that reaches the song's cutoff, not just one better than its file, so
+  sources that can only get lossy copies, such as yt-dlp, are passed over when the cutoff is lossless. Activity says
+  why (#146).
+
+### Fixed
+
+- In Activity, a download that's open as it finishes no longer keeps its last attempt showing **Running** (#171).
+- An owned song's play button lines up with a missing song's listen button, in album pages, search, the library,
+  Listen now and the queue (#179).
+- Playing a song from an album you don't have all of no longer fetches every song of it to listen to at once: only the
+  songs near the one playing are fetched, three ahead and two behind by default (**Settings → Playback**), and the rest
+  as the queue comes to them (#174).
+- An upgrade could replace a live song with the studio take of its title when the catalogue didn't know the live one's
+  length. A copy is now checked against the length of the file it replaces, and the Soulseek plugin prefers files in the
+  album's own folder and passes over studio takes when a live recording is asked for (#177).
+- An album a gap-filling catalogue such as Deezer has showed twice when the artist had two of its title in MusicBrainz,
+  such as Radiohead's The Bends, an album and a single. It's matched to the one of its type, or released within a year of
+  it, and copies already made are merged when Melodex starts (#125).
+- Adding a listen-now song to the library just as it became playable could leave it at **Importing** for good (#169).
+- Cancelling an artist or album just as it was being split into albums or songs could miss some of them, which went on
+  fetching (#169).
+- A playlist import of a song the library has more than once, such as Glory Box on Dummy and on a live album, now
+  always matches the copy that came out first (#169).
+
+## [1.5.1] - 2026-11-16
+
+The Soulseek plugin can be added. The Soulseek plugin's image changes.
+
+### Fixed
+
+- The Soulseek plugin couldn't be added: it said **Required.** before its settings could be filled in. It's added
+  now, and its health says what's still needed (#166).
+
+## [1.5.0] - 2026-11-16
+
+A Tools page for bringing playlists in and out: import a list or your YouTube Music library, and export playlists or
+the library. A wishlist for songs and albums you'd like, lyrics for songs fetched to listen to, and a new Soulseek
+retriever through your own slskd. The core image changes; the database updates itself on start.
+
+### Added
+
 - A **Tools** page, with **Import from a list**: an M3U or M3U8 playlist, a CSV from a spreadsheet or another service,
   or lines of "Artist – Title" you paste. Each song is matched to your library and the catalogue, and you check the
   matches, choosing another song or leaving one out, before making a playlist of them, adding them to one, or neither.
@@ -13,20 +335,46 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
   button asks for them later. Songs that couldn't be matched wait in Review, under **Matching** with the files that
   couldn't be, each with the import it came from and the closest song found, to approve or search for; matching one
   puts it in the playlist where it was in the list (#21).
-- **Import from Spotify** on the Tools page, from the copy of your data Spotify sends you (no Spotify account linked):
-  choose its playlists, liked songs and saved albums, check the matches, and apply them. Each playlist and your liked
-  songs become playlists, in a folder of your choice, and missing saved albums can be asked for. Each list can be opened
-  to watch its songs matched as it goes: the one being matched opens and comes into view by itself. Tick the songs to
-  import; **Apply Import** stays on the page and shows the missing ones being fetched. Songs to review or that couldn't be
-  matched go to Review. Importing a later export adds only what's new to the playlists made the first
-  time (#22).
-- **Import from YouTube Music** too, from Google Takeout's copy of your YouTube data: your library's songs and your
-  playlists, whose videos Melodex looks up on YouTube by their IDs (#25).
+- **Import from YouTube Music** on the Tools page, from Google Takeout's copy of your YouTube data (no Google account
+  linked): choose your library's songs and your playlists, whose videos Melodex looks up on YouTube by their IDs, check
+  the matches, and apply them. Each becomes a playlist, in a folder of your choice. Each list can be opened to watch its
+  songs matched as it goes: the one being matched opens and comes into view by itself. Tick the songs to import;
+  **Apply Import** stays on the page and shows the missing ones being fetched. Songs to review or that couldn't be
+  matched go to Review. Importing a later Takeout adds only what's new to the playlists made the first time (#25).
 - **Export** on the Tools page: your playlists as M3U8 playlists, with paths in the music folder or under the folder
   another machine sees it as, or as a CSV of each song's artist, title, album, length, ISRC and MusicBrainz ID, which
   the list import reads back. Several come as a zip. Songs you don't have are left out, or kept by name only. The
   library exports as a CSV too, a row for each song you have or each album, with the columns you choose. A playlist's
   page has an export button (#24).
+- Playlists and folders have a **⋯** menu, as songs do, in the list, on their squares and on their pages, also opened by
+  right-clicking or pressing and holding. A playlist's pins it, edits it, changes its picture or deletes it; a folder's
+  makes a playlist in it, renames it, changes its picture, or removes it with every playlist in it, saying how many
+  first. A playlist square's pin is back in its top left, and folders' picture buttons are in their menus now (#139).
+- Songs fetched to listen to get their lyrics too, a moment after they're ready to play so they're never held up; adding
+  one to the library brings its lyrics with it (#41).
+- A wishlist, under Library → Wishlist: songs and albums you'd like, each user their own. Add them from their menus, or
+  with the star that takes Listen now's place while no retriever is on; they leave it once your library has them (#44).
+- A Soulseek retriever, through your own slskd: whole folders matched to albums, lossless and ready peers first, and
+  another peer's copy tried when one refuses, queues too long or stalls. Turn it on with the soulseek Compose profile
+  (#96).
+
+### Changed
+
+- A song that couldn't be fetched no longer shows a big "Needs review" badge in track lists: a "couldn't fetch" note sits by
+  its title, a small button outlined in yellow opens Review's Couldn't fetch tab, and its menu stays (#141).
+- A link into Activity or Review that names something (a download's badge, a scan's progress, an import's "Watch it in
+  Activity", a song's Review button) lands on it: it's scrolled into view and flashes briefly. Earlier downloads load
+  until it's there (#136).
+- The Tools pages remember where you were for the session, as the Library and Search do: Tools in the top bar goes back
+  to the Tools page you were last on, and each comes back scrolled to where you left it, with what you'd chosen and not
+  yet sent (a pasted list, an export read, its lists ticked, an export's choices, which of an import's lists were open)
+  (#137).
+- Checkboxes are round and in your theme's colours, with a tick that pops in, and **Choose file** buttons look like the
+  app's other buttons, in light and dark and every accent colour (#140).
+- The Prowlarr plugin's health check warns when its **Save folder** isn't under qBittorrent's own default save path, as
+  qBittorrent may not have it (a different mount in its container), and suggests one that is; a fetch that fails with
+  qBittorrent's "Permission denied" says what to change. Its settings and the guide show both sides with an example
+  (#114).
 
 ### Fixed
 
@@ -34,6 +382,16 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
   matching fetches its album's editions. A request that can't be filed anywhere now shows as failed, not In library.
 - A listen-now download says **Expired** or **Deleted** as soon as its song is gone, even in the moment before its
   request has caught up (#133).
+- A greyed-out song's menu (a placeholder in a playlist, or a played song in the queue) showed greyed out with its row;
+  it shows in full now (#138).
+- In Activity, an attempt's state badge no longer crowds the line below it (#149).
+- On Settings → Quality, **Use the default** sits under the qualities it puts back, not in the lossless check section
+  (#150).
+- Activity's **Downloads** showed only the newest 200 requests, so with more queued (an Upgrade now, say) the ones
+  running could be missing. Every request still going is shown now, however many, and **Earlier** loads the ones before
+  as you scroll to the end. Long lists draw as they're scrolled to, so they stay quick (#148).
+- The Prowlarr plugin left a `melodex-<job>` tag in qBittorrent for every fetch. Each is deleted when its fetch is done
+  now, and the first time the plugin reaches qBittorrent after starting it clears any left from before (#135).
 
 ## [1.4.0] - 2026-11-14
 

@@ -138,9 +138,41 @@ public static class LibraryEndpoints
                 return Results.Accepted(null, TaskQueue.ToInfo(task) with { Title = LibraryScanTask.Title(task.PayloadJson) });
             })
             .RequireScope(Scopes.Scan).WithName("ScanLibrary")
-            .WithSummary("Scan the music folder, match new and changed files and update the catalogue. With rematch, match files already "
+            .WithSummary("Scan the music folder and match new and changed files, then queue a catalogue update if the library settings say so. With rematch, match files already "
                          + "matched or under review again too. The body can be left out. Returns the queued task.")
             .Produces<TaskInfo>(StatusCodes.Status202Accepted);
+
+        library.MapPost("/catalogue-update", async (TaskQueue queue, CancellationToken ct) =>
+            {
+                var task = await queue.EnqueueAsync(CatalogueUpdateTask.TaskKind, null, ct);
+                return Results.Accepted(null, TaskQueue.ToInfo(task) with { Title = CatalogueUpdateTask.Title });
+            })
+            .RequireScope(Scopes.Scan).WithName("UpdateCatalogue")
+            .WithSummary("Fill in the catalogue for every library artist: their discographies and the editions of their albums. Returns the queued task.")
+            .Produces<TaskInfo>(StatusCodes.Status202Accepted);
+
+        library.MapPost("/lyrics", async (TaskQueue queue, CancellationToken ct) =>
+            {
+                var task = await queue.EnqueueAsync(LyricsTask.TaskKind, null, ct);
+                return Results.Accepted(null, TaskQueue.ToInfo(task) with { Title = LyricsTask.Title });
+            })
+            .RequireScope(Scopes.Scan).WithName("FindLyrics")
+            .WithSummary("Look for lyrics for songs without them, through the lyrics plugins, again for those the sources had none for a while ago. "
+                         + "Returns the queued task.")
+            .Produces<TaskInfo>(StatusCodes.Status202Accepted);
+
+        library.MapPost("/bars", async (TaskQueue queue, SettingsService s, CancellationToken ct) =>
+            {
+                if ((await s.GetPlaybackAsync(ct)).Visualiser != VisualiserBars.WhenMatching)
+                    return Results.Problem(statusCode: StatusCodes.Status409Conflict,
+                        detail: "The visualiser's bars aren't made ahead: choose When matching under Settings → Playback first.");
+                var task = await queue.EnqueueAsync(BarsTask.TaskKind, null, ct);
+                return Results.Accepted(null, TaskQueue.ToInfo(task) with { Title = BarsTask.Title(null) });
+            })
+            .RequireScope(Scopes.Scan).WithName("MakeBars")
+            .WithSummary("Make the visualiser's bars for songs without them, while the playback settings say to make them when matching (409 when "
+                         + "they don't). Returns the queued task.")
+            .Produces<TaskInfo>(StatusCodes.Status202Accepted).ProducesProblem(StatusCodes.Status409Conflict);
 
         library.MapGet("/spectrum", (MelodexDbContext db, CancellationToken ct) => SpectrumTask.StatusAsync(db, ct))
             .WithName("GetSpectrumStatus")
@@ -233,6 +265,28 @@ public static class LibraryEndpoints
             .WithSummary("Rewrite files in the library: their tags from the catalogue, their embedded cover from an artwork plugin, and, if asked, "
                          + "where they live, by the path template. Each part can keep the file's own instead. It runs in the background "
                          + "like a scan; only matched files are formatted. This writes your music files.")
+            .Produces<TaskInfo>().ProducesValidationProblem().Produces(StatusCodes.Status404NotFound);
+
+        library.MapPost("/replaygain", async (StartReplayGain body, MelodexDbContext db, TaskQueue queue, CancellationToken ct) =>
+            {
+                if (body.Scope.Kind is not (FormatScopeKind.Library or FormatScopeKind.Artist or FormatScopeKind.Album))
+                    return Results.ValidationProblem(new Dictionary<string, string[]> { ["scope.kind"] = ["Choose the library, an artist or an album."] });
+                if (body.Scope.Kind != FormatScopeKind.Library && body.Scope.Id is null)
+                    return Results.ValidationProblem(new Dictionary<string, string[]> { ["scope.id"] = ["Say which artist or album."] });
+                try
+                {
+                    var task = await ReplayGainTask.StartAsync(db, queue, body.Scope, ct);
+                    return Results.Ok(TaskQueue.ToInfo(task) with { Title = ReplayGainTask.Title(task.PayloadJson) });
+                }
+                catch (KeyNotFoundException)
+                {
+                    return Results.NotFound();
+                }
+            })
+            .RequireScope(Scopes.Format).WithName("StartReplayGain")
+            .WithSummary("Work out the loudness of the library's, an artist's or an album's songs and albums, and write it into their files as "
+                         + "ReplayGain (R128 tags in Opus files), for even volume. Files that have it already are left, unless the playback settings "
+                         + "say to work it out again. It runs in the background; only matched files are touched. This writes your music files.")
             .Produces<TaskInfo>().ProducesValidationProblem().Produces(StatusCodes.Status404NotFound);
 
         library.MapGet("/{subject:regex(^(albums|tracks)$)}/{id:guid}/cover", async (string subject, Guid id, CoverChooser covers, CancellationToken ct) =>
@@ -569,6 +623,21 @@ public static class LibraryEndpoints
                 TaskActionAsync(id, db, ct, task => queue.CancelAsync(task, ct)))
             .WithTags("Library").RequireScope(Scopes.Scan).WithName("CancelTask").WithSummary("Stop a queued or running task for good.")
             .Produces<TaskInfo>().Produces(StatusCodes.Status404NotFound).Produces(StatusCodes.Status409Conflict);
+        api.MapPost("/tasks/bulk", async (BulkChange body, MelodexDbContext db, TaskQueue queue, CancellationToken ct) =>
+            {
+                var changed = 0;
+                foreach (var task in await db.BackgroundTasks.Where(t => body.Ids.Contains(t.Id)).ToListAsync(ct))
+                    if (await (body.Action switch
+                        {
+                            BulkAction.Pause => queue.PauseAsync(task, ct),
+                            BulkAction.Resume => queue.ResumeAsync(task, ct),
+                            _ => queue.CancelAsync(task, ct),
+                        }))
+                        changed++;
+                return new BulkChanged(changed);
+            })
+            .WithTags("Library").RequireScope(Scopes.Scan).WithName("ChangeTasks")
+            .WithSummary("Pause, resume or cancel many tasks at once, as each one's own action does. Any already past it are left as they are.");
         api.MapPost("/tasks/{id:guid}/pause", (Guid id, MelodexDbContext db, TaskQueue queue, CancellationToken ct) =>
                 TaskActionAsync(id, db, ct, task => queue.PauseAsync(task, ct)))
             .WithTags("Library").RequireScope(Scopes.Scan).WithName("PauseTask")
@@ -604,8 +673,14 @@ public static class LibraryEndpoints
                          + "take, and the .bars files beside them now.");
         settings.MapPut("/playback", async (SavePlayback value, SettingsService s, TaskQueue queue, CancellationToken ct) =>
             {
+                if (value.LoudnessTarget is < -30 or > -5)
+                    return Results.ValidationProblem(new Dictionary<string, string[]> { ["loudnessTarget"] = ["Must be between -30 and -5 LUFS."] });
                 var before = (await s.GetPlaybackAsync(ct)).Visualiser;
-                await s.SavePlaybackAsync(new PlaybackSettings { Visualiser = value.Visualiser, Gapless = value.Gapless }, ct);
+                await s.SavePlaybackAsync(new PlaybackSettings
+                {
+                    Visualiser = value.Visualiser, Gapless = value.Gapless, Levelling = value.Levelling, LoudnessTarget = value.LoudnessTarget,
+                    RedoGains = value.RedoGains,
+                }, ct);
                 if (value.DeleteBarsFiles)
                     await queue.EnqueueAsync(BarsTask.TaskKind, BarsTask.Delete, ct);
                 else if (value.Visualiser == VisualiserBars.WhenMatching && before != VisualiserBars.WhenMatching)
@@ -614,7 +689,9 @@ public static class LibraryEndpoints
             })
             .WithName("SavePlaybackSettings")
             .WithSummary("Which songs play without a gap between them, whether there's a visualiser, and when its bars are made. Made when matching, every song gets them in a .bars file beside it, "
-                         + "starting now; with deleteBarsFiles, those files are deleted.");
+                         + "starting now; with deleteBarsFiles, those files are deleted. And ReplayGain: how the web player evens out volume, the loudness "
+                         + "songs are brought to, whether files that have it are worked out again, and whether new music gets it as it's filed.")
+            .ProducesValidationProblem();
 
         settings.MapGet("/artists/{id:guid}/showing", async (Guid id, SettingsService s, MelodexDbContext db, CancellationToken ct) =>
             {
@@ -763,9 +840,12 @@ public static class LibraryEndpoints
                 ArtistRefreshTask.TaskKind when t.PayloadJson is not null && names.TryGetValue(JsonSerializer.Deserialize<Guid>(t.PayloadJson), out var name)
                     => $"Catalogue update · {name}",
                 ArtistRefreshTask.TaskKind => "Catalogue update",
+                CatalogueUpdateTask.TaskKind => CatalogueUpdateTask.Title,
                 FormatTask.TaskKind => FormatTask.Title(t.PayloadJson),
+                ReplayGainTask.TaskKind => ReplayGainTask.Title(t.PayloadJson),
                 LyricsTask.TaskKind => LyricsTask.Title,
                 SpectrumTask.TaskKind => SpectrumTask.Title,
+                GenresTask.TaskKind => GenresTask.Title,
                 BarsTask.TaskKind => BarsTask.Title(t.PayloadJson),
                 Tools.ImportTask.TaskKind => Tools.ImportTask.Title(t.PayloadJson is null ? null : imports.GetValueOrDefault(JsonSerializer.Deserialize<Guid>(t.PayloadJson))),
                 _ => t.Kind,

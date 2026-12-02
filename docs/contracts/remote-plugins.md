@@ -1,6 +1,6 @@
 # Plugins at an address
 
-Catalogue, artwork, lyrics and media-server plugins are usually .NET assemblies loaded into Melodex. Each can also run
+Catalogue, artwork, lyrics, discovery, scrobbling and media-server plugins are usually .NET assemblies loaded into Melodex. Each can also run
 on its own, in any language, and be reached at an address, as [retrieval plugins](retrieval-plugins.md) always are.
 They're added under **Settings → Plugins → Add → Add your own plugin…** in the section for their kind. Melodex then
 uses one exactly as it would one loaded in process: the same contract version, capabilities and rules as on the page
@@ -8,9 +8,11 @@ for its kind.
 
 | Kind | Interface it stands for | Contract |
 | --- | --- | --- |
-| Catalogue | [`IIndexPlugin`](index-plugins.md) | Index v1.0 |
+| Catalogue | [`IIndexPlugin`](index-plugins.md) | Index v1.1 |
 | Artwork | [`IArtworkPlugin`](artwork-plugins.md) | Artwork v1.0 |
 | Lyrics | [`ILyricsPlugin`](lyrics-plugins.md) | Lyrics v1.1 |
+| Discovery | [`IDiscoveryPlugin`](discovery-plugins.md) | Discovery v1.1 |
+| Scrobbling | [`IScrobblingPlugin`](scrobbling-plugins.md) | Scrobbling v1.0 |
 | Media server | [`IMediaServerConnector`](media-server-connectors.md) | Connector v1.3 |
 
 The models are the ones in `Melodex.Contracts`, serialized as the retrieval contract's are: camelCase names, enums as
@@ -50,6 +52,8 @@ made.
 | `POST /v1/album` | `{ "id" }` | `IndexAlbumDetail`, or 404 |
 | `POST /v1/isrc` | `{ "isrc" }` | `IndexTrack[]`. Only with `isrc-lookup`. |
 | `POST /v1/recording-albums` | `{ "id" }` of a recording | `IndexAlbum[]`. Only with `recording-albums`. |
+| `POST /v1/album-genres` | `{ "id" }` of an album | `IndexGenre[]`, the most voted for first. Only with `genres` (1.1). |
+| `POST /v1/artist-genres` | `{ "id" }` of an artist | `IndexGenre[]`, the most voted for first. Only with `genres` (1.1). |
 
 IDs are the plugin's own; set the manifest's `provider` to their scheme, as on [index plugins](index-plugins.md).
 
@@ -68,6 +72,28 @@ Declare `artists`, `albums` and `editions` for what the plugin can picture; it's
 | --- | --- | --- |
 | `POST /v1/find` | `LyricsQuery` | `FoundLyrics`, or 404 |
 | `POST /v1/search` | `LyricsSearch` | `LyricsResult[]`. Only with `search`. |
+
+## Discovery
+
+| Call | Input | Answers |
+| --- | --- | --- |
+| `POST /v1/similar-artists` | `{ "artist": DiscoveryArtist, "count" }` | `DiscoveredArtist[]`, closest first. Only with `similar-artists`. |
+| `POST /v1/similar-recordings` | `{ "recording": DiscoveryRecording, "count" }` | `DiscoveredRecording[]`, closest first. Only with `similar-recordings`. |
+| `POST /v1/recommendations` | `{ "listener": DiscoveryListener, "count" }` | `DiscoveredRecording[]`, best first. Only with `recommendations`. |
+| `POST /v1/artist-genres` | `{ "artist": DiscoveryArtist, "count" }` | `DiscoveredGenre[]`, the most fitting first. Only with `artist-genres` (1.1). |
+
+## Scrobbling
+
+| Call | Input | Answers |
+| --- | --- | --- |
+| `POST /v1/link-page` | `{ "callback": "https://…" }` | `{ "url": "https://…" }`, where to send someone to allow Melodex. Only with `link-web`. |
+| `POST /v1/link` | `{ "token": "…" }` | `LinkedAccount`: `{ "name", "secret" }`. A token the service doesn't take is a refusal with the code `bad-token`. |
+| `POST /v1/scrobble` | `{ "secret", "listens": Listen[] }` | Any 2xx |
+| `POST /v1/now-playing` | `{ "secret", "listen": Listen }` | Any 2xx. Only with `now-playing`. |
+
+From `scrobble`, a refusal with the code `link-refused` means the service no longer takes the account's link, so nothing
+more is sent until it's linked again; `rejected` means it turned the plays down, so they aren't sent again. Any other
+refusal has them tried again later.
 
 ## Media server
 

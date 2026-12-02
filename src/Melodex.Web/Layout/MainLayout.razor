@@ -19,7 +19,7 @@
         {
             <NavLink href="review" title="Review">@PageIcon("review")<span class="nav-label">Review</span></NavLink>
         }
-        <NavLink href="tools" Match="NavLinkMatch.Prefix" title="Tools">@PageIcon("tools")<span class="nav-label">Tools</span></NavLink>
+        @SectionLink(NavSection.Tools, "Tools")
         @SectionLink(NavSection.Search, "Search")
     </nav>
     <span class="spacer"></span>
@@ -44,6 +44,11 @@
 @if (Auth.May(UserPermissions.Listen))
 {
     <PlayerBar />
+}
+
+@if (Auth.Status is { LetIn: true })
+{
+    <NoticeStack />
 }
 
 @if (Auth.May(UserPermissions.Settings))
@@ -91,11 +96,8 @@
         }
     }
 
-    // The first settings tab they may open.
-    private string SettingsHref => Auth.May(UserPermissions.Settings) ? "settings"
-        : Auth.May(UserPermissions.Users) ? "settings/users"
-        : Auth.May(UserPermissions.Keys) ? "settings/api"
-        : "settings/appearance";
+    // Settings opens on the library's, or for someone who may not change those, on their own account.
+    private string SettingsHref => Auth.May(UserPermissions.Settings) ? "settings" : "settings/account";
 
     protected override async Task OnInitializedAsync()
     {

@@ -6,6 +6,7 @@ using Melodex.Client;
 using Melodex.Contracts.Catalogue;
 using Melodex.Core.Data;
 using Melodex.Core.Library;
+using Melodex.Core.Listening;
 using Melodex.Core.Tests.Support;
 
 namespace Melodex.Core.Tests;
@@ -20,7 +21,7 @@ public sealed class ReleaseShowingTests : IDisposable
     private readonly WebApplicationFactory<Program> _factory;
 
     public ReleaseShowingTests() =>
-        _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.UseSetting("Melodex:DataPath", _dataPath));
+        _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.UseSetting("Melodex:DataPath", _dataPath).UseSetting("Melodex:ScheduledTasks", "false"));
 
     public void Dispose()
     {
@@ -222,7 +223,17 @@ public sealed class ReleaseShowingTests : IDisposable
             var few = await view.GetAlbumSummariesAsync([otherId, singleId], default);
             Assert.Equal([otherId, singleId], few.Select(a => a.Id));
             Assert.All(few, a => Assert.Equal((artist[a.Id].Status, artist[a.Id].OwnedTracks, artist[a.Id].TotalTracks), (a.Status, a.OwnedTracks, a.TotalTracks)));
+
+            // The song's own page, mixes and radio say it's yours too, and it plays the other recording's file (#261).
+            Assert.Equal("Band/Studio/01 Song.flac", Assert.Single((await view.GetTrackAsync(takeId, default))!.Files).Path);
+            var bSide = single.Tracks.Single(t => t.Title == "B-side").TrackId;
+            Assert.Empty((await view.GetTrackAsync(bSide, default))!.Files);
+            var songs = await scope.ServiceProvider.GetRequiredService<DiscoveryService>().SongsOfAsync([takeId, bSide], default);
+            Assert.True(songs.Single(s => s.TrackId == takeId).Owned);
+            Assert.False(songs.Single(s => s.TrackId != takeId).Owned);
         }
+        var http = _factory.CreateSignedInClient();
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync($"api/v1/tracks/{takeId}/play")).StatusCode);
     }
 
     [Fact]

@@ -30,7 +30,8 @@ else
                 <a href="artists/@album.ArtistId">@album.ArtistCredit</a>
                 <span>@Format.Year(album.FirstReleaseDate)</span>
                 <span>@Format.TypeLabel(album.Type)@(album.SecondaryTypes.Count > 0 ? $" · {Format.Secondary(album.SecondaryTypes)}" : "")</span>
-                <StatusBadge Album="album.Status" />
+                @if (_album is { Genres.Count: > 0 } shown) { <span>@string.Join(", ", shown.Genres)</span> }
+                <StatusBadge Album="album.Status" PartlyCovered="album.PartlyCovered" />
                 @if (album.HiddenByDefault) { <span class="badge neutral">Hidden by default</span> }
                 @if (album.Ignored) { <span class="badge neutral">Ignored</span> }
                 <QualityBadge Quality="album.Quality" Mixed="album.MixedQuality" />
@@ -43,9 +44,20 @@ else
                 var playLabel = (_album is null ? album.OwnedTracks > 0 : tracks.Any(Owned)) ? "Play" : "Listen now";
                 var playHint = missing ? $"{playLabel}: in order, fetching the tracks you don't have to listen to, without adding them to your library" : "Play the album";
                 RenderFragment play = @<text>
-                    <IconButton Icon="play" Requires="@UserPermissions.Listen" Primary="true" Large="true" Label="@playLabel" Title="@playHint" OnClick="() => Player.PlayAlbumAsync(_album!)" />
+                    @if (playLabel == "Listen now")
+                    {
+                        <WishButton Kind="RequestKind.Album" Id="album.Id" EditionId="_album?.ShownEditionId" Large="true" Labelled="true">
+                            <IconButton Icon="play" Requires="@UserPermissions.Listen" Primary="true" Large="true" Label="@playLabel" Title="@playHint" OnClick="() => Player.PlayAlbumAsync(_album!)" />
+                        </WishButton>
+                    }
+                    else
+                    {
+                        <IconButton Icon="play" Requires="@UserPermissions.Listen" Primary="true" Large="true" Label="@playLabel" Title="@playHint" OnClick="() => Player.PlayAlbumAsync(_album!)" />
+                    }
                     <QueueButton Large="true" Left="true" Title="@(missing ? "Add to the queue, to play next or last, fetching the tracks you don't have to listen to" : "Add to the queue: play next, or play last")"
                                 OnQueue="next => Player.QueueAlbumAsync(_album!, next)" />
+                    <IconButton Icon="radio" Requires="@UserPermissions.Listen" Large="true" Title="Start radio: play songs like the album's, without end"
+                                OnClick="() => Player.StartRadioAsync(album.Id)" />
                     @if (tracks.Any(Owned))
                     {
                         <IconButton Icon="playlist" Requires="@UserPermissions.Listen" Large="true" Title="Add the songs you have to a playlist"
@@ -69,12 +81,16 @@ else
                     {
                         <IconButton Icon="format" Requires="@UserPermissions.Format" Large="true" Label="Format" Title="Rewrite this album's files: their tags, cover and where they live"
                                     OnClick="() => _formatting = true" />
+                        <IconButton Icon="volume" Requires="@UserPermissions.Format" Large="true" Label="Even volume" Title="Work out how loud this album's songs are, and write it into their files as ReplayGain"
+                                    OnClick="() => _levelling = true" />
                     }
                     <IconButton Icon="image" Requires="@UserPermissions.Format" Large="true" Label="Cover" Title="Choose the album's cover, from any of its editions or a picture of your own"
                                 OnClick="() => _choosingCover = true" />
                     @if (album.Status is not AlbumStatus.Missing)
                     {
                         <QualityButton Kind="albums" Id="album.Id" Name="@album.Title" Large="true" />
+                        <StarButton Kind="MarkKind.Album" Id="album.Id" Large="true" />
+                        <RatingStars Kind="MarkKind.Album" Id="album.Id" />
                     }
                 </fieldset>
             }
@@ -172,6 +188,7 @@ else
                                 <div class="ellipsis" title="@track.Title">
                                     <a href="tracks/@track.TrackId" class="plain">@track.Title</a>
                                     <QualityBadge Quality="track.Quality" Dot="true" />
+                                    @if (track.Status is TrackStatus.Missing or TrackStatus.Elsewhere) { <FetchNote Id="track.TrackId" /> }
                                     @if (track.ArtistCredit != album.ArtistCredit) { <span class="muted small"> · @track.ArtistCredit</span> }
                                 </div>
                                 @if (track.FilePath is not null)
@@ -192,17 +209,19 @@ else
                                 else if (track.Status is TrackStatus.Missing or TrackStatus.Elsewhere && Tracker.Find(RequestKind.Album, album.Id) is not { Active: true })
                                 {
                                     <FetchButton Kind="RequestKind.Track" Id="track.TrackId" EditionId="_album.ShownEditionId" Button="false">
-                                        @if (track.Status == TrackStatus.Missing)
-                                        {
-                                            <IconButton Icon="listen" Requires="@UserPermissions.Listen" Title="Listen: play the album from here, fetching the tracks you don't have, without adding them to your library"
-                                                        OnClick="() => Player.PlayAlbumAsync(_album, track.TrackId)" />
-                                        }
-                                        else
-                                        {
-                                            <IconButton Icon="listen" Requires="@UserPermissions.Listen" Title="Listen: fetch it to play now, without adding it to your library"
-                                                        OnClick="() => Player.ListenAsync(track.TrackId, _album.ShownEditionId)" />
-                                        }
-                                        <ItemMenu ListenTrackId="track.TrackId" EditionId="_album.ShownEditionId" Name="@track.Title" Get="(RequestKind.Track, track.TrackId)"
+                                        <WishButton Kind="RequestKind.Track" Id="track.TrackId" EditionId="_album.ShownEditionId">
+                                            @if (track.Status == TrackStatus.Missing)
+                                            {
+                                                <IconButton Icon="listen" Requires="@UserPermissions.Listen" Title="Listen: play the album from here, fetching the tracks you don't have, without adding them to your library"
+                                                            OnClick="() => Player.PlayAlbumAsync(_album, track.TrackId)" />
+                                            }
+                                            else
+                                            {
+                                                <IconButton Icon="listen" Requires="@UserPermissions.Listen" Title="Listen: fetch it to play now, without adding it to your library"
+                                                            OnClick="() => Player.ListenAsync(track.TrackId, _album.ShownEditionId)" />
+                                            }
+                                        </WishButton>@* no space: it lines up with an owned song's play button *@<ItemMenu ListenTrackId="track.TrackId" EditionId="_album.ShownEditionId" Name="@track.Title" Get="(RequestKind.Track, track.TrackId)"
+                                                  Wish="(RequestKind.Track, track.TrackId)"
                                                   OnIgnore="@(track.Status == TrackStatus.Missing ? EventCallback.Factory.Create(this, () => ToggleTrackIgnoredAsync(track)) : default)" />
                                     </FetchButton>
                                 }
@@ -217,6 +236,8 @@ else
             </table>
         </div>
     }
+
+    <SimilarAlbums AlbumId="album.Id" />
 }
 
 @if (_choosingCover && _album is not null)
@@ -227,12 +248,17 @@ else
 
 @if (_adding is { } adding)
 {
-    <AddToPlaylistDialog Name="@adding.Name" Songs="adding.Songs" OnClose="() => _adding = null" />
+    <AddToPlaylistDialog Name="@adding.Name" Songs="adding.Songs" Art="@_album?.Album.CoverUrl" OnClose="() => _adding = null" />
 }
 
 @if (_formatting && _album is not null)
 {
     <FormatDialog Scope="new FormatScope(FormatScopeKind.Album, _album.Album.Id)" Name="@_album.Album.Title" OnClose="() => _formatting = false" />
+}
+
+@if (_levelling && _album is not null)
+{
+    <ReplayGainDialog Scope="new FormatScope(FormatScopeKind.Album, _album.Album.Id)" Name="@_album.Album.Title" OnClose="() => _levelling = false" />
 }
 
 @code {
@@ -257,7 +283,7 @@ else
     // The edition being changed to, until its tracks arrive.
     private Guid? _switching;
     private bool _notFound;
-    private bool _formatting;
+    private bool _formatting, _levelling;
     private bool _choosingCover;
     private (string Name, IReadOnlyList<PlaylistItem> Songs)? _adding;
 

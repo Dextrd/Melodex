@@ -26,7 +26,7 @@ public sealed class LibraryGateTests : IDisposable
     public LibraryGateTests()
     {
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder
-            .UseSetting("Melodex:DataPath", _dataPath)
+            .UseSetting("Melodex:DataPath", _dataPath).UseSetting("Melodex:ScheduledTasks", "false")
             .UseSetting("Melodex:LibraryPath", TestLibrary.Music)
             .ConfigureServices(services => services.Configure<PluginHttpOptions>(http =>
             {
@@ -58,6 +58,7 @@ public sealed class LibraryGateTests : IDisposable
         }
         Assert.True(task.State == TaskState.Succeeded, task.Error);
         Assert.DoesNotContain("failed", task.Progress);
+        await _api.WaitForCatalogueAsync();
 
         await CheckFilesAsync(key.GetProperty("files"));
 

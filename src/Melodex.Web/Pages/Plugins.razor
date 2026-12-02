@@ -9,7 +9,7 @@
 
 @if (!InSetup)
 {
-    <p class="muted">What Melodex works through: where music comes from, the media server it files music for, and the catalogue it checks your library against, with its pictures.</p>
+    <p class="muted">What Melodex works through: where music comes from, the media server it files music for, and the catalogue it checks your library against, with its pictures, lyrics, and music like what you play.</p>
 }
 
 @if (_plugins is null)
@@ -36,6 +36,12 @@ else
         @Section(PluginType.Lyrics, "Lyrics",
             "The words of songs, found for each song in your library after a scan and written beside or into its files. Melodex asks these in order and keeps the first lyrics found.",
             "No lyrics sources, so songs won't get lyrics.")
+        @Section(PluginType.Discovery, "Discovery",
+            "Music like what you play: similar artists on an artist's page, similar songs on a song's, and songs recommended for you. Melodex asks all of these and puts first what they agree on, counting the first in the order most.",
+            "No discovery sources, so no similar artists, similar songs or recommendations are shown.")
+        @Section(PluginType.Scrobbling, "Scrobbling",
+            "Services people can send what they play to, such as ListenBrainz and Last.fm. Each person links their own account on their account page; every service they've linked gets their plays.",
+            "No scrobbling services, so plays are kept only in each person's history here.")
     </div>
 
     @if (_choosing is { } type)
@@ -61,9 +67,13 @@ else
                             Only add plugins you trust: they're sent their settings, and what they answer goes into your library.</p>
                     }
                     <label class="field">
-                        <span class="field-label">Address</span>
+                        <span class="field-label">Plugin address</span>
                         <input type="text" placeholder="http://my-plugin:8080" @bind="_endpoint" @bind:event="oninput" />
-                        <span class="muted small">Where Melodex reaches the plugin. In the same Compose project, that's its service name and port.</span>
+                        <span class="muted small">
+                            Where Melodex reaches the plugin's own container, not the service it uses (such as slskd, Prowlarr or
+                            qBittorrent). In the same Compose project, that's the plugin's service name and port, such as
+                            http://retriever-soulseek:8080. The service's address goes in the plugin's settings once it's added.
+                        </span>
                     </label>
                 }
                 <div class="toolbar dialog-buttons">
@@ -187,7 +197,7 @@ else
     /// <summary>Something that can be added: a retrieval plugin Melodex knows the usual address of, any other by its address, or a built-in plugin.</summary>
     public sealed record Template(string Key, string Name, string Description, PluginType Type, string? Endpoint = null, AvailablePlugin? BuiltIn = null);
 
-    // The retrieval plugins that ship alongside Melodex, at the addresses the Compose file gives them.
+    // Melodex's retrieval plugins, each from a repository of its own, at the addresses their READMEs give them.
     public static readonly Template[] KnownSources =
     [
         new("ytdlp", "YouTube (yt-dlp)", "Finds songs and albums on YouTube Music and downloads the audio.", PluginType.Retrieval, "http://retriever-ytdlp:8080"),
@@ -196,6 +206,7 @@ else
         new("qobuz", "Qobuz", "Downloads from Qobuz with your own subscription, in FLAC up to 24-bit/192 kHz.", PluginType.Retrieval, "http://retriever-qobuz:8080"),
         new("tidal", "Tidal", "Downloads from Tidal with your own subscription, in FLAC up to 24-bit/192 kHz.", PluginType.Retrieval, "http://retriever-tidal:8080"),
         new("bandcamp", "Bandcamp", "Downloads albums and songs you've bought on Bandcamp, in FLAC or another format it offers.", PluginType.Retrieval, "http://retriever-bandcamp:8080"),
+        new("soulseek", "Soulseek", "Finds songs and albums in what Soulseek's users share, and downloads them with your own slskd.", PluginType.Retrieval, "http://retriever-soulseek:8080"),
         new("inbox", "Inbox folder", "Offers audio files you drop into a folder, matched to requests by their tags.", PluginType.Retrieval, "http://retriever-inbox:8080"),
     ];
 
@@ -210,6 +221,8 @@ else
         PluginType.Connector => "media server",
         PluginType.Index => "catalogue",
         PluginType.Lyrics => "lyrics",
+        PluginType.Discovery => "discovery",
+        PluginType.Scrobbling => "scrobbling",
         _ => "artwork",
     };
 
@@ -282,11 +295,13 @@ else
         PluginType.Connector => "Media server",
         PluginType.Index => "Catalogue",
         PluginType.Lyrics => "Lyrics",
+        PluginType.Discovery => "Discovery",
+        PluginType.Scrobbling => "Scrobbling",
         _ => "Artwork",
     };
 
     // Sources aren't: every one is searched, and the quality profile chooses between them.
-    private static bool Ordered(PluginType type) => type is PluginType.Artwork or PluginType.Lyrics or PluginType.Index;
+    private static bool Ordered(PluginType type) => type is PluginType.Artwork or PluginType.Lyrics or PluginType.Index or PluginType.Discovery;
 
     private RenderFragment Section(PluginType type, string title, string about, string empty) => __builder =>
     {
@@ -354,7 +369,7 @@ else
                 <IconButton Icon="power" On="plugin.Enabled" Title="@(plugin.Enabled ? "On: click to turn it off" : "Off: click to turn it on")"
                             Disabled="_busy" OnClick="() => ToggleAsync(plugin)" />
                 <IconButton Icon="test" Title="Test the connection" Disabled="_busy" OnClick="() => TestAsync(plugin)" />
-                @if (plugin.Manifest is not { UsesSettingsOf: not null })
+                @if (plugin.Manifest is not { UsesSettingsOf: not null } && Configurable(plugin))
                 {
                     <IconButton Icon="settings" Title="Settings" OnClick="() => Edit(plugin)" />
                 }
@@ -364,6 +379,13 @@ else
     };
 
     private static string Ordinal(int n) => n switch { 1 => "first", 2 => "second", 3 => "third", _ => $"{n}th" };
+
+    // Settings to set or checks to run; a plugin with neither has nothing to open.
+    private static bool Configurable(PluginInfo plugin) =>
+        plugin.Manifest is not { } manifest
+        || manifest.Checks is { Count: > 0 }
+        || manifest.SettingsSchema is { ValueKind: System.Text.Json.JsonValueKind.Object } schema
+           && schema.TryGetProperty("properties", out var properties) && properties.EnumerateObject().Any();
 
     private void Edit(PluginInfo plugin)
     {
