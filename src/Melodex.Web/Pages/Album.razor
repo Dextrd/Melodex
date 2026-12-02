@@ -25,6 +25,13 @@ else
     <div class="page-head">
         <Cover Url="@album.CoverUrl" />
         <div>
+            @* How much of it you have, as its Library tile shows it, in the corner (#251). *@
+            @if (album.TotalTracks is > 0 and var total)
+            {
+                <div class="head-meter">
+                    <div class="meter" title="@album.OwnedTracks of @total tracks"><span style="width:@(100 * (album.OwnedTracks ?? 0) / total)%"></span></div>
+                </div>
+            }
             <h1>@album.Title</h1>
             <div class="row muted small">
                 <a href="artists/@album.ArtistId">@album.ArtistCredit</a>
@@ -67,7 +74,7 @@ else
                 <fieldset class="row album-actions" disabled="@(!ready)" style="margin-top: .5rem;">
                     @if (album.Status is AlbumStatus.Missing or AlbumStatus.Partial)
                     {
-                        <FetchButton Kind="RequestKind.Album" Id="album.Id" EditionId="_album?.ShownEditionId" Large="true"
+                        <FetchButton Kind="RequestKind.Album" Id="album.Id" EditionId="_album?.ShownEditionId" Large="true" IconOnly="true"
                                      Label="@(album.Status == AlbumStatus.Partial ? "Get missing tracks" : "Get album")"
                                      Hint="@(album.Status == AlbumStatus.Partial ? "Get the missing tracks into your library, as the edition shown below" : "Get the album into your library, as the edition shown below")">
                             @play
@@ -79,17 +86,18 @@ else
                     }
                     @if (album.Status is not AlbumStatus.Missing)
                     {
-                        <IconButton Icon="format" Requires="@UserPermissions.Format" Large="true" Label="Format" Title="Rewrite this album's files: their tags, cover and where they live"
+                        <IconButton Icon="format" Requires="@UserPermissions.Format" Large="true" Title="Format: rewrite this album's files, their tags, cover and where they live"
                                     OnClick="() => _formatting = true" />
-                        <IconButton Icon="volume" Requires="@UserPermissions.Format" Large="true" Label="Even volume" Title="Work out how loud this album's songs are, and write it into their files as ReplayGain"
+                        <IconButton Icon="volume" Requires="@UserPermissions.Format" Large="true" Title="Even volume: work out how loud this album's songs are, and write it into their files as ReplayGain"
                                     OnClick="() => _levelling = true" />
                     }
-                    <IconButton Icon="image" Requires="@UserPermissions.Format" Large="true" Label="Cover" Title="Choose the album's cover, from any of its editions or a picture of your own"
+                    <IconButton Icon="image" Requires="@UserPermissions.Format" Large="true" Title="Cover: choose the album's cover, from any of its editions or a picture of your own"
                                 OnClick="() => _choosingCover = true" />
                     @if (album.Status is not AlbumStatus.Missing)
                     {
                         <QualityButton Kind="albums" Id="album.Id" Name="@album.Title" Large="true" />
                         <StarButton Kind="MarkKind.Album" Id="album.Id" Large="true" />
+                        <span class="spacer"></span>
                         <RatingStars Kind="MarkKind.Album" Id="album.Id" />
                     }
                 </fieldset>

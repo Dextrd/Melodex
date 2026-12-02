@@ -10,6 +10,14 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
   linked): your liked songs, saved albums and playlists, local files among them, matched and applied as the other
   imports are (#22).
 
+### Changed
+
+- Tidier tops on album, artist and song pages: their buttons show only their icon, apart from Play and Listen now, and say
+  what they do when pointed at. Album and artist pages show how much of them you have in the corner, as their Library
+  tiles do, and an album's rating sits on the right. **Get everything missing** has an icon of its own, and the artist
+  page's Owned / Missing / Any stays in line with its buttons. A song's **On N albums** shows each album's cover, and
+  its **File** section has **Even volume** for that song alone, which leaves its album's gain as it is (#251).
+
 ## [2.0.2] - 2026-12-01
 
 ### Added

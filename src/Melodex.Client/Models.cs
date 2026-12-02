@@ -721,6 +721,7 @@ public sealed record TrackDetail(
 /// <param name="InLibrary">A file of the song is filed under this edition.</param>
 /// <param name="AlbumStatus">How much of the album you have, as its artist's page shows it.</param>
 /// <param name="PartlyCovered">Not owned, but some of its songs are in the library on other albums.</param>
+/// <param name="CoverUrl">The album's cover, as its own page shows it.</param>
 public sealed record TrackAppearance(
     Guid AlbumId,
     string AlbumTitle,
@@ -734,7 +735,8 @@ public sealed record TrackAppearance(
     string Title,
     bool InLibrary,
     AlbumStatus AlbumStatus,
-    bool PartlyCovered = false);
+    bool PartlyCovered = false,
+    string? CoverUrl = null);
 
 /// <summary>A file of the song in the library, and the tags it has.</summary>
 /// <param name="Path">Relative to the music folder.</param>

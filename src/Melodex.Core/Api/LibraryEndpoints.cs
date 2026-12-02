@@ -269,10 +269,8 @@ public static class LibraryEndpoints
 
         library.MapPost("/replaygain", async (StartReplayGain body, MelodexDbContext db, TaskQueue queue, CancellationToken ct) =>
             {
-                if (body.Scope.Kind is not (FormatScopeKind.Library or FormatScopeKind.Artist or FormatScopeKind.Album))
-                    return Results.ValidationProblem(new Dictionary<string, string[]> { ["scope.kind"] = ["Choose the library, an artist or an album."] });
                 if (body.Scope.Kind != FormatScopeKind.Library && body.Scope.Id is null)
-                    return Results.ValidationProblem(new Dictionary<string, string[]> { ["scope.id"] = ["Say which artist or album."] });
+                    return Results.ValidationProblem(new Dictionary<string, string[]> { ["scope.id"] = ["Say which artist, album or song."] });
                 try
                 {
                     var task = await ReplayGainTask.StartAsync(db, queue, body.Scope, ct);
@@ -285,8 +283,9 @@ public static class LibraryEndpoints
             })
             .RequireScope(Scopes.Format).WithName("StartReplayGain")
             .WithSummary("Work out the loudness of the library's, an artist's or an album's songs and albums, and write it into their files as "
-                         + "ReplayGain (R128 tags in Opus files), for even volume. Files that have it already are left, unless the playback settings "
-                         + "say to work it out again. It runs in the background; only matched files are touched. This writes your music files.")
+                         + "ReplayGain (R128 tags in Opus files), for even volume. A song alone gets only its own gain: its album's stays as it is. "
+                         + "Files that have it already are left, unless the playback settings say to work it out again. It runs in the background; "
+                         + "only matched files are touched. This writes your music files.")
             .Produces<TaskInfo>().ProducesValidationProblem().Produces(StatusCodes.Status404NotFound);
 
         library.MapGet("/{subject:regex(^(albums|tracks)$)}/{id:guid}/cover", async (string subject, Guid id, CoverChooser covers, CancellationToken ct) =>

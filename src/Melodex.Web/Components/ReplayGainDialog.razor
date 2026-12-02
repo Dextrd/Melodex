@@ -2,8 +2,8 @@
 @inject TaskNotices Tasks
 
 @*
-    Starts working out the loudness of the library's, an artist's or an album's songs, written into their files as
-    ReplayGain (#23). Says plainly that it writes the music files before starting.
+    Starts working out the loudness of the library's, an artist's, an album's or one song's songs, written into their files
+    as ReplayGain (#23, #251). Says plainly that it writes the music files before starting.
 *@
 <Dialog Title="@($"Even out {Name}'s volume")" OnClose="CloseAsync">
     @if (_started is not null)
@@ -14,7 +14,14 @@
     else
     {
         <p>
-            Melodex works out how loud each song is, and each album as a whole, and writes it into the files as ReplayGain. Melodex's player,
+            @if (Scope.Kind == FormatScopeKind.Track)
+            {
+                <text>Melodex works out how loud this song is and writes it into its files as ReplayGain. Its album's gain, which needs the whole album, stays as it is. Melodex's player,</text>
+            }
+            else
+            {
+                <text>Melodex works out how loud each song is, and each album as a whole, and writes it into the files as ReplayGain. Melodex's player,</text>
+            }
             Subsonic players and your media server then turn loud songs down and quiet ones up, so everything plays at about the same volume.
         </p>
         <p class="notice warning">
@@ -35,7 +42,7 @@
 @code {
     [Parameter, EditorRequired] public FormatScope Scope { get; set; } = null!;
 
-    /// <summary>What it covers: "the whole library", an artist's name or an album's title.</summary>
+    /// <summary>What it covers: "the whole library", an artist's name, or an album's or song's title.</summary>
     [Parameter] public string Name { get; set; } = "";
 
     [Parameter] public EventCallback OnClose { get; set; }

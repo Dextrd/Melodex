@@ -2,8 +2,9 @@
 
 ## Asking for music
 
-Press the download button beside a missing track or album, **Get album** or **Get missing tracks** on an album, or
-**Get everything missing** on an artist, to request it. Each request searches all your retrieval plugins at once:
+Press the download button beside a missing track or album, the one at the top of an album's page (**Get album**, or
+**Get missing tracks**), or **Get everything missing** at the top of an artist's (its download arrow over two lines), to
+request it. Buttons at the top of these pages show only their icon, but say what they do when you point at them. Each request searches all your retrieval plugins at once:
 
 1. Each plugin searches its source and offers candidates, saying what quality each is.
 2. Melodex tries the best first, whichever plugin it's from: the right song, in the quality your

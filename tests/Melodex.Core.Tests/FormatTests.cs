@@ -178,6 +178,19 @@ public sealed class FormatTests(RequestFixture fixture)
         var play = (await Api.GetPlayInfoAsync(quiet.TrackId!.Value))!;
         Assert.Equal(Tag(0, "replaygain_track_gain"), play.Gain!.TrackGain!.Value, 0.01);
         Assert.Equal(Tag(0, "replaygain_album_gain"), play.Gain.AlbumGain!.Value, 0.01);
+
+        // A song alone, quieter now and without a gain, gets its own, and leaves its album's as it was.
+        await ToneAsync(quiet.Path, 0.05);
+        using (var scope = fixture.Factory.Services.CreateScope())
+            await scope.ServiceProvider.GetRequiredService<MelodexDbContext>().LibraryFiles.Where(f => f.Id == quiet.Id)
+                .ExecuteUpdateAsync(u => u.SetProperty(f => f.TrackGain, (double?)null));
+        task = await WaitAsync(await Api.StartReplayGainAsync(new StartReplayGain(new FormatScope(FormatScopeKind.Track, quiet.TrackId!.Value))));
+        Assert.Equal(TaskState.Succeeded, task.State);
+        var alone = fixture.Importer.Formats.Last().Files.Single();
+        Assert.Equal(quiet.Path, alone.Path);
+        Assert.Equal(8, double.Parse(alone.Tags["replaygain_track_gain"], System.Globalization.CultureInfo.InvariantCulture), 0.5);
+        Assert.False(alone.Tags.ContainsKey("replaygain_album_gain"));
+        Assert.False(alone.Tags.ContainsKey("replaygain_album_peak"));
     }
 
     // Replaces a file's audio with a few seconds of a 997 Hz tone at the given peak, in both channels.

@@ -478,14 +478,21 @@ p.error { max-width: none; white-space: normal; }
 .page-head { display: flex; gap: 1rem; align-items: flex-end; }
 .page-head > .cover { width: 96px; flex: none; }
 /* Its details take the rest of the row, so a rating pushed right reaches the edge of the page. */
-.page-head > div:last-child { flex: 1; min-width: 0; }
+.page-head > div:last-child { flex: 1; min-width: 0; position: relative; }
+/* How much of an album or artist you have, as their Library tile shows it, in the top right corner (#251). The title keeps
+   clear of it. */
+.head-meter { position: absolute; top: .55rem; right: 0; width: 8rem; }
+.head-meter + h1 { padding-right: 9rem; }
 /* On a phone, the artwork beside the title and what's under it, and the buttons across the page below. */
 @media (max-width: 640px) {
     .page-head { display: grid; grid-template-columns: 88px minmax(0, 1fr); column-gap: .9rem; row-gap: .25rem; align-items: center; }
     .page-head > .cover { width: 88px; grid-row: 1 / span 2; align-self: start; }
     .page-head > div:last-child { display: contents; }
     .page-head > div:last-child > * { grid-column: 2; margin: 0; }
-    .page-head > div:last-child > .album-actions { grid-column: 1 / -1; margin-top: .6rem !important; }
+    .page-head > div:last-child > .album-actions { grid-column: 1 / -1; margin-top: .6rem !important; order: 2; }
+    /* Under the title, as wide as what's beside it. */
+    .head-meter { position: static; width: auto; order: 1; }
+    .head-meter + h1 { padding-right: 0; }
 }
 /* A list straight under a page's head keeps clear of its buttons. */
 .page-head + .card, .page-head + .notice + .card, .page-head + .error + .card { margin-top: 1rem; }
