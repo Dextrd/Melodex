@@ -185,12 +185,15 @@ public sealed class FormatTests(RequestFixture fixture)
             await scope.ServiceProvider.GetRequiredService<MelodexDbContext>().LibraryFiles.Where(f => f.Id == quiet.Id)
                 .ExecuteUpdateAsync(u => u.SetProperty(f => f.TrackGain, (double?)null));
         task = await WaitAsync(await Api.StartReplayGainAsync(new StartReplayGain(new FormatScope(FormatScopeKind.Track, quiet.TrackId!.Value))));
-        Assert.Equal(TaskState.Succeeded, task.State);
+        Assert.True(task.State == TaskState.Succeeded, task.Error ?? task.Progress);
         var alone = fixture.Importer.Formats.Last().Files.Single();
         Assert.Equal(quiet.Path, alone.Path);
         Assert.Equal(8, double.Parse(alone.Tags["replaygain_track_gain"], System.Globalization.CultureInfo.InvariantCulture), 0.5);
         Assert.False(alone.Tags.ContainsKey("replaygain_album_gain"));
         Assert.False(alone.Tags.ContainsKey("replaygain_album_peak"));
+        var after = (await Api.GetPlayInfoAsync(quiet.TrackId!.Value))!;
+        Assert.Equal(8, after.Gain!.TrackGain!.Value, 0.5);
+        Assert.Equal(play.Gain.AlbumGain!.Value, after.Gain.AlbumGain!.Value, 0.01);
     }
 
     // Replaces a file's audio with a few seconds of a 997 Hz tone at the given peak, in both channels.
