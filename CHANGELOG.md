@@ -4,6 +4,12 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+### Added
+
+- **Import from Spotify** on the Tools page, from the copy of your account data Spotify sends you (no Spotify account
+  linked): your liked songs, saved albums and playlists, local files among them, matched and applied as the other
+  imports are (#22).
+
 ## [2.0.2] - 2026-12-01
 
 ### Added
