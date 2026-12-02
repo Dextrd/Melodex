@@ -1403,7 +1403,18 @@ svg.flip { transform: scaleY(-1); }
 
 /* Settings: its sections down the left, or across the top on narrow screens. */
 .settings-page { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: 1.5rem; align-items: start; }
-.settings-nav { display: flex; flex-direction: column; gap: .15rem; position: sticky; top: 4.5rem; }
+.settings-nav {
+    display: flex; flex-direction: column; gap: .15rem; position: sticky; top: 4.5rem;
+    /* No taller than the window has room for below the top bar, and above the player when it's showing, so a list that
+       doesn't fit scrolls by itself rather than having its last tabs cut off until the page's end (#279). */
+    max-height: calc(100dvh - 5.5rem - var(--player-room, 0rem)); overflow-y: auto; overscroll-behavior: contain;
+    scrollbar-width: thin;
+}
+body:has(.player-space) { --player-room: 5.75rem; }
+/* On a computer the page scrolls in its own box below the top bar, so the top bar's height comes off as well. */
+@media (hover: hover) and (pointer: fine) {
+    .settings-nav { max-height: calc(100dvh - 9rem - var(--player-room, 0rem)); }
+}
 .settings-nav a { padding: .45rem .75rem; border-radius: 6px; color: var(--muted); text-decoration: none; }
 .settings-nav a:hover { background: var(--surface); color: var(--text); }
 .settings-nav a.active { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: inset 3px 0 0 var(--accent); }
@@ -1427,7 +1438,7 @@ svg.flip { transform: scaleY(-1); }
 @media (max-width: 720px) {
     .settings-page { grid-template-columns: minmax(0, 1fr); gap: .75rem; }
     /* Every page in sight, on as many lines as it takes, without the groups' titles. */
-    .settings-nav { flex-direction: row; flex-wrap: wrap; position: static; }
+    .settings-nav { flex-direction: row; flex-wrap: wrap; position: static; max-height: none; overflow: visible; }
     .settings-nav a { padding: .4rem .6rem; }
     .settings-nav a.active { box-shadow: inset 0 -2px 0 var(--accent); }
     .settings-nav a.settings-account { flex: 1 0 100%; margin-bottom: .25rem; }

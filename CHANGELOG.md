@@ -10,6 +10,11 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
   linked): your liked songs, saved albums and playlists, local files among them, matched and applied as the other
   imports are (#22).
 
+### Fixed
+
+- The settings pages' list of tabs scrolls by itself when the window is too short for it, or the player covers its end, so its
+  last tabs can be reached (#279).
+
 ## [2.0.2] - 2026-12-01
 
 ### Added
