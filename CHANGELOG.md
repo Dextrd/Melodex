@@ -10,6 +10,11 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
   linked): your liked songs, saved albums and playlists, local files among them, matched and applied as the other
   imports are (#22).
 
+### Fixed
+
+- Song, album and artist pages show three genres and one ID of each kind, with the rest behind **+N more**, so a song
+  tagged with a dozen genres or released under many ISRCs no longer pushes the top bar out of shape (#277).
+
 ## [2.0.2] - 2026-12-01
 
 ### Added
