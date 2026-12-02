@@ -95,7 +95,7 @@ else
                                 OnClick="() => _choosingCover = true" />
                     @if (album.Status is not AlbumStatus.Missing)
                     {
-                        <QualityButton Kind="albums" Id="album.Id" Name="@album.Title" Large="true" />
+                        <QualityButton Kind="albums" Id="album.Id" Name="@album.Title" Large="true" IconOnly="true" />
                         <StarButton Kind="MarkKind.Album" Id="album.Id" Large="true" />
                         <span class="spacer"></span>
                         <RatingStars Kind="MarkKind.Album" Id="album.Id" />

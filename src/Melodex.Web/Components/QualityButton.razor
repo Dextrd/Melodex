@@ -5,7 +5,7 @@
     what's above it (the album, the artist, the main profile), set its own cutoff, or never upgrade it.
 *@
 <IconButton Icon="quality" Requires="@UserPermissions.Settings" Large="Large" On="@(_setting is { Kind: not QualityOverrideKind.Inherit })"
-            Label="@Label" Title="@Hint" OnClick="OpenAsync" />
+            Label="@(IconOnly ? null : Label)" Title="@Hint" OnClick="OpenAsync" />
 
 @if (_open && _setting is not null && _steps is not null)
 {
@@ -70,6 +70,9 @@
     [Parameter] public Guid? AlbumId { get; set; }
 
     [Parameter] public bool Large { get; set; }
+
+    /// <summary>Only its icon, lit when it has a setting of its own, which its tooltip describes (#251).</summary>
+    [Parameter] public bool IconOnly { get; set; }
 
     private QualitySetting? _setting;
     private List<(QualityStep Step, bool Allowed)>? _steps;
