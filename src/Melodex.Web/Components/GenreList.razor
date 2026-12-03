@@ -1,0 +1,31 @@
+@*
+    The genres beside a title. A file can be tagged with a dozen: three show, as the catalogue's are kept, and the rest
+    behind "+N more" (#277).
+*@
+@if (Genres.Count > 0)
+{
+    <span>
+        @string.Join(", ", _all ? Genres : Genres.Take(Shown))
+        @if (!_all && Genres.Count > Shown)
+        {
+            <button type="button" class="link small" title="@string.Join(", ", Genres.Skip(Shown))" @onclick="() => _all = true">+@(Genres.Count - Shown) more</button>
+        }
+    </span>
+}
+
+@code {
+    private const int Shown = 3;
+
+    [Parameter, EditorRequired] public IReadOnlyList<string> Genres { get; set; } = [];
+
+    private bool _all;
+    private IReadOnlyList<string>? _shownFor;
+
+    // Another page's genres start folded again.
+    protected override void OnParametersSet()
+    {
+        if (_shownFor is not null && !_shownFor.SequenceEqual(Genres))
+            _all = false;
+        _shownFor = Genres;
+    }
+}

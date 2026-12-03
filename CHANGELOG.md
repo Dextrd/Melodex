@@ -12,6 +12,8 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ### Fixed
 
+- Song, album and artist pages show three genres and one ID of each kind, with the rest behind **+N more**, so a song
+  tagged with a dozen genres or released under many ISRCs no longer pushes the top bar out of shape (#277).
 - The settings pages' list of tabs scrolls by itself when the window is too short for it, or the player covers its end, so its
   last tabs can be reached (#279).
 
