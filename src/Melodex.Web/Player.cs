@@ -319,6 +319,24 @@ public sealed class Player : IAsyncDisposable
     }
 
     /// <summary>
+    /// Plays albums one after another, in the order given, as each would play on its own: an artist's, from their page
+    /// (#251). With <paramref name="ownedOnly"/>, only the songs you have.
+    /// </summary>
+    public async Task PlayAlbumsAsync(IReadOnlyList<Guid> albumIds, bool ownedOnly = false) => await PlayAsync(await AlbumsEntriesAsync(albumIds, ownedOnly));
+
+    /// <summary>Adds albums to the queue, next or at the end, in the order given.</summary>
+    public async Task QueueAlbumsAsync(IReadOnlyList<Guid> albumIds, bool next, bool ownedOnly = false) => await AddAsync(await AlbumsEntriesAsync(albumIds, ownedOnly), next);
+
+    private async Task<List<PlayerEntry>> AlbumsEntriesAsync(IReadOnlyList<Guid> albumIds, bool ownedOnly)
+    {
+        var albums = await Task.WhenAll(albumIds.Select(id => _api.GetAlbumAsync(id)));
+        var entries = new List<PlayerEntry>();
+        foreach (var album in albums.OfType<AlbumDetail>())
+            entries.AddRange((await AlbumEntriesAsync(album, null)).Entries.Where(e => !ownedOnly || !e.Missing));
+        return entries;
+    }
+
+    /// <summary>
     /// The album's tracks in order: tracks you have, and the missing ones, fetched to listen to as they come near the
     /// song playing.
     /// </summary>

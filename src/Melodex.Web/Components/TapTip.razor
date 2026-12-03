@@ -1,0 +1,28 @@
+@*
+    Something small, such as how much of an album you have as a bar, that says more when pointed at, or when tapped on a
+    phone, where nothing can be pointed at (#251).
+*@
+<span class="tap-tip @Class">
+    <button type="button" class="tap-tip-target" title="@Title" aria-label="@Title" aria-expanded="@(_open ? "true" : "false")" @onclick="() => _open = !_open">
+        @ChildContent
+    </button>
+    @if (_open)
+    {
+        <div class="menu-backdrop" @onclick="() => _open = false"></div>
+        <div class="tap-tip-pop" role="tooltip" @onclick="() => _open = false">@Tip</div>
+    }
+</span>
+
+@code {
+    /// <summary>What it says when pointed at.</summary>
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+
+    /// <summary>What a tap shows.</summary>
+    [Parameter, EditorRequired] public RenderFragment Tip { get; set; } = null!;
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    [Parameter] public string? Class { get; set; }
+
+    private bool _open;
+}

@@ -5,6 +5,7 @@
 @inject RequestTracker Tracker
 @inject Player Player
 @inject Glimpses Glimpses
+@inject AuthState Auth
 
 <PageTitle>@(_album?.Album.Title ?? _glimpse?.Album.Title ?? "Album") · Melodex</PageTitle>
 
@@ -23,33 +24,49 @@ else
     // Buttons that need the whole album wait for it.
     var ready = _album is { Fetching: false } && _switching is null;
     <div class="page-head">
-        <Cover Url="@album.CoverUrl" />
+        <Cover Url="@album.CoverUrl">
+            @* On a phone, its quality is a dot in the artwork's corner, as songs' are in lists (#251). *@
+            <QualityBadge Quality="album.Quality" Mixed="album.MixedQuality" Dot="true" />
+        </Cover>
         <div>
-            @* How much of it you have, as its Library tile shows it, in the corner (#251). *@
+            @*
+                How much of it you have, as its Library tile shows it: in the corner, with what it counts; on a phone, level
+                with the foot of the artwork, saying what it counts when tapped (#251).
+            *@
             @if (album.TotalTracks is > 0 and var total)
             {
+                var counted = album.OwnedTracks == total ? $"All {total} tracks" : $"{album.OwnedTracks ?? 0} of {total} tracks";
                 <div class="head-meter">
-                    <div class="meter" title="@album.OwnedTracks of @total tracks"><span style="width:@(100 * (album.OwnedTracks ?? 0) / total)%"></span></div>
+                    <div class="head-meter-text muted small">@counted</div>
+                    <TapTip Title="@counted" Tip="@AlbumLegend(album, total)">
+                        <div class="meter"><span style="width:@(100 * (album.OwnedTracks ?? 0) / total)%"></span></div>
+                    </TapTip>
                 </div>
             }
             <h1>@album.Title</h1>
-            <div class="row muted small">
+            <div class="row muted small head-info">
                 <a href="artists/@album.ArtistId">@album.ArtistCredit</a>
                 <span>@Format.Year(album.FirstReleaseDate)</span>
                 <span>@Format.TypeLabel(album.Type)@(album.SecondaryTypes.Count > 0 ? $" · {Format.Secondary(album.SecondaryTypes)}" : "")</span>
                 @if (_album is { Genres.Count: > 0 } shown) { <span>@string.Join(", ", shown.Genres)</span> }
-                <StatusBadge Album="album.Status" PartlyCovered="album.PartlyCovered" />
+                <span class="head-status"><StatusBadge Album="album.Status" PartlyCovered="album.PartlyCovered" /></span>
                 @if (album.HiddenByDefault) { <span class="badge neutral">Hidden by default</span> }
                 @if (album.Ignored) { <span class="badge neutral">Ignored</span> }
-                <QualityBadge Quality="album.Quality" Mixed="album.MixedQuality" />
+                <span class="head-quality"><QualityBadge Quality="album.Quality" Mixed="album.MixedQuality" /></span>
                 <ProviderIds Ids="album.Ids" Entity="release-group" />
             </div>
             @if (_album is null || _album.Editions.Count > 0 && _album.Tracks.Any(t => t.Status is not TrackStatus.Ignored))
             {
                 var tracks = _album?.Tracks ?? [];
                 var missing = _album is null ? album.Status is AlbumStatus.Missing or AlbumStatus.Partial : tracks.Any(t => t.Status == TrackStatus.Missing);
-                var playLabel = (_album is null ? album.OwnedTracks > 0 : tracks.Any(Owned)) ? "Play" : "Listen now";
+                var hasOwned = _album is null ? album.OwnedTracks > 0 : tracks.Any(Owned);
+                var playLabel = hasOwned ? "Play" : "Listen now";
                 var playHint = missing ? $"{playLabel}: in order, fetching the tracks you don't have to listen to, without adding them to your library" : "Play the album";
+                var getting = album.Status is AlbumStatus.Missing or AlbumStatus.Partial;
+                var starring = album.Status is not AlbumStatus.Missing;
+                // The three small buttons: getting it, or adding it to a playlist, or its radio; its star, or its radio; the queue.
+                var first = getting ? "get" : hasOwned ? "playlist" : "radio";
+                var second = starring ? "star" : first == "radio" ? null : "radio";
                 RenderFragment play = @<text>
                     @if (playLabel == "Listen now")
                     {
@@ -61,20 +78,17 @@ else
                     {
                         <IconButton Icon="play" Requires="@UserPermissions.Listen" Primary="true" Large="true" Label="@playLabel" Title="@playHint" OnClick="() => Player.PlayAlbumAsync(_album!)" />
                     }
-                    <QueueButton Large="true" Left="true" Title="@(missing ? "Add to the queue, to play next or last, fetching the tracks you don't have to listen to" : "Add to the queue: play next, or play last")"
-                                OnQueue="next => Player.QueueAlbumAsync(_album!, next)" />
-                    <IconButton Icon="radio" Requires="@UserPermissions.Listen" Large="true" Title="Start radio: play songs like the album's, without end"
-                                OnClick="() => Player.StartRadioAsync(album.Id)" />
-                    @if (tracks.Any(Owned))
-                    {
-                        <IconButton Icon="playlist" Requires="@UserPermissions.Listen" Large="true" Title="Add the songs you have to a playlist"
-                                    OnClick="() => _adding = (_album!.Album.Title, _album.Tracks.Where(Owned).Select(t => new PlaylistItem(t.TrackId)).ToList())" />
-                    }
                 </text>;
-                <fieldset class="row album-actions" disabled="@(!ready)" style="margin-top: .5rem;">
-                    @if (album.Status is AlbumStatus.Missing or AlbumStatus.Partial)
+                RenderFragment radio(string fold) => @<IconButton Icon="radio" Requires="@UserPermissions.Listen" Large="true" Class="@fold" Title="Start radio: play songs like the album's, without end"
+                                                                  OnClick="() => Player.StartRadioAsync(album.Id)" />;
+                @*
+                    Play it, then three small buttons and the rest in a menu, with its rating on the right (#251). As the row
+                    narrows, adding to the queue goes into the menu first, then the first small button, then the second.
+                *@
+                <fieldset class="row album-actions fold-bar" disabled="@(!ready)" style="margin-top: .5rem;">
+                    @if (getting)
                     {
-                        <FetchButton Kind="RequestKind.Album" Id="album.Id" EditionId="_album?.ShownEditionId" Large="true" IconOnly="true"
+                        <FetchButton Kind="RequestKind.Album" Id="album.Id" EditionId="_album?.ShownEditionId" Large="true" IconOnly="true" ButtonClass="fold-2"
                                      Label="@(album.Status == AlbumStatus.Partial ? "Get missing tracks" : "Get album")"
                                      Hint="@(album.Status == AlbumStatus.Partial ? "Get the missing tracks into your library, as the edition shown below" : "Get the album into your library, as the edition shown below")">
                             @play
@@ -83,24 +97,63 @@ else
                     else
                     {
                         @play
+                        @if (first == "playlist")
+                        {
+                            <IconButton Icon="playlist" Requires="@UserPermissions.Listen" Large="true" Class="fold-2" Title="Add the songs you have to a playlist" OnClick="AddToPlaylist" />
+                        }
+                        else
+                        {
+                            @radio("fold-2")
+                        }
                     }
-                    @if (album.Status is not AlbumStatus.Missing)
+                    @if (second == "star")
                     {
-                        <IconButton Icon="format" Requires="@UserPermissions.Format" Large="true" Title="Format: rewrite this album's files, their tags, cover and where they live"
-                                    OnClick="() => _formatting = true" />
-                        <IconButton Icon="volume" Requires="@UserPermissions.Format" Large="true" Title="Even volume: work out how loud this album's songs are, and write it into their files as ReplayGain"
-                                    OnClick="() => _levelling = true" />
+                        <StarButton Kind="MarkKind.Album" Id="album.Id" Large="true" Class="fold-3" />
                     }
-                    <IconButton Icon="image" Requires="@UserPermissions.Format" Large="true" Title="Cover: choose the album's cover, from any of its editions or a picture of your own"
-                                OnClick="() => _choosingCover = true" />
-                    @if (album.Status is not AlbumStatus.Missing)
+                    else if (second == "radio")
                     {
-                        <QualityButton Kind="albums" Id="album.Id" Name="@album.Title" Large="true" IconOnly="true" />
-                        <StarButton Kind="MarkKind.Album" Id="album.Id" Large="true" />
-                        <span class="spacer"></span>
+                        @radio("fold-3")
+                    }
+                    <QueueButton Large="true" Left="true" Class="fold-1" Title="@(missing ? "Add to the queue, to play next or last, fetching the tracks you don't have to listen to" : "Add to the queue: play next, or play last")"
+                                 OnQueue="next => Player.QueueAlbumAsync(_album!, next)" />
+                    <HeadMenu Large="true" Title="@($"More for {album.Title}")" Ids="album.Ids" Entity="release-group"
+                              Get="@(getting ? (RequestKind.Album, album.Id, _album?.ShownEditionId) : null)" GetFold="2"
+                              GetLabel="@(album.Status == AlbumStatus.Partial ? "Get missing tracks" : "Get album")"
+                              Star="@(starring ? (MarkKind.Album, album.Id) : null)" StarFold="3"
+                              OnQueue="next => Player.QueueAlbumAsync(_album!, next)" QueueFold="1">
+                        @if (Auth.May(UserPermissions.Listen))
+                        {
+                            <button type="button" role="menuitem" class="@HeadMenu.Fold(first == "radio" ? 2 : second == "radio" ? 3 : 0)"
+                                    @onclick="() => Player.StartRadioAsync(album.Id)"><Icon Name="radio" />Start radio</button>
+                            @if (hasOwned && _album is not null)
+                            {
+                                <button type="button" role="menuitem" class="@HeadMenu.Fold(first == "playlist" ? 2 : 0)" @onclick="AddToPlaylist"><Icon Name="playlist" />Add to a playlist…</button>
+                            }
+                        }
+                        @if (Auth.May(UserPermissions.Format))
+                        {
+                            @if (album.Status is not AlbumStatus.Missing)
+                            {
+                                <button type="button" role="menuitem" title="Rewrite this album's files, their tags, cover and where they live" @onclick="() => _formatting = true"><Icon Name="format" />Format…</button>
+                                <button type="button" role="menuitem" title="Work out how loud this album's songs are, and write it into their files as ReplayGain" @onclick="() => _levelling = true"><Icon Name="volume" />Even volume…</button>
+                            }
+                            <button type="button" role="menuitem" title="Choose the album's cover, from any of its editions or a picture of your own" @onclick="() => _choosingCover = true"><Icon Name="image" />Cover…</button>
+                        }
+                        @if (album.Status is not AlbumStatus.Missing && Auth.May(UserPermissions.Settings))
+                        {
+                            <button type="button" role="menuitem" title="Its own quality setting, or the one it follows" @onclick="() => _quality!.OpenAsync()"><Icon Name="quality" />Quality…</button>
+                        }
+                    </HeadMenu>
+                    <span class="spacer"></span>
+                    @if (starring)
+                    {
                         <RatingStars Kind="MarkKind.Album" Id="album.Id" />
                     }
                 </fieldset>
+            }
+            @if (album.Status is not AlbumStatus.Missing)
+            {
+                <QualityButton @ref="_quality" Kind="albums" Id="album.Id" Name="@album.Title" ShowButton="false" />
             }
         </div>
     </div>
@@ -294,6 +347,20 @@ else
     private bool _formatting, _levelling;
     private bool _choosingCover;
     private (string Name, IReadOnlyList<PlaylistItem> Songs)? _adding;
+
+    private QualityButton? _quality;
+
+    private void AddToPlaylist() => _adding = (_album!.Album.Title, _album.Tracks.Where(Owned).Select(t => new PlaylistItem(t.TrackId)).ToList());
+
+    // What the bar counts, and its colours, with the album's quality.
+    private static RenderFragment AlbumLegend(AlbumSummary album, int total) => __builder =>
+    {
+        <div class="legend small">
+            <span><i class="complete"></i>@(album.OwnedTracks ?? 0) of @total tracks you have</span>
+            @if (total - (album.OwnedTracks ?? 0) is > 0 and var missing) { <span><i class="missing"></i>@missing missing</span> }
+            @if (album.Quality is { Codec: not null }) { <span><QualityBadge Quality="album.Quality" Mixed="album.MixedQuality" /></span> }
+        </div>
+    };
 
     private static bool Owned(TrackRow track) => track.Status is TrackStatus.Owned or TrackStatus.OwnedElsewhere;
 

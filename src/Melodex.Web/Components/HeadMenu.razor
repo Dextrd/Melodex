@@ -1,0 +1,134 @@
+@inject AuthState Auth
+@inject MarkStore Marks
+@inject RequestTracker Tracker
+@inject Notices Notices
+
+@*
+    The "more" button at the end of a row of buttons, such as a page head's (#251): everything the row has no room for.
+    Its items are the page's own; the ones standing in for buttons that fold away as the row narrows are marked
+    .unfold-1 and so on, and show only once those buttons have gone (fold.js). Getting it, starring it and adding it to
+    the queue are here already, for the buttons most rows have. On a phone, it also has where the page's facts are from,
+    which have no room in its head.
+*@
+<span class="song-menu head-menu @Class">
+    <IconButton Icon="more" Large="Large" On="_open" Title="@Title" OnClick="ToggleAsync" />
+    @if (_open)
+    {
+        <div class="menu-backdrop" @onclick="() => _open = false"></div>
+        @* Any choice closes it, as it does what it says. *@
+        <div class="menu right" role="menu" @onclick="() => _open = false" @onkeydown="Key">
+            @if (Get is { } get && Auth.May(UserPermissions.Request) && Tracker.Find(get.Kind, get.Id) is not { Active: true })
+            {
+                <button type="button" role="menuitem" class="@Fold(GetFold)" disabled="@(_busy || ScanStatus.Reading)" @onclick="() => GetAsync(get)">
+                    <Icon Name="@GetIcon" />@GetLabel
+                </button>
+            }
+            @if (Star is { } star && Auth.May(UserPermissions.Read))
+            {
+                var starred = Marks.IsStarred(star.Kind, star.Id);
+                <button type="button" role="menuitem" class="@Fold(StarFold)" @onclick="() => Marks.StarAsync(star.Kind, star.Id, !starred)">
+                    <Icon Name="@(starred ? "starred" : "star")" />@(starred ? "Take the star off" : "Star")
+                </button>
+            }
+            @if (OnQueue is { } queue && Auth.May(UserPermissions.Listen))
+            {
+                <button type="button" role="menuitem" class="@Fold(QueueFold)" @onclick="() => queue(true)"><Icon Name="play-next" />Play next</button>
+                <button type="button" role="menuitem" class="@Fold(QueueFold)" @onclick="() => queue(false)"><Icon Name="play-last" />Play last</button>
+            }
+            @ChildContent
+            @if (Ids is { Count: > 0 })
+            {
+                <button type="button" role="menuitem" class="phone-only" @onclick="() => _sources = true"><Icon Name="sources" />Sources</button>
+            }
+        </div>
+    }
+</span>
+
+@if (_sources && Ids is not null)
+{
+    <Dialog Title="Sources" OnClose="() => _sources = false">
+        <p class="muted small">Where what's known of it comes from, and its own page there.</p>
+        <ProviderIds Ids="Ids" Entity="@Entity" />
+        <div class="toolbar dialog-buttons">
+            <span class="spacer"></span>
+            <button @onclick="() => _sources = false">Close</button>
+        </div>
+    </Dialog>
+}
+
+@code {
+    [Parameter] public string Title { get; set; } = "More";
+
+    [Parameter] public bool Large { get; set; }
+
+    [Parameter] public string? Class { get; set; }
+
+    /// <summary>The page's own items.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>What to fetch into the library, while it isn't being fetched already.</summary>
+    [Parameter] public (RequestKind Kind, Guid Id, Guid? EditionId)? Get { get; set; }
+
+    [Parameter] public string GetLabel { get; set; } = "Get it";
+
+    [Parameter] public string GetIcon { get; set; } = "get";
+
+    /// <summary>
+    /// For an item standing in for a button: the step of folding that takes the button away, and shows the item. 0, the
+    /// default, for one that's always in the menu.
+    /// </summary>
+    [Parameter] public int GetFold { get; set; }
+
+    /// <summary>A song, album or artist to star.</summary>
+    [Parameter] public (MarkKind Kind, Guid Id)? Star { get; set; }
+
+    [Parameter] public int StarFold { get; set; }
+
+    /// <summary>Adds it to the queue: next, or at the end.</summary>
+    [Parameter] public Func<bool, Task>? OnQueue { get; set; }
+
+    [Parameter] public int QueueFold { get; set; }
+
+    /// <summary>Where the page's facts are from, shown from the menu on a phone.</summary>
+    [Parameter] public IReadOnlyList<ProviderId>? Ids { get; set; }
+
+    /// <summary>The MusicBrainz entity, for the links: artist, release-group or recording.</summary>
+    [Parameter] public string? Entity { get; set; }
+
+    private bool _open, _busy, _sources;
+
+    /// <summary>The class for an item standing in for a button, by the step that folds the button away.</summary>
+    public static string Fold(int step) => step > 0 ? $"unfold-{step}" : "";
+
+    private async Task ToggleAsync()
+    {
+        if (!_open && Star is not null)
+            await Marks.EnsureLoadedAsync();
+        _open = !_open;
+    }
+
+    private void Key(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape")
+            _open = false;
+    }
+
+    private async Task GetAsync((RequestKind Kind, Guid Id, Guid? EditionId) get)
+    {
+        _busy = true;
+        try
+        {
+            var asked = await Tracker.CreateAsync(new CreateRequest(get.Kind, get.Id, get.EditionId));
+            Notices.Show(new Notice($"asked:{asked.Id}", NoticeKind.Download, asked.Title, "Asked for: follow it in Activity",
+                $"activity/fetches?open={asked.Id}", "get", asked.Target?.CoverUrl));
+        }
+        catch (Exception e) when (e is HttpRequestException or MelodexApiException)
+        {
+            Notices.Show(new Notice($"asked:{get.Id}", NoticeKind.Action, "Couldn't ask for it", e.Message, Icon: "attention", Failed: true), always: true);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

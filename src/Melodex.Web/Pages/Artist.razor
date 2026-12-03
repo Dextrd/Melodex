@@ -6,6 +6,8 @@
 @inject Player Player
 @inject Glimpses Glimpses
 @inject NavSections Sections
+@inject AuthState Auth
+@inject WishlistStore Wishlist
 
 <PageTitle>@(_artist?.Name ?? "Artist") · Melodex</PageTitle>
 
@@ -22,15 +24,21 @@ else
     <div class="page-head">
         <Cover Url="@_artist.ImageUrl" Artist="true" />
         <div>
-            @* How much of them you have, as their Library tile shows it, in the corner (#251). *@
+            @*
+                How much of them you have, as their Library tile shows it: in the corner, with what it counts; on a phone,
+                level with the foot of their picture, saying what it counts when tapped (#251).
+            *@
             @if (!_glimpsed)
             {
                 <div class="head-meter">
-                    <OwnershipMeter Complete="Complete" Partial="Partial" Covered="Covered" Missing="Missing" />
+                    <div class="head-meter-text muted small">@Counted</div>
+                    <TapTip Title="@Counted" Tip="Legend">
+                        <OwnershipMeter Complete="Complete" Partial="Partial" Covered="Covered" Missing="Missing" />
+                    </TapTip>
                 </div>
             }
             <h1>@_artist.Name</h1>
-            <div class="row muted small">
+            <div class="row muted small head-info">
                 @if (_artist.Disambiguation is not null) { <span>@_artist.Disambiguation</span> }
                 @if (_artist.Country is not null) { <span>@_artist.Country</span> }
                 @if (_artist.Genres.Count > 0) { <span>@string.Join(", ", _artist.Genres)</span> }
@@ -38,38 +46,91 @@ else
                 {
                     <span>@Owned owned</span><span class="placeholder short"></span>
                 }
-                else
-                {
-                    <span>@Owned owned · @Missing missing@(Covered > 0 ? $" · {Covered} covered" : "")</span>
-                }
                 <ProviderIds Ids="_artist.Ids" Entity="artist" />
             </div>
+            @*
+                Play them, then three small buttons and the rest in a menu, with their rating on the right (#251). As the
+                row narrows, adding to the queue goes into the menu first, then getting them (or their radio), then the
+                star. Until the whole discography is here, what's missing isn't known.
+            *@
+            @{
+                var getting = _glimpsed || Missing > 0 || _artist.Albums.Any(a => a.Status == AlbumStatus.Partial && !a.Ignored);
+                var playable = Playing.Count > 0 && (PlayOwned || Wishlist.CanFetch);
+            }
+            <fieldset class="row album-actions fold-bar" disabled="@(_glimpsed || _artist.Fetching)">
+                @if (playable || !getting)
+                {
+                    <IconButton Icon="@(PlayOwned ? "play" : "listen")" Requires="@UserPermissions.Listen" Primary="true" Large="true" Label="@(PlayOwned ? "Play" : "Listen now")"
+                                Disabled="@(!playable)" Title="@PlayHint" OnClick="PlayAsync" />
+                    @if (getting)
+                    {
+                        <FetchButton Kind="RequestKind.Artist" Id="_artist.Id" Icon="get-all" Large="true" IconOnly="true" ButtonClass="fold-2" Label="Get everything missing"
+                                     Hint="Get everything missing: the missing albums shown here, and the missing tracks of albums you partly own" />
+                    }
+                }
+                else
+                {
+                    @* Nothing to play: getting them is what's to do. *@
+                    <FetchButton Kind="RequestKind.Artist" Id="_artist.Id" Icon="get-all" Large="true" Label="Get everything"
+                                 Hint="Get everything missing: the missing albums shown here, and the missing tracks of albums you partly own" />
+                }
+                @if (!getting || !playable)
+                {
+                    <IconButton Icon="radio" Requires="@UserPermissions.Listen" Large="true" Class="fold-2" Title="Start radio: play their songs and songs like them, without end"
+                                OnClick="() => Player.StartRadioAsync(_artist.Id)" />
+                }
+                @if (_artist.InLibrary)
+                {
+                    <StarButton Kind="MarkKind.Artist" Id="_artist.Id" Large="true" Class="fold-3" />
+                }
+                else if (getting && playable)
+                {
+                    <IconButton Icon="radio" Requires="@UserPermissions.Listen" Large="true" Class="fold-3" Title="Start radio: play their songs and songs like them, without end"
+                                OnClick="() => Player.StartRadioAsync(_artist.Id)" />
+                }
+                @if (playable)
+                {
+                    <QueueButton Large="true" Left="true" Class="fold-1" Title="Add to the queue, to play next or last: their releases shown here, in order" OnQueue="QueueAsync" />
+                }
+                <HeadMenu Large="true" Title="@($"More for {_artist.Name}")" Ids="_artist.Ids" Entity="artist"
+                          Get="@(getting && playable ? (RequestKind.Artist, _artist.Id, null) : null)" GetLabel="Get everything missing" GetIcon="get-all" GetFold="2"
+                          Star="@(_artist.InLibrary ? (MarkKind.Artist, _artist.Id) : null)" StarFold="3"
+                          OnQueue="@(playable ? QueueAsync : null)" QueueFold="1">
+                    @if (Auth.May(UserPermissions.Listen))
+                    {
+                        <button type="button" role="menuitem" class="@HeadMenu.Fold(!getting || !playable ? 2 : !_artist.InLibrary ? 3 : 0)"
+                                @onclick="() => Player.StartRadioAsync(_artist.Id)"><Icon Name="radio" />Start radio</button>
+                    }
+                    @if (_artist.InLibrary && Auth.May(UserPermissions.Format))
+                    {
+                        <button type="button" role="menuitem" title="Rewrite this artist's files, their tags, covers and where they live" @onclick="() => _formatting = true"><Icon Name="format" />Format…</button>
+                        <button type="button" role="menuitem" title="Work out how loud this artist's songs are, and write it into their files as ReplayGain" @onclick="() => _levelling = true"><Icon Name="volume" />Even volume…</button>
+                    }
+                    @if (_artist.InLibrary && Auth.May(UserPermissions.Settings))
+                    {
+                        <button type="button" role="menuitem" title="Their own quality setting, or the one they follow" @onclick="() => _quality!.OpenAsync()"><Icon Name="quality" />Quality…</button>
+                    }
+                    @if (Auth.May(UserPermissions.Settings))
+                    {
+                        <button type="button" role="menuitem" class="@(_artist.OwnShowing ? "selected" : "")"
+                                title="@(_artist.OwnShowing ? "Their own choice of which kinds of release are listed" : "Which kinds of release are listed for them: the choices in Settings, or their own")"
+                                @onclick="() => _showingDialog = true"><Icon Name="hide" />Releases shown…</button>
+                    }
+                </HeadMenu>
+                <span class="spacer"></span>
+                @if (_artist.InLibrary)
+                {
+                    <RatingStars Kind="MarkKind.Artist" Id="_artist.Id" />
+                }
+            </fieldset>
+            @if (_artist.InLibrary)
+            {
+                <QualityButton @ref="_quality" Kind="artists" Id="_artist.Id" Name="@_artist.Name" ShowButton="false" />
+            }
         </div>
     </div>
 
     <div class="toolbar">
-        @* Until the whole discography is here, what's missing isn't known. *@
-        <fieldset class="row" disabled="@(_glimpsed || _artist.Fetching)">
-            @if (_glimpsed || Missing > 0 || _artist.Albums.Any(a => a.Status == AlbumStatus.Partial && !a.Ignored))
-            {
-                <FetchButton Kind="RequestKind.Artist" Id="_artist.Id" Icon="get-all" Label="Get everything missing"
-                             Hint="Fetch the missing albums shown here, and the missing tracks of albums you partly own" />
-            }
-            @if (_artist.InLibrary)
-            {
-                <IconButton Icon="format" Requires="@UserPermissions.Format" Title="Format: rewrite this artist's files, their tags, covers and where they live" OnClick="() => _formatting = true" />
-                <IconButton Icon="volume" Requires="@UserPermissions.Format" Title="Even volume: work out how loud this artist's songs are, and write it into their files as ReplayGain" OnClick="() => _levelling = true" />
-            }
-            <IconButton Icon="radio" Requires="@UserPermissions.Listen" Title="Start radio: play their songs and songs like them, without end"
-                        OnClick="() => Player.StartRadioAsync(_artist.Id)" />
-            <IconButton Icon="hide" Requires="@UserPermissions.Settings" On="_artist.OwnShowing"
-                        Title="@(_artist.OwnShowing ? "Releases shown: their own choice of which kinds of release are listed for this artist" : "Releases shown: which kinds of release are listed for this artist, the choices in Settings or their own")" OnClick="() => _showingDialog = true" />
-            @if (_artist.InLibrary)
-            {
-                <QualityButton Kind="artists" Id="_artist.Id" Name="@_artist.Name" IconOnly="true" />
-                <StarButton Kind="MarkKind.Artist" Id="_artist.Id" />
-            }
-        </fieldset>
         <OwnershipFilter OnChange="StateHasChanged" OwnedHint="Only albums you have" MissingHint="Only missing albums, and albums with tracks missing" />
     </div>
 
@@ -176,6 +237,42 @@ else
 
 @code {
     private bool _formatting, _levelling;
+    private QualityButton? _quality;
+
+    // What the bar counts, as the Library tile says it.
+    private string Counted => string.Join(" · ", new[]
+    {
+        $"{Owned} owned",
+        Missing > 0 ? $"{Missing} missing" : null,
+        Partial > 0 ? $"{Partial} partly owned" : null,
+        Covered > 0 ? $"{Covered} covered" : null,
+    }.Where(p => p is not null));
+
+    // The bar's colours, and how many of each, as the Library page's key has them.
+    private RenderFragment Legend => __builder =>
+    {
+        <div class="legend small">
+            <span><i class="complete"></i>@Complete owned</span>
+            @if (Partial > 0) { <span><i class="partial"></i>@Partial partly owned</span> }
+            @if (Covered > 0) { <span><i class="covered"></i>@Covered covered by other albums</span> }
+            <span><i class="missing"></i>@Missing missing</span>
+        </div>
+    };
+
+    // Their releases shown, in the page's order, to play one after another: only those you have, while only those show.
+    private List<Guid> Playing => Shown.GroupBy(a => a.Type).OrderBy(g => g.Key).SelectMany(g => g).Select(a => a.Id).ToList();
+
+    // Whether any of it is yours to play, or all of it would be fetched to listen to.
+    private bool PlayOwned => Prefs.Ownership == OwnershipView.Owned
+        || Shown.Any(a => a.Status is AlbumStatus.Complete or AlbumStatus.Partial or AlbumStatus.Covered);
+
+    private string PlayHint => Prefs.Ownership == OwnershipView.Owned
+        ? "Play the songs you have of theirs, release by release, as they're listed here"
+        : $"{(PlayOwned ? "Play" : "Listen now")}: their releases shown here, in order, fetching the songs you don't have to listen to, without adding them to your library";
+
+    private Task PlayAsync() => Player.PlayAlbumsAsync(Playing, Prefs.Ownership == OwnershipView.Owned);
+
+    private Task QueueAsync(bool next) => Player.QueueAlbumsAsync(Playing, next, Prefs.Ownership == OwnershipView.Owned);
     private bool _showingDialog;
 
     [Parameter] public Guid Id { get; set; }
@@ -223,6 +320,8 @@ else
         }
         _notFound = false;
         await Prefs.LoadAsync();
+        // Whether what's missing can be listened to, for the Play button.
+        _ = Wishlist.EnsureLoadedAsync().ContinueWith(_ => InvokeAsync(StateHasChanged));
         _sections = await Prefs.GetAsync<Dictionary<AlbumType, bool>>(SectionsKey, []);
         _artist = Pages.Keep(Key, await Api.GetArtistAsync(Id, quick: true));
         _glimpsed = false;

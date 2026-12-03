@@ -6,38 +6,63 @@
     search, delete them, or exclude the song from lyrics matching, and a box saying where they're read from with the
     lyrics line by line, scrolling past nine or so. The title opens and closes it; shut, only what it has shows.
 *@
-<div class="section-head">
+@* When its buttons don't fit beside the title, they go into a menu (#251). *@
+<div class="section-head fold-bar">
     <h2><SectionToggle Open="Open" OnToggle="OnToggle">Lyrics</SectionToggle></h2>
     @if (_lyrics is { } had)
     {
-        <span class="badge @(had.Kind is LyricsKind.Synced or LyricsKind.Plain ? "owned" : "neutral")">@Label(had)</span>
+        <span class="badge @(had.Kind is LyricsKind.Synced or LyricsKind.Plain ? "owned" : "neutral")" title="@Describe(had)">@Label(had)</span>
     }
     @if (_lyrics is { } shown)
     {
+        var may = Auth.May(UserPermissions.Format);
         <div class="row lyrics-actions @(Open ? "" : "section-actions-shut")">
             @if (shown.Kind != LyricsKind.None)
             {
-                <IconButton Icon="rename" Requires="@UserPermissions.Format" Label="Edit" Title="Edit the lyrics, line by line or as text" Disabled="_busy"
+                <IconButton Icon="rename" Requires="@UserPermissions.Format" Class="fold-1" Label="Edit" Title="Edit the lyrics, line by line or as text" Disabled="_busy"
                             OnClick="() => _editing = true" />
             }
-            <IconButton Icon="search" Requires="@UserPermissions.Format" Label="Search" Disabled="_busy"
+            <IconButton Icon="search" Requires="@UserPermissions.Format" Class="fold-1" Label="Search" Disabled="_busy"
                         Title="Search the lyrics sources and choose the lyrics yourself" OnClick="() => _searching = true" />
-            <IconButton Icon="retry" Requires="@UserPermissions.Format" Disabled="_busy" Label="@(_finding ? "Finding…" : shown.Kind == LyricsKind.None ? "Find" : "Find again")"
+            <IconButton Icon="retry" Requires="@UserPermissions.Format" Class="fold-1" Disabled="_busy" Label="@(_finding ? "Finding…" : shown.Kind == LyricsKind.None ? "Find" : "Find again")"
                         Title="Look for the lyrics now through the lyrics plugins, taking the best match, and write them to the files as Settings say"
                         OnClick="FindAsync" />
-            @if (shown.Kind == LyricsKind.None && Auth.May(UserPermissions.Format))
+            @if (shown.Kind == LyricsKind.None && may)
             {
-                <IconButton Icon="rename" Label="Write" Title="Write the lyrics yourself" Disabled="_busy" OnClick="() => _editing = true" />
+                <IconButton Icon="rename" Class="fold-1" Label="Write" Title="Write the lyrics yourself" Disabled="_busy" OnClick="() => _editing = true" />
             }
             @if (shown.Kind != LyricsKind.None)
             {
-                <IconButton Icon="remove" Requires="@UserPermissions.Format" Label="Delete" Disabled="_busy"
+                <IconButton Icon="remove" Requires="@UserPermissions.Format" Class="fold-1" Label="Delete" Disabled="_busy"
                             Title="Take the lyrics away: the .lrc file beside the song and its lyrics tag" OnClick="() => _deleting = true" />
             }
             @if (!shown.Excluded)
             {
-                <IconButton Icon="exclude" Requires="@UserPermissions.Format" Label="Exclude" Disabled="_busy"
+                <IconButton Icon="exclude" Requires="@UserPermissions.Format" Class="fold-1" Label="Exclude" Disabled="_busy"
                             Title="Exclude it from lyrics matching: no scan looks for its lyrics. What it has stays." OnClick="() => ExcludeAsync(true)" />
+            }
+            @if (may)
+            {
+                <HeadMenu Class="unfold-1" Title="More for the lyrics">
+                    @if (shown.Kind != LyricsKind.None)
+                    {
+                        <button type="button" role="menuitem" disabled="@_busy" @onclick="() => _editing = true"><Icon Name="rename" />Edit…</button>
+                    }
+                    <button type="button" role="menuitem" disabled="@_busy" @onclick="() => _searching = true"><Icon Name="search" />Search…</button>
+                    <button type="button" role="menuitem" disabled="@_busy" @onclick="FindAsync"><Icon Name="retry" />@(shown.Kind == LyricsKind.None ? "Find" : "Find again")</button>
+                    @if (shown.Kind == LyricsKind.None)
+                    {
+                        <button type="button" role="menuitem" disabled="@_busy" @onclick="() => _editing = true"><Icon Name="rename" />Write…</button>
+                    }
+                    else
+                    {
+                        <button type="button" role="menuitem" class="menu-danger" disabled="@_busy" @onclick="() => _deleting = true"><Icon Name="remove" />Delete…</button>
+                    }
+                    @if (!shown.Excluded)
+                    {
+                        <button type="button" role="menuitem" disabled="@_busy" @onclick="() => ExcludeAsync(true)"><Icon Name="exclude" />Exclude from matching</button>
+                    }
+                </HeadMenu>
             }
         </div>
     }
@@ -142,11 +167,20 @@
         }
     }
 
+    // Short, beside the section's title (#251); said in full when pointed at.
     private static string Label(TrackLyrics lyrics) => lyrics switch
     {
-        { Kind: LyricsKind.Synced } => "Synced lyrics",
-        { Kind: LyricsKind.Plain } => "Plain lyrics",
+        { Kind: LyricsKind.Synced } => "Synced",
+        { Kind: LyricsKind.Plain } => "Plain",
         { Instrumental: true } => "Instrumental",
+        _ => "None",
+    };
+
+    private static string Describe(TrackLyrics lyrics) => lyrics switch
+    {
+        { Kind: LyricsKind.Synced } => "Synced lyrics: each line with when it's sung",
+        { Kind: LyricsKind.Plain } => "Plain lyrics, without timings",
+        { Instrumental: true } => "Instrumental: no lyrics to have",
         _ => "No lyrics",
     };
 
