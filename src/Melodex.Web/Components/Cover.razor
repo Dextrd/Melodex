@@ -22,14 +22,10 @@
              onload="this.parentElement.classList.replace('pending', 'loaded')"
              onerror="melodexCoverFailed(this)" />
     }
-    @ChildContent
 </div>
 
 @code {
     [Parameter] public string? Url { get; set; }
     [Parameter] public bool Artist { get; set; }
     [Parameter] public string? Class { get; set; }
-
-    /// <summary>Anything shown on the artwork, such as a page's quality dot in its corner.</summary>
-    [Parameter] public RenderFragment? ChildContent { get; set; }
 }

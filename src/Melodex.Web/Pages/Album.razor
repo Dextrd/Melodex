@@ -24,26 +24,26 @@ else
     // Buttons that need the whole album wait for it.
     var ready = _album is { Fetching: false } && _switching is null;
     <div class="page-head">
-        <Cover Url="@album.CoverUrl">
-            @* On a phone, its quality is a dot in the artwork's corner, as songs' are in lists (#251). *@
-            <QualityBadge Quality="album.Quality" Mixed="album.MixedQuality" Dot="true" />
-        </Cover>
+        <Cover Url="@album.CoverUrl" />
         <div>
             @*
                 How much of it you have, as its Library tile shows it: in the corner, with what it counts; on a phone, level
-                with the foot of the artwork, saying what it counts when tapped (#251).
+                with the foot of the artwork, saying what it counts when tapped, and its quality a dot in the corner (#251).
             *@
-            @if (album.TotalTracks is > 0 and var total)
-            {
-                var counted = album.OwnedTracks == total ? $"All {total} tracks" : $"{album.OwnedTracks ?? 0} of {total} tracks";
-                <div class="head-meter">
-                    <div class="head-meter-text muted small">@counted</div>
-                    <TapTip Title="@counted" Tip="@AlbumLegend(album, total)">
-                        <div class="meter"><span style="width:@(100 * (album.OwnedTracks ?? 0) / total)%"></span></div>
-                    </TapTip>
-                </div>
-            }
-            <h1>@album.Title</h1>
+            <div class="head-top">
+                <h1>@album.Title</h1>
+                @if (album.TotalTracks is > 0 and var total)
+                {
+                    var counted = album.OwnedTracks == total ? $"All {total} tracks" : $"{album.OwnedTracks ?? 0} of {total} tracks";
+                    <div class="head-meter">
+                        <div class="head-meter-text muted small">@counted</div>
+                        <TapTip Title="@counted" Tip="@AlbumLegend(album, total)">
+                            <div class="meter"><span style="width:@(100 * (album.OwnedTracks ?? 0) / total)%"></span></div>
+                        </TapTip>
+                    </div>
+                }
+                <span class="head-dot"><QualityBadge Quality="album.Quality" Mixed="album.MixedQuality" Dot="true" /></span>
+            </div>
             <div class="row muted small head-info">
                 <a href="artists/@album.ArtistId">@album.ArtistCredit</a>
                 <span>@Format.Year(album.FirstReleaseDate)</span>

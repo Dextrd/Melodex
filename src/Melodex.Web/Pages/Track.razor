@@ -70,8 +70,8 @@ else
             <div class="row muted small head-info">
                 <a href="artists/@track.ArtistId">@track.ArtistCredit</a>
                 @if (track.DurationSeconds is not null) { <span>@Format.Duration(track.DurationSeconds)</span> }
-                @if (track.Genres.Count > 0) { <span>@string.Join(", ", track.Genres)</span> }
                 <StatusBadge Track="@(owned ? TrackStatus.Owned : track.Ignored ? TrackStatus.Ignored : TrackStatus.Missing)" />
+                @if (track.Genres.Count > 0) { <span>@string.Join(", ", track.Genres)</span> }
                 <ProviderIds Ids="track.Ids" Entity="recording" />
             </div>
             @*
@@ -195,22 +195,22 @@ else
         var single = track.Files.Count == 1;
         var qualities = track.Files.Select(f => f.Quality).OfType<FileQuality>().ToList();
         @*
-            When its buttons don't fit beside the title, its quality becomes a dot, and then the buttons go into a menu (#251).
+            When its buttons don't fit beside the title with their labels, they all go into a menu (#251): their icons alone
+            say too little.
         *@
         <div class="section-head fold-bar">
             <h2><SectionToggle Open="IsOpen(Files)" OnToggle="() => ToggleAsync(Files)">@(single ? "File" : $"{track.Files.Count} files")</SectionToggle></h2>
-            <span class="fold-1"><QualityBadge Quality="FileQuality.Lowest(qualities)" Mixed="FileQuality.Mixed(qualities)" /></span>
-            <span class="unfold-1"><QualityBadge Quality="FileQuality.Lowest(qualities)" Mixed="FileQuality.Mixed(qualities)" Dot="true" /></span>
+            <QualityBadge Quality="FileQuality.Lowest(qualities)" Mixed="FileQuality.Mixed(qualities)" />
             <div class="row lyrics-actions @(IsOpen(Files) ? "" : "section-actions-shut")">
-                <IconButton Icon="format" Requires="@UserPermissions.Format" Class="fold-2" Label="Format" Title="Rewrite this song's files: their tags, cover and where they live" OnClick="() => _formatting = true" />
-                <IconButton Icon="image" Requires="@UserPermissions.Format" Class="fold-2" Label="Cover" Title="Choose this song's cover, from any release it's on or a picture of your own" OnClick="() => _choosingCover = true" />
-                <IconButton Icon="volume" Requires="@UserPermissions.Format" Class="fold-2" Label="Even volume" Title="Work out how loud this song is, and write it into its files as ReplayGain, leaving its album's as it is" OnClick="() => _levelling = true" />
-                <QualityButton @ref="_quality" Kind="tracks" Id="track.Id" Name="@track.Title" Class="fold-2" />
+                <IconButton Icon="format" Requires="@UserPermissions.Format" Class="fold-1" Label="Format" Title="Rewrite this song's files: their tags, cover and where they live" OnClick="() => _formatting = true" />
+                <IconButton Icon="image" Requires="@UserPermissions.Format" Class="fold-1" Label="Cover" Title="Choose this song's cover, from any release it's on or a picture of your own" OnClick="() => _choosingCover = true" />
+                <IconButton Icon="volume" Requires="@UserPermissions.Format" Class="fold-1" Label="Even volume" Title="Work out how loud this song is, and write it into its files as ReplayGain, leaving its album's as it is" OnClick="() => _levelling = true" />
+                <QualityButton @ref="_quality" Kind="tracks" Id="track.Id" Name="@track.Title" Class="fold-1" />
                 @if (single)
                 {
                     @FileButtons((track, track.Files[0]))
                 }
-                <HeadMenu Class="unfold-2" Title="@(single ? "More for the file" : "More for the files")">
+                <HeadMenu Class="unfold-1" Title="@(single ? "More for the file" : "More for the files")">
                     @if (Auth.May(UserPermissions.Format))
                     {
                         <button type="button" role="menuitem" @onclick="() => _formatting = true"><Icon Name="format" />Format…</button>
@@ -363,14 +363,14 @@ else
     {
         if (Replacing(at.Track) is { } replacing)
         {
-            <a class="muted small @(at.Track.Files.Count == 1 ? "fold-2" : null)" href="activity/fetches?open=@replacing.Id"><span class="spinner"></span> Looking for a new file</a>
+            <a class="muted small @(at.Track.Files.Count == 1 ? "fold-1" : null)" href="activity/fetches?open=@replacing.Id"><span class="spinner"></span> Looking for a new file</a>
         }
         else
         {
-            <IconButton Icon="retry" Requires="@UserPermissions.Request" Class="@(at.Track.Files.Count == 1 ? "fold-2" : null)" Label="Replace" Title="Fetch a new file for this song in its place, better or not, passing over this one: for the wrong recording. It keeps its place in playlists"
+            <IconButton Icon="retry" Requires="@UserPermissions.Request" Class="@(at.Track.Files.Count == 1 ? "fold-1" : null)" Label="Replace" Title="Fetch a new file for this song in its place, better or not, passing over this one: for the wrong recording. It keeps its place in playlists"
                         OnClick="() => _replacing = at.File" />
         }
-        <IconButton Icon="remove" Requires="@UserPermissions.Remove" Class="@(at.Track.Files.Count == 1 ? "fold-2" : null)" Label="Remove" Title="Take this file out of your library, deleting it or keeping it"
+        <IconButton Icon="remove" Requires="@UserPermissions.Remove" Class="@(at.Track.Files.Count == 1 ? "fold-1" : null)" Label="Remove" Title="Take this file out of your library, deleting it or keeping it"
                     OnClick="() => _removing = at.File" />
     };
 

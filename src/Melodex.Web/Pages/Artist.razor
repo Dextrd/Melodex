@@ -28,16 +28,18 @@ else
                 How much of them you have, as their Library tile shows it: in the corner, with what it counts; on a phone,
                 level with the foot of their picture, saying what it counts when tapped (#251).
             *@
-            @if (!_glimpsed)
-            {
-                <div class="head-meter">
-                    <div class="head-meter-text muted small">@Counted</div>
-                    <TapTip Title="@Counted" Tip="Legend">
-                        <OwnershipMeter Complete="Complete" Partial="Partial" Covered="Covered" Missing="Missing" />
-                    </TapTip>
-                </div>
-            }
-            <h1>@_artist.Name</h1>
+            <div class="head-top">
+                <h1>@_artist.Name</h1>
+                @if (!_glimpsed)
+                {
+                    <div class="head-meter">
+                        <div class="head-meter-text muted small">@Counted</div>
+                        <TapTip Title="@Counted" Tip="Legend">
+                            <OwnershipMeter Complete="Complete" Partial="Partial" Covered="Covered" Missing="Missing" />
+                        </TapTip>
+                    </div>
+                }
+            </div>
             <div class="row muted small head-info">
                 @if (_artist.Disambiguation is not null) { <span>@_artist.Disambiguation</span> }
                 @if (_artist.Country is not null) { <span>@_artist.Country</span> }
