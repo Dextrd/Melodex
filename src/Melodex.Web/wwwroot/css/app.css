@@ -488,8 +488,10 @@ p.error { max-width: none; white-space: normal; }
 /* The bar keeps its size however long what it counts is. */
 .head-meter .tap-tip { display: block; width: 11rem; }
 .head-meter .tap-tip-target { display: block; width: 100%; }
-/* A badge among the words under a title sits a pixel high beside lower-case text: brought level with it. */
-.head-info .badge { position: relative; top: 1px; }
+/* A badge among the words under a title sits centred on their letters, whatever the font: the line goes by its words'
+   baseline, and the badge's box hugs its capitals, so its padding centres it on them. */
+.head-info { align-items: baseline; }
+.head-info .badge { text-box: trim-both cap alphabetic; padding-block: .4rem; }
 /* An album's quality as a dot in the head's corner shows only on a phone, in place of the chip. */
 .head-dot { display: none; }
 /* On a phone, the artwork beside the title and what's under it, and the buttons across the page below. */
@@ -500,18 +502,20 @@ p.error { max-width: none; white-space: normal; }
     .page-head > div:last-child > * { grid-column: 2; margin: 0; }
     .page-head > div:last-child > .album-actions { grid-column: 1 / -1; margin-top: .6rem !important; order: 2; }
     /*
-        An album's or artist's: the title and what's under it at the top, and how much you have as a bar across, its foot
-        level with the artwork's. What the bar counts is said when it's tapped; where the facts are from is in the "more"
-        menu; whether it's owned is the bar's to say; and its quality is a dot on the artwork (#251).
+        An album's, artist's or song's: the title, what's under it, and how much you have as a bar across, stacked up from
+        the foot of the artwork, so the bar's foot is level with its. What the bar counts is said when it's tapped; where
+        the facts are from is in the "more" menu; whether it's owned is the bar's to say; and an album's quality is a dot
+        in the corner (#251).
     */
-    .page-head:has(.head-meter) { grid-template-rows: auto auto 1fr auto auto; align-items: start; }
-    .page-head:has(.head-meter) > .cover { grid-row: 1 / 5; }
+    .page-head:has(.head-info) { grid-template-rows: 1fr auto auto auto auto; align-items: end; }
+    .page-head:has(.head-info) > .cover { grid-row: 1 / 5; }
+    .page-head:has(.head-info) h1 { grid-row: 2; line-height: 1.15; }
+    .page-head:has(.head-info) .head-info { grid-row: 3; }
+    .page-head:has(.head-info) > div:last-child > .album-actions { grid-row: 5; }
     .page-head > div:last-child > .head-top { display: contents; }
     .head-top > * { grid-column: 2; margin: 0; }
-    .head-top > h1 { grid-row: 1; line-height: 1.15; }
-    .head-top > .head-meter { min-width: 0; grid-row: 4; align-self: end; align-items: stretch; }
+    .head-top > .head-meter { min-width: 0; grid-row: 4; align-items: stretch; }
     .head-meter .tap-tip { width: auto; }
-    .page-head:has(.head-meter) > div:last-child > .album-actions { grid-row: 5; }
     .head-meter-text, .head-info .ids, .head-info .head-status, .head-info .head-quality { display: none; }
     /* What's under the title, a line each as it wraps, cut short rather than spilling over. */
     .head-info { row-gap: .15rem; }
@@ -1891,6 +1895,10 @@ input[type=search]:disabled { opacity: .6; }
 
 /* Moving a song in a playlist: the "more" button and its menu. */
 .queue-menu, .song-menu { position: relative; display: inline-flex; vertical-align: middle; }
+/* A row's "more" menu with nothing in it until the row folds (HeadMenu.From), but on a phone where it has where the
+   page's facts are from. */
+.fold-bar .unfold-9 { display: none !important; }
+@media (max-width: 640px) { .fold-bar .song-menu.head-menu.has-sources { display: inline-flex !important; } }
 .song-menu .menu { text-align: left; }
 .song-menu .menu .menu-note { padding: .45rem .7rem; max-width: 16rem; white-space: normal; }
 /* A song's row opens its menu when held on a touch screen, rather than the system's own. */

@@ -120,7 +120,11 @@ else
                               Get="@(getting ? (RequestKind.Album, album.Id, _album?.ShownEditionId) : null)" GetFold="2"
                               GetLabel="@(album.Status == AlbumStatus.Partial ? "Get missing tracks" : "Get album")"
                               Star="@(starring ? (MarkKind.Album, album.Id) : null)" StarFold="3"
-                              OnQueue="next => Player.QueueAlbumAsync(_album!, next)" QueueFold="1">
+                              OnQueue="next => Player.QueueAlbumAsync(_album!, next)" QueueFold="1"
+                              From="@HeadMenu.FirstStep(getting && Auth.May(UserPermissions.Request) ? 2 : null,
+                                                        starring && Auth.May(UserPermissions.Read) ? 3 : null,
+                                                        Auth.May(UserPermissions.Listen) ? (first == "radio" || second == "radio" ? 1 : 0) : null,
+                                                        Auth.May(UserPermissions.Format) || starring && Auth.May(UserPermissions.Settings) ? 0 : null)">
                         @if (Auth.May(UserPermissions.Listen))
                         {
                             <button type="button" role="menuitem" class="@HeadMenu.Fold(first == "radio" ? 2 : second == "radio" ? 3 : 0)"

@@ -10,7 +10,9 @@
     the queue are here already, for the buttons most rows have. On a phone, it also has where the page's facts are from,
     which have no room in its head.
 *@
-<span class="song-menu head-menu @Class">
+@if (From is not null || Ids is { Count: > 0 })
+{
+<span class="song-menu head-menu @Class @(Ids is { Count: > 0 } ? "has-sources" : "") @(From is { } from ? Fold(from) : "unfold-9")">
     <IconButton Icon="more" Large="Large" On="_open" Title="@Title" OnClick="ToggleAsync" />
     @if (_open)
     {
@@ -43,6 +45,7 @@
         </div>
     }
 </span>
+}
 
 @if (_sources && Ids is not null)
 {
@@ -94,6 +97,18 @@
 
     /// <summary>The MusicBrainz entity, for the links: artist, release-group or recording.</summary>
     [Parameter] public string? Entity { get; set; }
+
+    /// <summary>
+    /// The step of folding from which it has anything in it (<see cref="FirstStep"/>): 0 when it always has; null when
+    /// it never has, but for where the page's facts are from, on a phone. Until then the button doesn't show.
+    /// </summary>
+    [Parameter] public int? From { get; set; } = 0;
+
+    /// <summary>
+    /// When a menu has anything in it, from its items: each the step of folding that shows it (0 for always), or null for
+    /// one it doesn't have.
+    /// </summary>
+    public static int? FirstStep(params int?[] items) => items.OfType<int>().DefaultIfEmpty(-1).Min() is var least and >= 0 ? least : null;
 
     private bool _open, _busy, _sources;
 

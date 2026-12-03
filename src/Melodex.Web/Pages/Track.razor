@@ -112,7 +112,11 @@ else
                 <HeadMenu Large="true" Title="@($"More for {track.Title}")" Ids="track.Ids" Entity="recording"
                           Get="@(listening ? (RequestKind.Track, track.Id, edition?.EditionId) : null)" GetLabel="Get track" GetFold="2"
                           Star="@(owned ? (MarkKind.Song, track.Id) : null)" StarFold="3"
-                          OnQueue="queue" QueueFold="1">
+                          OnQueue="queue" QueueFold="1"
+                          From="@HeadMenu.FirstStep(listening && Auth.May(UserPermissions.Request) ? 2 : null,
+                                                    owned && Auth.May(UserPermissions.Read) ? 3 : null,
+                                                    queue is not null && Auth.May(UserPermissions.Listen) ? 1 : null,
+                                                    owned && Auth.May(UserPermissions.Listen) ? 0 : listening && Auth.May(UserPermissions.Listen) ? 3 : null)">
                     @if (Auth.May(UserPermissions.Listen))
                     {
                         @if (owned || listening)

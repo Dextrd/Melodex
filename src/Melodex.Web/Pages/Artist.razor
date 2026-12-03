@@ -59,7 +59,7 @@ else
                 var getting = _glimpsed || Missing > 0 || _artist.Albums.Any(a => a.Status == AlbumStatus.Partial && !a.Ignored);
                 var playable = Playing.Count > 0 && (PlayOwned || Wishlist.CanFetch);
             }
-            <fieldset class="row album-actions fold-bar" disabled="@(_glimpsed || _artist.Fetching)">
+            <fieldset class="row album-actions fold-bar" disabled="@(_glimpsed || _artist.Fetching)" style="margin-top: .5rem;">
                 @if (playable || !getting)
                 {
                     <IconButton Icon="@(PlayOwned ? "play" : "listen")" Requires="@UserPermissions.Listen" Primary="true" Large="true" Label="@(PlayOwned ? "Play" : "Listen now")"
@@ -97,7 +97,12 @@ else
                 <HeadMenu Large="true" Title="@($"More for {_artist.Name}")" Ids="_artist.Ids" Entity="artist"
                           Get="@(getting && playable ? (RequestKind.Artist, _artist.Id, null) : null)" GetLabel="Get everything missing" GetIcon="get-all" GetFold="2"
                           Star="@(_artist.InLibrary ? (MarkKind.Artist, _artist.Id) : null)" StarFold="3"
-                          OnQueue="@(playable ? QueueAsync : null)" QueueFold="1">
+                          OnQueue="@(playable ? QueueAsync : null)" QueueFold="1"
+                          From="@HeadMenu.FirstStep(getting && playable && Auth.May(UserPermissions.Request) ? 2 : null,
+                                                    _artist.InLibrary && Auth.May(UserPermissions.Read) ? 3 : null,
+                                                    playable && Auth.May(UserPermissions.Listen) ? 1 : null,
+                                                    Auth.May(UserPermissions.Listen) ? (!getting || !playable ? 2 : !_artist.InLibrary ? 3 : 0) : null,
+                                                    Auth.May(UserPermissions.Settings) || _artist.InLibrary && Auth.May(UserPermissions.Format) ? 0 : null)">
                     @if (Auth.May(UserPermissions.Listen))
                     {
                         <button type="button" role="menuitem" class="@HeadMenu.Fold(!getting || !playable ? 2 : !_artist.InLibrary ? 3 : 0)"
