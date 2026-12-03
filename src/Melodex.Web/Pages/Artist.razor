@@ -242,7 +242,7 @@ else
     // What the bar counts, as the Library tile says it.
     private string Counted => string.Join(" · ", new[]
     {
-        $"{Owned} owned",
+        $"{Owned} of {Owned + Missing} owned",
         Missing > 0 ? $"{Missing} missing" : null,
         Partial > 0 ? $"{Partial} partly owned" : null,
         Covered > 0 ? $"{Covered} covered" : null,
