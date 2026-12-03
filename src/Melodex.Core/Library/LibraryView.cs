@@ -501,7 +501,8 @@ public sealed partial class LibraryView(MelodexDbContext db, SettingsService set
             .OrderBy(et => et.Edition.Album.FirstReleaseDate ?? "9999").ThenBy(et => et.Edition.Album.Title).ThenBy(et => et.Edition.ReleaseDate ?? "9999")
             .Select(et => new TrackAppearance(et.Edition.AlbumId, et.Edition.Album.Title, et.Edition.Album.Type, et.EditionId, et.Edition.Title,
                 et.Edition.ReleaseDate, et.Edition.Country, et.Disc, et.Number, et.Title, filed.Contains(et.EditionId),
-                albums.GetValueOrDefault(et.Edition.AlbumId)?.Status ?? AlbumStatus.Missing, albums.GetValueOrDefault(et.Edition.AlbumId)?.PartlyCovered == true))
+                albums.GetValueOrDefault(et.Edition.AlbumId)?.Status ?? AlbumStatus.Missing, albums.GetValueOrDefault(et.Edition.AlbumId)?.PartlyCovered == true,
+                albums.GetValueOrDefault(et.Edition.AlbumId)?.CoverUrl ?? CoverUrl(et.Edition.AlbumId, null)))
             .ToList();
         // A cover chosen for the song itself, else its edition's.
         var cover = await db.Artwork.AnyAsync(a => a.EntityKind == EntityKind.Track && a.EntityId == id && a.Chosen, ct)

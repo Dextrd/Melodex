@@ -178,6 +178,22 @@ public sealed class FormatTests(RequestFixture fixture)
         var play = (await Api.GetPlayInfoAsync(quiet.TrackId!.Value))!;
         Assert.Equal(Tag(0, "replaygain_track_gain"), play.Gain!.TrackGain!.Value, 0.01);
         Assert.Equal(Tag(0, "replaygain_album_gain"), play.Gain.AlbumGain!.Value, 0.01);
+
+        // A song alone, without a gain, gets its own, and leaves its album's as it was. (Its audio isn't changed for this:
+        // ffmpeg drops ReplayGain tags as it copies the rest, which would take the album's with it.)
+        using (var scope = fixture.Factory.Services.CreateScope())
+            await scope.ServiceProvider.GetRequiredService<MelodexDbContext>().LibraryFiles.Where(f => f.Id == quiet.Id)
+                .ExecuteUpdateAsync(u => u.SetProperty(f => f.TrackGain, (double?)null));
+        task = await WaitAsync(await Api.StartReplayGainAsync(new StartReplayGain(new FormatScope(FormatScopeKind.Track, quiet.TrackId!.Value))));
+        Assert.True(task.State == TaskState.Succeeded, task.Error ?? task.Progress);
+        var alone = fixture.Importer.Formats.Last().Files.Single();
+        Assert.Equal(quiet.Path, alone.Path);
+        Assert.Equal(2, double.Parse(alone.Tags["replaygain_track_gain"], System.Globalization.CultureInfo.InvariantCulture), 0.5);
+        Assert.False(alone.Tags.ContainsKey("replaygain_album_gain"));
+        Assert.False(alone.Tags.ContainsKey("replaygain_album_peak"));
+        var after = (await Api.GetPlayInfoAsync(quiet.TrackId!.Value))!;
+        Assert.Equal(2, after.Gain!.TrackGain!.Value, 0.5);
+        Assert.Equal(play.Gain.AlbumGain!.Value, after.Gain.AlbumGain!.Value, 0.01);
     }
 
     // Replaces a file's audio with a few seconds of a 997 Hz tone at the given peak, in both channels.

@@ -50,13 +50,19 @@ public sealed class ReplayGainTask(
     {
         var job = JsonSerializer.Deserialize<Job>(task.PayloadJson!, MelodexJson.Options)!;
         var playback = await settings.GetPlaybackAsync(ct);
+        // A song alone (#251) gets only its own gain: its album's needs the whole album, so it's left as it is.
+        var songAlone = job.Scope.Kind == FormatScopeKind.Track;
         var files = await Files(db, job.Scope)
             .OrderBy(f => f.EditionId).ThenBy(f => f.Path)
-            .Select(f => new { f.Id, f.Path, f.EditionId, AlbumId = f.Edition != null ? f.Edition.AlbumId : (Guid?)null, Has = f.TrackGain != null && (f.EditionId == null || f.AlbumGain != null) })
+            .Select(f => new
+            {
+                f.Id, f.Path, f.EditionId, AlbumId = f.Edition != null ? f.Edition.AlbumId : (Guid?)null,
+                Has = f.TrackGain != null && (songAlone || f.EditionId == null || f.AlbumGain != null),
+            })
             .ToListAsync(ct);
         // An album whose songs all have it already is left as it is, unless the settings say to work it out again. One
         // that's gained a song is done again whole, as its album gain changes.
-        var albums = files.GroupBy(f => f.EditionId is { } edition ? edition.ToString() : f.Id.ToString()).ToList();
+        var albums = files.GroupBy(f => f.EditionId is { } edition && !songAlone ? edition.ToString() : f.Id.ToString()).ToList();
         var todo = albums.Where(a => playback.RedoGains || a.Any(f => !f.Has)).ToList();
         var total = todo.Sum(a => a.Count());
         var root = Path.GetFullPath(options.Value.LibraryPath);
@@ -101,16 +107,23 @@ public sealed class ReplayGainTask(
             }
 
             // An album's songs together, as one; a song on no album has no album gain.
-            var onAlbum = album.First().EditionId is not null;
+            var onAlbum = album.First().EditionId is not null && !songAlone;
             var albumLoudness = onAlbum ? Loudness.Of(measured.SelectMany(m => m.Loudness.Blocks)) : null;
             var albumPeak = measured.Max(m => m.Loudness.Peak);
-            var request = new FormatRequest(measured.Select(m => new FormatFile(m.Path, new Dictionary<string, string>
+            var request = new FormatRequest(measured.Select(m =>
             {
-                ["replaygain_track_gain"] = Number(playback.LoudnessTarget - m.Loudness.Integrated!.Value),
-                ["replaygain_track_peak"] = Peak(m.Loudness.Peak),
-                ["replaygain_album_gain"] = albumLoudness is { } l ? Number(playback.LoudnessTarget - l) : "",
-                ["replaygain_album_peak"] = albumLoudness is null ? "" : Peak(albumPeak),
-            }, null, false)).ToList(), new Dictionary<string, FormatArtwork>(), null);
+                var tags = new Dictionary<string, string>
+                {
+                    ["replaygain_track_gain"] = Number(playback.LoudnessTarget - m.Loudness.Integrated!.Value),
+                    ["replaygain_track_peak"] = Peak(m.Loudness.Peak),
+                };
+                if (!songAlone)
+                {
+                    tags["replaygain_album_gain"] = albumLoudness is { } l ? Number(playback.LoudnessTarget - l) : "";
+                    tags["replaygain_album_peak"] = albumLoudness is null ? "" : Peak(albumPeak);
+                }
+                return new FormatFile(m.Path, tags, null, false);
+            }).ToList(), new Dictionary<string, FormatArtwork>(), null);
             foreach (var m in measured)
                 Show(m.Id, m.Path, TaskRowState.Working, "Writing");
             FormatResult result;

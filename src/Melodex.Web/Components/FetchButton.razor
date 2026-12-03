@@ -30,7 +30,7 @@ else
     }
     else
     {
-        <IconButton Icon="get" Large="Large" Label="@(Large ? Label : null)" Title="@(ScanStatus.Reading ? WaitHint : Hint ?? Label)" Disabled="@(_busy || ScanStatus.Reading)" OnClick="GetAsync" />
+        <IconButton Icon="@Icon" Class="@ButtonClass" Large="Large" Label="@(Large && !IconOnly ? Label : null)" Title="@(ScanStatus.Reading ? WaitHint : Hint ?? Label)" Disabled="@(_busy || ScanStatus.Reading)" OnClick="GetAsync" />
     }
 }
 @if (_error is not null)
@@ -48,6 +48,15 @@ else
 
     /// <summary>As big as a page head's other buttons, with its label.</summary>
     [Parameter] public bool Large { get; set; }
+
+    /// <summary>Only its icon, even large, with the label as its tooltip (#251).</summary>
+    [Parameter] public bool IconOnly { get; set; }
+
+    /// <summary>Its icon, when it isn't the primary button.</summary>
+    [Parameter] public string Icon { get; set; } = "get";
+
+    /// <summary>The button's own class, such as the step of folding that puts it in its row's menu (#251).</summary>
+    [Parameter] public string? ButtonClass { get; set; }
 
     /// <summary>False where asking for it is in a menu among the other actions: only how it's going shows here.</summary>
     [Parameter] public bool Button { get; set; } = true;

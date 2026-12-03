@@ -3,7 +3,7 @@
 
 @* A star for a song, album or artist you have (#7): yours, and the same in Subsonic players. *@
 @{ var starred = Marks.IsStarred(Kind, Id); }
-<IconButton Icon="@(starred ? "starred" : "star")" On="starred" Large="Large" Label="@(Labelled ? starred ? "Starred" : "Star" : null)"
+<IconButton Icon="@(starred ? "starred" : "star")" Class="@Class" On="starred" Large="Large" Label="@(Labelled ? starred ? "Starred" : "Star" : null)"
             Title="@(starred ? $"Take the star off this {What}" : $"Star this {What}: it's in Starred on the Library page, and in Subsonic players")"
             OnClick="() => Marks.StarAsync(Kind, Id, !starred)" />
 
@@ -16,6 +16,8 @@
     [Parameter] public bool Large { get; set; }
 
     [Parameter] public bool Labelled { get; set; }
+
+    [Parameter] public string? Class { get; set; }
 
     private string What => Kind.ToString().ToLowerInvariant();
 

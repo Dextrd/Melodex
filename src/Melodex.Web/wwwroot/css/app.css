@@ -319,7 +319,7 @@ label { display: inline-flex; align-items: center; gap: .4rem; }
 .badge.quality-chip.low { color: var(--missing); background: var(--missing-bg); }
 .badge.quality-chip.good { color: var(--partial); background: var(--partial-bg); }
 .badge.quality-chip.lossless { color: var(--owned); background: var(--owned-bg); }
-.badge.quality-chip.hires { position: relative; overflow: hidden; color: #4a3200;
+.badge.quality-chip.hires { position: relative; clip-path: inset(0 round 999px); color: #4a3200;
     background: linear-gradient(135deg, #fff1a8 0%, #f2c94c 28%, #c9961a 55%, #f7dc6f 78%, #b8860b 100%);
     box-shadow: inset 0 0 0 1px rgba(122, 82, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .6); }
 .badge.quality-chip.hires::after { content: ""; position: absolute; inset: 0; pointer-events: none;
@@ -478,15 +478,77 @@ p.error { max-width: none; white-space: normal; }
 .page-head { display: flex; gap: 1rem; align-items: flex-end; }
 .page-head > .cover { width: 96px; flex: none; }
 /* Its details take the rest of the row, so a rating pushed right reaches the edge of the page. */
-.page-head > div:last-child { flex: 1; min-width: 0; }
+.page-head > div:last-child { flex: 1; min-width: 0; position: relative; }
+/* How much of an album or artist you have, as their Library tile shows it, beside the title with what it counts over it,
+   as long as that needs (#251). */
+.head-top { display: flex; align-items: flex-start; gap: 1rem; }
+.head-top > h1 { flex: 1; min-width: 0; }
+.head-meter { flex: none; margin-top: .35rem; display: flex; flex-direction: column; align-items: flex-end; gap: .35rem; }
+.head-meter-text { text-align: right; white-space: nowrap; }
+/* The bar keeps its size however long what it counts is. */
+.head-meter .tap-tip { display: block; width: 11rem; }
+.head-meter .tap-tip-target { display: block; width: 100%; }
+/* A badge among the words under a title sits centred on their letters, whatever the font: the line goes by its words'
+   baseline, and the badge's box hugs its capitals, so its padding centres it on them. */
+.head-info { align-items: baseline; }
+.head-info .badge { text-box: trim-both cap alphabetic; padding-block: .4rem; }
+/* An album's quality as a dot in the head's corner shows only on a phone, in place of the chip. */
+.head-dot { display: none; }
 /* On a phone, the artwork beside the title and what's under it, and the buttons across the page below. */
 @media (max-width: 640px) {
     .page-head { display: grid; grid-template-columns: 88px minmax(0, 1fr); column-gap: .9rem; row-gap: .25rem; align-items: center; }
     .page-head > .cover { width: 88px; grid-row: 1 / span 2; align-self: start; }
     .page-head > div:last-child { display: contents; }
     .page-head > div:last-child > * { grid-column: 2; margin: 0; }
-    .page-head > div:last-child > .album-actions { grid-column: 1 / -1; margin-top: .6rem !important; }
+    .page-head > div:last-child > .album-actions { grid-column: 1 / -1; margin-top: .6rem !important; order: 2; }
+    /*
+        An album's, artist's or song's: the title, what's under it, and how much you have as a bar across, stacked up from
+        the foot of the artwork, so the bar's foot is level with its. What the bar counts is said when it's tapped; where
+        the facts are from is in the "more" menu; whether it's owned is the bar's to say; and an album's quality is a dot
+        in the corner (#251).
+    */
+    .page-head:has(.head-info) { grid-template-rows: 1fr auto auto auto auto; align-items: end; }
+    .page-head:has(.head-info) > .cover { grid-row: 1 / 5; }
+    .page-head:has(.head-info) h1 { grid-row: 2; line-height: 1.15; }
+    .page-head:has(.head-info) .head-info { grid-row: 3; }
+    .page-head:has(.head-info) > div:last-child > .album-actions { grid-row: 5; }
+    .page-head > div:last-child > .head-top { display: contents; }
+    .head-top > * { grid-column: 2; margin: 0; }
+    .head-top > .head-meter { min-width: 0; grid-row: 4; align-items: stretch; }
+    .head-meter .tap-tip { width: auto; }
+    .head-meter-text, .head-info .ids, .head-info .head-status, .head-info .head-quality { display: none; }
+    /* What's under the title, a line each as it wraps, cut short rather than spilling over. */
+    .head-info { row-gap: .15rem; }
+    .head-info > * { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .page-head:has(.head-dot .quality-dot) { position: relative; }
+    .page-head:has(.head-dot .quality-dot) h1 { padding-right: 1.1rem; }
+    .head-dot { display: block; position: absolute; top: .65rem; right: 0; line-height: 0; }
+    .head-dot .quality-dot { margin: 0; width: .55rem; height: .55rem; }
+    /* Owned, all or missing across the page. */
+    .page-head + .toolbar > .segmented.ownership { flex: 1; }
+    .page-head + .toolbar > .ownership-busy:not(.on) { display: none; }
 }
+/* What a small thing says more of when tapped (#251): the bar's key, under it. */
+.tap-tip { position: relative; display: inline-block; }
+.tap-tip-target { font: inherit; color: inherit; background: none; border: none; padding: .45rem 0; margin: -.45rem 0; cursor: pointer; text-align: inherit; }
+.tap-tip-pop {
+    position: absolute; top: calc(100% + .4rem); right: 0; z-index: 31; padding: .6rem .75rem; width: max-content; max-width: min(18rem, 80vw);
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / .3);
+}
+.tap-tip-pop .legend { flex-direction: column; gap: .4rem; margin: 0; }
+/* Rows of buttons that fold into their menu as they narrow (fold.js, #251): the steps taken hide what they fold away, and
+   show what stands in for it. A row too wide even then wraps. */
+.fold-bar { flex-wrap: nowrap; min-width: 0; min-inline-size: 0; }
+.fold-bar > *, .fold-bar .lyrics-actions > * { flex-shrink: 0; }
+.fold-bar .lyrics-actions { flex-wrap: nowrap; }
+.fold-bar[data-wrap], .fold-bar[data-wrap] .lyrics-actions { flex-wrap: wrap; }
+.fold-bar[data-folded="1"] .fold-1, .fold-bar[data-folded="2"] :is(.fold-1, .fold-2),
+.fold-bar[data-folded="3"] :is(.fold-1, .fold-2, .fold-3) { display: none !important; }
+.fold-bar:not([data-folded="1"], [data-folded="2"], [data-folded="3"]) .unfold-1,
+.fold-bar:not([data-folded="2"], [data-folded="3"]) .unfold-2,
+.fold-bar:not([data-folded="3"]) .unfold-3 { display: none !important; }
+/* What only a phone's "more" menu has. */
+@media (min-width: 641px) { .menu .phone-only { display: none !important; } }
 /* A list straight under a page's head keeps clear of its buttons. */
 .page-head + .card, .page-head + .notice + .card, .page-head + .error + .card { margin-top: 1rem; }
 .crumbs { margin-bottom: .35rem; }
@@ -1835,8 +1897,6 @@ input[type=search]:disabled { opacity: .6; }
 .lyrics-preview { max-height: 14rem; overflow: auto; margin: 0; padding: .5rem .7rem; border-top: 1px solid var(--border); }
 @media (max-width: 640px) {
     .lyrics-rows.timed .lyrics-row { grid-template-columns: 4.6rem minmax(0, 1fr) auto auto; }
-    .lyrics-actions .icon-button > span:not(.spinner) { display: none; }
-    .lyrics-actions .icon-button:has(span:not(.spinner)) { padding: 0; }
 }
 
 /* Playlists' folders as squares: the folder icon, or a picture of the folder's own; and the way back up. */
@@ -1846,6 +1906,10 @@ input[type=search]:disabled { opacity: .6; }
 
 /* Moving a song in a playlist: the "more" button and its menu. */
 .queue-menu, .song-menu { position: relative; display: inline-flex; vertical-align: middle; }
+/* A row's "more" menu with nothing in it until the row folds (HeadMenu.From), but on a phone where it has where the
+   page's facts are from. */
+.fold-bar .unfold-9 { display: none !important; }
+@media (max-width: 640px) { .fold-bar .song-menu.head-menu.has-sources { display: inline-flex !important; } }
 .song-menu .menu { text-align: left; }
 .song-menu .menu .menu-note { padding: .45rem .7rem; max-width: 16rem; white-space: normal; }
 /* A song's row opens its menu when held on a touch screen, rather than the system's own. */

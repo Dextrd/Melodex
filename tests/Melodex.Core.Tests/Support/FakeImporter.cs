@@ -147,11 +147,13 @@ public sealed class FakeImporter(string stagingRoot, string libraryRoot) : IImpo
     private static void WriteGains(string path, IReadOnlyDictionary<string, string> tags)
     {
         using var file = TagLib.File.Create(path);
-        double Value(string field) => tags[field] == "" ? double.NaN : double.Parse(tags[field], System.Globalization.CultureInfo.InvariantCulture);
-        file.Tag.ReplayGainTrackGain = Value("replaygain_track_gain");
-        file.Tag.ReplayGainTrackPeak = Value("replaygain_track_peak");
-        file.Tag.ReplayGainAlbumGain = Value("replaygain_album_gain");
-        file.Tag.ReplayGainAlbumPeak = Value("replaygain_album_peak");
+        // As the worker does, only those sent: a song done alone leaves its album's gain as it was.
+        double Value(string field, double was) => !tags.TryGetValue(field, out var value) ? was
+            : value == "" ? double.NaN : double.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
+        file.Tag.ReplayGainTrackGain = Value("replaygain_track_gain", file.Tag.ReplayGainTrackGain);
+        file.Tag.ReplayGainTrackPeak = Value("replaygain_track_peak", file.Tag.ReplayGainTrackPeak);
+        file.Tag.ReplayGainAlbumGain = Value("replaygain_album_gain", file.Tag.ReplayGainAlbumGain);
+        file.Tag.ReplayGainAlbumPeak = Value("replaygain_album_peak", file.Tag.ReplayGainAlbumPeak);
         file.Save();
     }
 

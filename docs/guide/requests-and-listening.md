@@ -2,8 +2,9 @@
 
 ## Asking for music
 
-Press the download button beside a missing track or album, **Get album** or **Get missing tracks** on an album, or
-**Get everything missing** on an artist, to request it. Each request searches all your retrieval plugins at once:
+Press the download button beside a missing track or album, the one at the top of an album's page (**Get album**, or
+**Get missing tracks**), or **Get everything missing** at the top of an artist's (its download arrow over two lines), to
+request it. Each request searches all your retrieval plugins at once:
 
 1. Each plugin searches its source and offers candidates, saying what quality each is.
 2. Melodex tries the best first, whichever plugin it's from: the right song, in the quality your
@@ -154,6 +155,19 @@ An album goes on as one entry, so getting it from there gets the whole album.
 
 Play, queue and skip from any album, artist or track. While something's playing, the queue button asks where: **Play
 next**, straight after the song playing, or at the end. Songs you don't have are fetched as the queue reaches them.
+**Play** on an artist's page plays the releases it shows, in the page's order: with **Owned** chosen, only the songs you
+have; otherwise the rest too, fetched to listen to.
+
+The top of an album's, artist's or song's page has one big button, **Play** (or **Listen now**, for one you don't have),
+then three small ones that say what they do when you point at them: getting it while some is missing (or adding it to a
+playlist, or its radio), its star, and adding it to the queue. Everything else is in **⋯**, and its rating is on the
+right. As the page narrows, the small buttons move into **⋯** one by one: the queue first, then the star last. A song's
+**Lyrics** and **File** sections put all their buttons into a **⋯** of their own when they don't fit beside the title
+with their names.
+
+How much of an album or artist you have is a bar in the top corner of its page, with what it counts, as its Library tile
+shows it. On a phone, the bar runs level with the foot of the artwork and says what it counts when tapped, an album's
+quality is a dot in the corner of its page's top, and where its facts come from is under **⋯ → Sources**.
 
 Each song you play goes into your [history](library.md#history) once it's played for half its length or four
 minutes, and on to ListenBrainz or Last.fm if you've linked them.
@@ -191,8 +205,8 @@ top. Escape closes it. The volume and whether the visualiser shows are kept in t
 
 ### Radio
 
-**Radio** plays songs like a song, album, artist or playlist without end. Start one from the radio button on its page,
-or **Start radio** in the **⋯** menu of any song or album, in a list or in the queue. It replaces the queue, starts
+**Radio** plays songs like a song, album, artist or playlist without end. Start one from **Start radio** in the **⋯** menu
+at the top of its page, or in the **⋯** menu of any song or album, in a list or in the queue. It replaces the queue, starts
 with the song it's started from, and keeps a few songs queued ahead as it plays.
 
 The songs come from the [discovery plugins](plugins.md#discovery), as **Similar songs** do, and from your library:

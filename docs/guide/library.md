@@ -13,8 +13,8 @@ need the whole page stay greyed until it's there, and while MusicBrainz is still
 
 ## Stars and ratings
 
-Star a song, album or artist you have from its page, or from **⋯** wherever it's listed, and rate songs and albums 1 to
-5 on their pages; choose the rating they have to take it away. The star beside the Library page's filter shows only
+Star a song, album or artist you have from its page, or from **⋯** wherever it's listed, and rate songs, albums and
+artists 1 to 5 on their pages; choose the rating they have to take it away. The star beside the Library page's filter shows only
 what you've starred, in each view, and **Your rating** sorts albums and tracks by your ratings. Everyone has their
 own, and they're the same in [Subsonic players](subsonic-players.md).
 
@@ -215,8 +215,9 @@ at the end. Over a whole library, it's best to format when nobody's listening.
 
 **Even volume** works out how loud each song is, and each album as a whole, and writes it into the files as
 ReplayGain, which Melodex's [player](requests-and-listening.md#even-volume), most Subsonic players and media servers
-use to play everything at about the same volume. It's under **Tools → Maintenance** for the whole library, and on each artist and
-album page. Like formatting, it only writes files matched to the catalogue, and asks before it starts; Activity shows
+use to play everything at about the same volume. It's under **Tools → Maintenance** for the whole library, on each artist and
+album page, and in a song's **File** section. A song done alone gets only its own gain: its album's needs the whole
+album, so it stays as it is. Like formatting, it only writes files matched to the catalogue, and asks before it starts; Activity shows
 each file and how loud it was. It takes a second or two a song, so a whole library takes a while.
 
 Loudness is measured as ReplayGain 2 does (EBU R128's way of hearing it), and each song is brought to -18 LUFS, which
