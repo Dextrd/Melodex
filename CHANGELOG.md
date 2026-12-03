@@ -4,6 +4,8 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+## [2.0.3] - 2026-12-03
+
 ### Added
 
 - **Import from Spotify** on the Tools page, from the copy of your account data Spotify sends you (no Spotify account
