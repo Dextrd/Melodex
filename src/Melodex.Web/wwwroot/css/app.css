@@ -483,9 +483,13 @@ p.error { max-width: none; white-space: normal; }
    as long as that needs (#251). */
 .head-top { display: flex; align-items: flex-start; gap: 1rem; }
 .head-top > h1 { flex: 1; min-width: 0; }
-.head-meter { flex: none; min-width: 11rem; margin-top: .35rem; display: flex; flex-direction: column; gap: .35rem; }
+.head-meter { flex: none; margin-top: .35rem; display: flex; flex-direction: column; align-items: flex-end; gap: .35rem; }
 .head-meter-text { text-align: right; white-space: nowrap; }
-.head-meter .tap-tip, .head-meter .tap-tip-target { display: block; width: 100%; }
+/* The bar keeps its size however long what it counts is. */
+.head-meter .tap-tip { display: block; width: 11rem; }
+.head-meter .tap-tip-target { display: block; width: 100%; }
+/* A badge among the words under a title sits a pixel high beside lower-case text: brought level with it. */
+.head-info .badge { position: relative; top: 1px; }
 /* An album's quality as a dot in the head's corner shows only on a phone, in place of the chip. */
 .head-dot { display: none; }
 /* On a phone, the artwork beside the title and what's under it, and the buttons across the page below. */
@@ -505,7 +509,8 @@ p.error { max-width: none; white-space: normal; }
     .page-head > div:last-child > .head-top { display: contents; }
     .head-top > * { grid-column: 2; margin: 0; }
     .head-top > h1 { grid-row: 1; line-height: 1.15; }
-    .head-top > .head-meter { min-width: 0; grid-row: 4; align-self: end; }
+    .head-top > .head-meter { min-width: 0; grid-row: 4; align-self: end; align-items: stretch; }
+    .head-meter .tap-tip { width: auto; }
     .page-head:has(.head-meter) > div:last-child > .album-actions { grid-row: 5; }
     .head-meter-text, .head-info .ids, .head-info .head-status, .head-info .head-quality { display: none; }
     /* What's under the title, a line each as it wraps, cut short rather than spilling over. */
