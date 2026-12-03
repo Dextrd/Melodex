@@ -504,7 +504,7 @@ p.error { max-width: none; white-space: normal; }
     .page-head:has(.head-meter) > .cover { grid-row: 1 / 5; }
     .page-head > div:last-child > .head-top { display: contents; }
     .head-top > * { grid-column: 2; margin: 0; }
-    .head-top > h1 { grid-row: 1; }
+    .head-top > h1 { grid-row: 1; line-height: 1.15; }
     .head-top > .head-meter { min-width: 0; grid-row: 4; align-self: end; }
     .page-head:has(.head-meter) > div:last-child > .album-actions { grid-row: 5; }
     .head-meter-text, .head-info .ids, .head-info .head-status, .head-info .head-quality { display: none; }

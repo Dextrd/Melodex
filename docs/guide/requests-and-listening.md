@@ -162,11 +162,12 @@ The top of an album's, artist's or song's page has one big button, **Play** (or 
 then three small ones that say what they do when you point at them: getting it while some is missing (or adding it to a
 playlist, or its radio), its star, and adding it to the queue. Everything else is in **⋯**, and its rating is on the
 right. As the page narrows, the small buttons move into **⋯** one by one: the queue first, then the star last. A song's
-**Lyrics** and **File** sections do the same with their buttons when they don't fit beside the title.
+**Lyrics** and **File** sections put all their buttons into a **⋯** of their own when they don't fit beside the title
+with their names.
 
 How much of an album or artist you have is a bar in the top corner of its page, with what it counts, as its Library tile
 shows it. On a phone, the bar runs level with the foot of the artwork and says what it counts when tapped, an album's
-quality is a dot in its artwork's corner, and where its facts come from is under **⋯ → Sources**.
+quality is a dot in the corner of its page's top, and where its facts come from is under **⋯ → Sources**.
 
 Each song you play goes into your [history](library.md#history) once it's played for half its length or four
 minutes, and on to ListenBrainz or Last.fm if you've linked them.

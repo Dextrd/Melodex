@@ -14,10 +14,11 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 - Tidier tops on album, artist and song pages: one big **Play** (or **Listen now**), three small buttons (getting it
   while some is missing, its star, adding it to the queue) and **⋯** for the rest, with its rating on the right. As the
-  page narrows, the small buttons move into **⋯** one by one, and a song's **Lyrics** and **File** sections do the same.
+  page narrows, the small buttons move into **⋯** one by one, and a song's **Lyrics** and **File** sections put their
+  buttons into a **⋯** of their own when they don't fit with their names.
   An artist's page has **Play**, for the releases it shows in order, and a rating. Album and artist pages show how much
   of them you have in the corner, with what it counts, as their Library tiles do; on a phone the bar is level with the
-  foot of the artwork and says what it counts when tapped, an album's quality is a dot on its artwork, and where its
+  foot of the artwork and says what it counts when tapped, an album's quality is a dot in the corner, and where its
   facts come from is under **⋯ → Sources**. Owned / All / Missing spans a phone's width, and the lyrics badge is
   shorter. A song's **On N albums** shows each album's cover, and its **File** section has **Even volume** for that song
   alone, which leaves its album's gain as it is (#251).
