@@ -319,7 +319,7 @@ label { display: inline-flex; align-items: center; gap: .4rem; }
 .badge.quality-chip.low { color: var(--missing); background: var(--missing-bg); }
 .badge.quality-chip.good { color: var(--partial); background: var(--partial-bg); }
 .badge.quality-chip.lossless { color: var(--owned); background: var(--owned-bg); }
-.badge.quality-chip.hires { position: relative; overflow: hidden; color: #4a3200;
+.badge.quality-chip.hires { position: relative; overflow: clip; color: #4a3200;
     background: linear-gradient(135deg, #fff1a8 0%, #f2c94c 28%, #c9961a 55%, #f7dc6f 78%, #b8860b 100%);
     box-shadow: inset 0 0 0 1px rgba(122, 82, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .6); }
 .badge.quality-chip.hires::after { content: ""; position: absolute; inset: 0; pointer-events: none;
