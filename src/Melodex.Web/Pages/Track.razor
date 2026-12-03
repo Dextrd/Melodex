@@ -71,7 +71,7 @@ else
                 <a href="artists/@track.ArtistId">@track.ArtistCredit</a>
                 @if (track.DurationSeconds is not null) { <span>@Format.Duration(track.DurationSeconds)</span> }
                 <StatusBadge Track="@(owned ? TrackStatus.Owned : track.Ignored ? TrackStatus.Ignored : TrackStatus.Missing)" />
-                @if (track.Genres.Count > 0) { <span>@string.Join(", ", track.Genres)</span> }
+                <GenreList Genres="track.Genres" />
                 <ProviderIds Ids="track.Ids" Entity="recording" />
             </div>
             @*

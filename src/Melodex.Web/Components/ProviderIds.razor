@@ -1,8 +1,13 @@
-@* Lists provider IDs, linking MusicBrainz and Deezer ones. *@
+@*
+    Lists provider IDs, linking MusicBrainz and Deezer ones. One of each kind shows at first; a song released many times can
+    have a handful of ISRCs, so the rest wait behind "+N more" and the line stays short (#277).
+*@
 @if (Ids.Count > 0)
 {
+    var shown = _all ? Ids : Ids.DistinctBy(id => id.Provider).ToList();
+    var more = Ids.Count - shown.Count;
     <div class="ids">
-        @foreach (var id in Ids)
+        @foreach (var id in shown)
         {
             @if (id.Provider == Providers.MusicBrainz && Entity is not null)
             {
@@ -17,6 +22,15 @@
                 <span><code>@id.Provider</code> @id.Value</span>
             }
         }
+        @if (more > 0)
+        {
+            <button type="button" class="link small" title="@string.Join(", ", Ids.Except(shown).Select(id => $"{id.Provider} {id.Value}"))"
+                    @onclick="() => _all = true">+@more more</button>
+        }
+        else if (_all && Ids.Count > Ids.Select(id => id.Provider).Distinct().Count())
+        {
+            <button type="button" class="link small" @onclick="() => _all = false">Fewer</button>
+        }
     </div>
 }
 
@@ -25,6 +39,17 @@
 
     /// <summary>MusicBrainz entity path: artist, release-group, release or recording.</summary>
     [Parameter] public string? Entity { get; set; }
+
+    private bool _all;
+    private IReadOnlyList<ProviderId>? _shownFor;
+
+    // Another page's IDs start folded again.
+    protected override void OnParametersSet()
+    {
+        if (_shownFor is not null && !_shownFor.SequenceEqual(Ids))
+            _all = false;
+        _shownFor = Ids;
+    }
 
     // A Deezer album is both the album and its one edition.
     private string? DeezerEntity => Entity switch

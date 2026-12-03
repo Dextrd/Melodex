@@ -23,6 +23,13 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
   shorter. A song's **On N albums** shows each album's cover, and its **File** section has **Even volume** for that song
   alone, which leaves its album's gain as it is (#251).
 
+### Fixed
+
+- Song, album and artist pages show three genres and one ID of each kind, with the rest behind **+N more**, so a song
+  tagged with a dozen genres or released under many ISRCs no longer pushes the top bar out of shape (#277).
+- The settings pages' list of tabs scrolls by itself when the window is too short for it, or the player covers its end, so its
+  last tabs can be reached (#279).
+
 ## [2.0.2] - 2026-12-01
 
 ### Added
