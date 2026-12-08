@@ -127,14 +127,24 @@ public static class UpgradeEndpoints
             .Produces(StatusCodes.Status204NoContent).Produces(StatusCodes.Status404NotFound);
 
         api.MapPost("/library/files/{id:guid}/replace", async (Guid id, HttpContext http, Upgrades service, Requests.RequestService requests, CancellationToken ct) =>
-                await service.AskToReplaceAsync(id, Caller.Of(http).Requester, ct) is { } request
-                    ? Results.Accepted(null, await requests.ToInfoAsync(request, ct))
-                    : Results.NotFound())
+            {
+                try
+                {
+                    return await service.AskToReplaceAsync(id, Caller.Of(http).Requester, ct) is { } request
+                        ? Results.Accepted(null, await requests.ToInfoAsync(request, ct))
+                        : Results.NotFound();
+                }
+                catch (CantReplaceException e)
+                {
+                    return Results.Problem(e.Message, statusCode: StatusCodes.Status409Conflict, title: "Can't replace it");
+                }
+            })
             .WithTags("Library").RequireScope(Scopes.Request).WithName("ReplaceFile")
             .WithSummary("Fetch a new file for a matched song in place of this one, better or not, passing over the one you have: for a song "
                          + "fetched as the wrong recording. The song keeps its place in the library and in playlists, and the old file is held "
-                         + "or deleted as upgrades' are. Returns the request, or the one going for the song already.")
-            .Produces<RequestInfo>(StatusCodes.Status202Accepted).Produces(StatusCodes.Status404NotFound);
+                         + "or deleted as upgrades' are. Returns the request, or the one going for the song already. A song on no album in the "
+                         + "catalogue can't be replaced, as a better copy would have nowhere to go.")
+            .Produces<RequestInfo>(StatusCodes.Status202Accepted).Produces(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
 
         return api;
     }
