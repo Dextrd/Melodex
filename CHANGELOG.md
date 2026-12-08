@@ -15,10 +15,11 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
   lists used to be worked out again after every pause in writing. After one is slow to work out, they now all rest for
   twice as long before the next time, up to two minutes, and pages get the last lists at once meanwhile. The log says
   how long they wait. The album list, and album and song pages, are also quicker to work out (#287).
-- **The Library's artist list and Missing are quicker to work out** on a big library, about 40% on a test library of
-  2,000 artists. Unless a kind of release is shown for new songs only, the albums you don't have are counted in the
-  database rather than every song of every one read, and albums and editions are read straight from the database
-  (#332).
+- **The Library's artist list and Missing are quicker to work out** on a big library: on a test library of 2,000
+  artists, the artist list takes about a quarter of the time it did and Missing about half. Unless a kind of release
+  is shown for new songs only, the albums you don't have are counted in the database rather than every song of every
+  one read, the artist list skips the editions of albums it can tell are missing without them, and albums and
+  editions are read straight from the database (#332).
 
 ## [2.0.5] - 2026-12-08
 
