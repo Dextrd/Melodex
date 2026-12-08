@@ -17,6 +17,10 @@ its songs in your library.
 
 A song that leaves your library stays in the playlist, greyed out, so it's there again if the song comes back.
 
+A song counts as in your library when you have it on another album as a different recording with the same ISRC, such
+as the original of a song on a compilation, as its album's page shows it as **Covered**. It plays that file, and is
+sent to the media server and exported as it.
+
 A playlist can also be made from a list of songs: an M3U playlist, a CSV, or lines you paste. See
 [importing from a list](tools.md#importing-from-a-list), or by keeping a [mix](library.md#for-you). Songs from it that
 you don't have hold their places, greyed out, until they arrive. Their covers count toward the playlist's picture, and

@@ -2,7 +2,9 @@ using Microsoft.EntityFrameworkCore;
 using Melodex.Contracts.Catalogue;
 using Melodex.Contracts.Plugins.Index;
 using Melodex.Core.Data;
+using Melodex.Core.Library;
 using Melodex.Core.Plugins;
+using Melodex.Core.Requests;
 
 namespace Melodex.Core.Catalogue;
 
@@ -599,6 +601,59 @@ public sealed class CatalogueService(MelodexDbContext db, IndexPlugins indexPlug
         await ImportAlbumAsync(detail.Album, null, ct);
         await ImportEditionsAsync(album, detail.Editions, ct);
         await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// The most albums <see cref="LoadAlbumsOfTrackAsync"/> loads for one track: a recording on many compilations would
+    /// otherwise load every one of them.
+    /// </summary>
+    public const int TrackAlbumsToLoad = 3;
+
+    /// <summary>
+    /// Loads the editions of the albums a track is on, for a track Melodex knows on no edition yet, such as a search
+    /// result's: saving one adds its album but not the album's editions. Each catalogue with an ID for the recording is
+    /// asked which albums it's on; the album search showed is among them. The artist's own albums are loaded first,
+    /// then ones that aren't compilations, albums before EPs and singles, earliest first. It stops at the first album
+    /// that lists the track, and loads at most <see cref="TrackAlbumsToLoad"/>. True when the track is on an edition now.
+    /// </summary>
+    public async Task<bool> LoadAlbumsOfTrackAsync(Guid trackId, CancellationToken ct)
+    {
+        if (await db.Tracks.FindAsync([trackId], ct) is not { } track)
+            return false;
+        var trackIds = await ProviderIdsAsync(EntityKind.Track, trackId, ct);
+        var artistIds = await ProviderIdsAsync(EntityKind.Artist, track.ArtistId, ct);
+        var artistName = TextMatch.NormaliseArtist((await db.Artists.FindAsync([track.ArtistId], ct))?.Name ?? track.ArtistCredit);
+        bool Own(IndexAlbum album) => artistIds.Contains(album.Artist.Id) || TextMatch.NormaliseArtist(album.Artist.Name) == artistName;
+
+        var loaded = 0;
+        var indexes = await IndexesAsync(ct);
+        for (var i = 0; i < indexes.Count && loaded < TrackAlbumsToLoad; i++)
+        {
+            if (indexes[i].Plugin is not IRecordingAlbums lookup || trackIds.FirstOrDefault(p => p.Provider == indexes[i].Provider) is not { } recording)
+                continue;
+            IReadOnlyList<IndexAlbum> albums;
+            try
+            {
+                albums = await lookup.GetRecordingAlbumsAsync(recording.Value, ct);
+            }
+            // A gap-filling catalogue that isn't answering leaves the core catalogue's albums to stand on their own.
+            catch (Exception e) when (i > 0 && LibraryMatcher.IsUnavailable(e, ct))
+            {
+                continue;
+            }
+            foreach (var hit in albums
+                         .OrderBy(a => Own(a) ? 0 : 1)
+                         .ThenBy(a => a.SecondaryTypes.Count > 0)
+                         .ThenBy(a => a.Type switch { AlbumType.Album => 0, AlbumType.Ep => 1, AlbumType.Single => 2, _ => 3 })
+                         .ThenBy(a => RequestPlanner.DateKey(a.FirstReleaseDate), StringComparer.Ordinal)
+                         .Take(TrackAlbumsToLoad - loaded))
+            {
+                loaded++;
+                if (await GetAlbumAsync(hit.Id, ct) is not null && await db.EditionTracks.AnyAsync(et => et.TrackId == trackId, ct))
+                    return true;
+            }
+        }
+        return false;
     }
 
     private async Task ImportEditionsAsync(Album album, IReadOnlyList<IndexEdition> editions, CancellationToken ct)

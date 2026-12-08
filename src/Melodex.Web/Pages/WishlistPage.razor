@@ -72,10 +72,9 @@ else
                         <td class="num actions">
                             @if (Wishlist.CanFetch)
                             {
-                                <FetchButton Kind="item.Kind" Id="item.TargetId" EditionId="item.EditionId" Button="false">
+                                <FetchButton Kind="item.Kind" Id="item.TargetId" EditionId="item.EditionId" Button="false" Menu="Menu(item)">
                                     <IconButton Icon="listen" Requires="@UserPermissions.Listen" Title="Listen: fetch it to play now, without adding it to your library"
                                                 OnClick="() => ListenAsync(item)" />
-                                    @Menu(item)
                                 </FetchButton>
                             }
                             else

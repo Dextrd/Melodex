@@ -147,6 +147,7 @@ public sealed class Player : IAsyncDisposable
     private readonly IJSRuntime _js;
     private readonly ServerEvents _events;
     private readonly Preferences _prefs;
+    private readonly Notices _notices;
     private readonly List<PlayerEntry> _queue = [];
 
     // The queue in the order it was given, while it's shuffled, so turning shuffle off puts it back.
@@ -168,12 +169,13 @@ public sealed class Player : IAsyncDisposable
     // running on into the one it had next) is no longer news, or the queue would move on past the chosen song.
     private int _choosing;
 
-    public Player(MelodexClient api, IJSRuntime js, ServerEvents events, Preferences prefs)
+    public Player(MelodexClient api, IJSRuntime js, ServerEvents events, Preferences prefs, Notices notices)
     {
         _api = api;
         _js = js;
         _events = events;
         _prefs = prefs;
+        _notices = notices;
         events.Received += OnEvent;
         events.EnsureStarted();
         Changed += () => _ = SaveAsync();
@@ -211,6 +213,17 @@ public sealed class Player : IAsyncDisposable
     /// <summary>There's a song to go back to: the one playing, from its start, or the last one once the queue has run out (#241).</summary>
     public bool HasPrevious => _queue.Count > 0;
     public bool Playing { get; private set; }
+
+    /// <summary>
+    /// The song playing can't be heard yet (#309): it's still being fetched to listen to, being found, or its audio is
+    /// loading or has stopped to buffer. The players show it loading rather than paused.
+    /// </summary>
+    public bool Loading => Now is { Unplayable: false } now && (now.Waiting || _finding || _buffering);
+
+    // Its stream being asked for, before it's loaded; and its audio loading or buffering, as the script says.
+    private bool _finding;
+    private bool _buffering;
+
     public double Position { get; private set; }
     public double Duration { get; private set; }
 
@@ -410,18 +423,24 @@ public sealed class Player : IAsyncDisposable
             if (items.FirstOrDefault(i => i.TrackId == entry.TrackId) is { } item)
             {
                 entry.ListenId = item.Id;
-                entry.Update(item);
+                Update(entry, item);
+                // The song you're waiting on, picked from an album or a list, says it's being fetched as Listen now's do;
+                // the ones fetched ahead of it quietly (#309).
+                if (ReferenceEquals(entry, Now))
+                    Announce([item]);
             }
             else
             {
                 entry.Unplayable = true;
                 entry.Detail = "It couldn't be fetched.";
+                Failed(entry);
             }
         }
         catch (Exception e) when (e is HttpRequestException or MelodexApiException)
         {
             entry.Unplayable = true;
             entry.Detail = e.Message;
+            Failed(entry);
         }
         finally
         {
@@ -445,6 +464,7 @@ public sealed class Player : IAsyncDisposable
         try
         {
             var items = await _api.StartListeningAsync(new StartListen(RequestKind.Track, trackId, editionId));
+            Announce(items);
             var entries = items.Select(PlayerEntry.Listening).ToList();
             await (next ? AddAsync(entries) : PlayAsync(entries));
         }
@@ -462,6 +482,7 @@ public sealed class Player : IAsyncDisposable
         try
         {
             var items = await _api.StartListeningAsync(new StartListen(RequestKind.Track, trackId, editionId));
+            Announce(items);
             await AddAsync(items.Select(PlayerEntry.Listening).ToList(), next);
         }
         catch (MelodexApiException e)
@@ -614,6 +635,8 @@ public sealed class Player : IAsyncDisposable
             _queue.AddRange(rest);
             Current = 0;
         }
+        // Shown at once, loading if it's still to be fetched, rather than once the server's answered (#309).
+        TimeChanged?.Invoke();
         await StartAsync();
     }
 
@@ -818,7 +841,9 @@ public sealed class Player : IAsyncDisposable
             return;
         try
         {
-            entry.Update(await _api.AddListeningAsync(id));
+            var item = await _api.AddListeningAsync(id);
+            entry.Update(item);
+            Announced(item);
         }
         catch (MelodexApiException e)
         {
@@ -966,12 +991,18 @@ public sealed class Player : IAsyncDisposable
             {
                 var sourcing = SourceAsync(entry);
                 // Shown at its start while it's found, the song before stopped: left playing, quick skips each played a
-                // moment of a song passed by, whose own was found first.
-                if (!sourcing.IsCompleted && _audio is not null)
-                    await _audio.InvokeVoidAsync("hold", Meta(entry), entry.DurationSeconds);
+                // moment of a song passed by, whose own was found first. It's shown loading meanwhile, not paused (#309).
+                if (!sourcing.IsCompleted)
+                {
+                    _finding = true;
+                    TimeChanged?.Invoke();
+                    if (_audio is not null)
+                        await _audio.InvokeVoidAsync("hold", Meta(entry), entry.DurationSeconds);
+                }
                 var (url, mediaType, length) = await sourcing;
                 if (attempt != _starting)
                     return;
+                _finding = false;
                 Trace($"{entry.Title}: {(url is null ? "no stream" : "a stream")}{(entry.Waiting ? ", waiting" : "")}{(entry.Unplayable ? $", unplayable: {entry.Detail}" : "")}");
                 if (url is not null)
                 {
@@ -985,6 +1016,8 @@ public sealed class Player : IAsyncDisposable
                         _prepared = null;
                         Begin(entry, _resumeAt ?? 0);
                         await PlaybackAsync();
+                        // Loading until the script hears it can play, or that it's playing; it says at once if it's there already.
+                        _buffering = true;
                         await audio.InvokeVoidAsync("load", url, Meta(entry), length, Level(entry));
                         if (_visualising)
                             _ = WarmNextAsync();
@@ -1006,7 +1039,8 @@ public sealed class Player : IAsyncDisposable
                     if (_audio is not null)
                         await _audio.InvokeVoidAsync("hold", Meta(entry), entry.DurationSeconds);
                     Playing = false;
-                    _poll ??= new Timer(_ => _ = RefreshListeningAsync(), null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
+                    _buffering = false;
+                    Poll();
                     break;
                 }
                 if (Current + 1 >= _queue.Count)
@@ -1021,6 +1055,8 @@ public sealed class Player : IAsyncDisposable
         {
             if (_choosing == attempt)
                 _choosing = 0;
+            if (_starting == attempt)
+                _finding = false;
         }
         Changed?.Invoke();
     }
@@ -1101,7 +1137,8 @@ public sealed class Player : IAsyncDisposable
                     entry.Unplayable = true;
                     return (null, null, null);
                 }
-                entry.Update(item);
+                Update(entry, item);
+                Announced(item);
                 if (item.StreamUrl is not null)
                     return (item.StreamUrl, item.MediaType, entry.DurationSeconds = item.DurationSeconds ?? entry.DurationSeconds);
                 if (item.State != ListenNowState.InLibrary)
@@ -1134,6 +1171,7 @@ public sealed class Player : IAsyncDisposable
         _starting++;
         Current = -1;
         Playing = false;
+        _finding = _buffering = false;
         Position = Duration = 0;
         _length = null;
         StopPolling();
@@ -1193,7 +1231,7 @@ public sealed class Player : IAsyncDisposable
 
     private async Task RefreshListeningAsync()
     {
-        if (!_queue.Any(e => e.ListenId is not null && e.ListenState is not (ListenNowState.InLibrary or ListenNowState.Expired)))
+        if (_announcing.Count == 0 && !_queue.Any(e => e.ListenId is not null && e.ListenState is not (ListenNowState.InLibrary or ListenNowState.Expired)))
         {
             StopPolling();
             return;
@@ -1211,20 +1249,85 @@ public sealed class Player : IAsyncDisposable
         var wasWaiting = Now?.Waiting == true;
         foreach (var entry in _queue)
             if (entry.ListenId is { } id && byId.TryGetValue(id, out var item))
-                entry.Update(item);
-        if (!_queue.Any(e => e.ListenId is not null && e.Waiting))
+                Update(entry, item);
+        // One no longer listed can't be told of.
+        foreach (var id in _announcing.Keys.Where(id => !byId.ContainsKey(id)).ToList())
+            _announcing.Remove(id);
+        foreach (var item in items.Where(i => _announcing.ContainsKey(i.Id)))
+            Announced(item);
+        // Kept polling while anything's still on its way, in case events are down: a queue picked up here, whose song
+        // is still being fetched, wasn't polled for at all, and showed what it knew when it was picked up (#309).
+        if (_announcing.Count == 0 && !_queue.Any(e => e.ListenId is not null && e.Waiting))
             StopPolling();
+        else
+            Poll();
         if (wasWaiting && Now is { Waiting: false })
             await StartAsync();
         else
             Changed?.Invoke();
     }
 
+    private void Poll() => _poll ??= new Timer(_ => _ = RefreshListeningAsync(), null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
+
     private void StopPolling()
     {
         _poll?.Dispose();
         _poll = null;
     }
+
+    // ---- Listen now's notifications (#309) ----
+
+    // Songs asked for here to listen to and still being fetched, by their listen-now ID: each has a notification, which
+    // says so when it's ready or has failed.
+    private readonly Dictionary<Guid, ListenNowInfo> _announcing = [];
+
+    private static string NoticeKey(ListenNowInfo item) => $"listen:{item.Id}";
+
+    // To the request in Activity, flashed, as the other fetches' notifications are.
+    private static string NoticeHref(ListenNowInfo item) => $"activity/fetches?open={item.RequestId}";
+
+    /// <summary>Listen now asked for these: those that need fetching get a notification that says so.</summary>
+    private void Announce(IEnumerable<ListenNowInfo> items)
+    {
+        foreach (var item in items.Where(i => i.State is ListenNowState.Requested or ListenNowState.Fetching))
+        {
+            _announcing[item.Id] = item;
+            _notices.Show(new Notice(NoticeKey(item), NoticeKind.Download, item.Title, "Fetching to listen…", NoticeHref(item), "listen", item.CoverUrl));
+        }
+        if (_announcing.Count > 0)
+            Poll();
+    }
+
+    /// <summary>Its notification says it's ready, or that it failed, once it is; one still on its way is left as it is.</summary>
+    private void Announced(ListenNowInfo item)
+    {
+        if (!_announcing.ContainsKey(item.Id) || item.State is ListenNowState.Requested or ListenNowState.Fetching)
+            return;
+        _announcing.Remove(item.Id);
+        _notices.Show(item.State is ListenNowState.Failed or ListenNowState.Expired
+            ? FailedNotice(NoticeKey(item), item.Title, item.Detail, NoticeHref(item), item.CoverUrl)
+            : new Notice(NoticeKey(item), NoticeKind.Download, item.Title, "Ready to listen", NoticeHref(item), "listen", item.CoverUrl));
+    }
+
+    private static Notice FailedNotice(string key, string title, string? why, string? href, string? cover) =>
+        new(key, NoticeKind.Download, title, "Couldn't be fetched to listen to" + (why is { Length: > 0 } ? $": {why.TrimEnd('.')}" : ""),
+            href, "attention", cover, Failed: true);
+
+    /// <summary>
+    /// What the server says of a song in the queue fetched to listen to. The others fetched along with the one you're
+    /// waiting on come quietly, but one that fails says so, rather than being skipped without a word when it's reached.
+    /// </summary>
+    private void Update(PlayerEntry entry, ListenNowInfo item)
+    {
+        var was = entry.ListenState;
+        entry.Update(item);
+        if (item.State == ListenNowState.Failed && was != ListenNowState.Failed && !_announcing.ContainsKey(item.Id))
+            _notices.Show(FailedNotice(NoticeKey(item), item.Title, item.Detail, NoticeHref(item), item.CoverUrl));
+    }
+
+    /// <summary>A song in the queue that couldn't even be asked for: it says so.</summary>
+    private void Failed(PlayerEntry entry) =>
+        _notices.Show(FailedNotice($"listen:track:{entry.TrackId}", entry.Title, entry.Detail, null, entry.CoverUrl));
 
     // ---- From the audio element ----
 
@@ -1253,8 +1356,9 @@ public sealed class Player : IAsyncDisposable
         "toggle" => ToggleAsync(),
         "next" => HasNext ? NextAsync() : Task.CompletedTask,
         "previous" => PreviousAsync(),
-        "forward" when Now is not null && _resumeAt is null => SeekAsync(Math.Min(Position + 10, Math.Max(Duration - 1, 0))),
-        "back" when Now is not null && _resumeAt is null => SeekAsync(Math.Max(Position - 10, 0)),
+        // Not while it's loading, when the seek bar can't be used either (#309).
+        "forward" when Now is not null && _resumeAt is null && !Loading => SeekAsync(Math.Min(Position + 10, Math.Max(Duration - 1, 0))),
+        "back" when Now is not null && _resumeAt is null && !Loading => SeekAsync(Math.Max(Position - 10, 0)),
         "shuffle" => SetShuffleAsync(!Shuffle),
         "repeat" => CycleRepeatAsync(),
         _ => Task.CompletedTask,
@@ -1486,6 +1590,16 @@ public sealed class Player : IAsyncDisposable
     {
         Playing = playing;
         Changed?.Invoke();
+    }
+
+    /// <summary>The song's audio is loading or has stopped to buffer, or it's got enough to play (#309).</summary>
+    [JSInvokable]
+    public void OnLoading(bool loading)
+    {
+        if (_buffering == loading)
+            return;
+        _buffering = loading;
+        TimeChanged?.Invoke();
     }
 
     /// <summary>

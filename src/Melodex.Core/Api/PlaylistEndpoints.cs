@@ -47,11 +47,14 @@ public static class PlaylistEndpoints
             .WithSummary("Rename a folder of playlists, or with an empty new name take what's in it out of the folder.")
             .Produces(StatusCodes.Status204NoContent).ProducesValidationProblem();
 
-        playlists.MapGet("/{id:guid}", async (Guid id, HttpContext http, PlaylistService service, CancellationToken ct) =>
-                Owner(http) is { } user ? await service.GetAsync(user, id, ct) is { } playlist ? Results.Ok(playlist) : Results.NotFound() : NoOwner())
+        playlists.MapGet("/{id:guid}", async (Guid id, int? take, HttpContext http, PlaylistService service, CancellationToken ct) =>
+                Owner(http) is not { } user ? NoOwner()
+                : take is < 1 ? Results.ValidationProblem(new Dictionary<string, string[]> { ["take"] = ["Take at least one song."] })
+                : await service.GetAsync(user, id, ct, take) is { } playlist ? Results.Ok(playlist) : Results.NotFound())
             .WithName("GetPlaylist")
             .WithSummary("A playlist and its songs in order, with whether each is in your library, a file of your own, or only on the media server.")
-            .Produces<PlaylistDetail>().Produces(StatusCodes.Status404NotFound);
+            .WithDescription("With `take`, only the first that many songs, to show a big playlist quickly while the rest load; its count and length are still the whole playlist's.")
+            .Produces<PlaylistDetail>().ProducesValidationProblem().Produces(StatusCodes.Status404NotFound);
 
         playlists.MapPut("/{id:guid}", async (Guid id, UpdatePlaylist body, HttpContext http, PlaylistService service, CancellationToken ct) =>
                 Owner(http) is { } user

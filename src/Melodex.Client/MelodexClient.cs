@@ -1137,7 +1137,9 @@ public sealed class MelodexClient(HttpClient http)
     public async Task<IReadOnlyList<PlaylistSummary>> ListPlaylistsAsync(CancellationToken ct = default) =>
         await http.GetFromJsonAsync<List<PlaylistSummary>>($"{Api}/playlists", MelodexJson.Options, ct) ?? [];
 
-    public Task<PlaylistDetail?> GetPlaylistAsync(Guid id, CancellationToken ct = default) => GetOrNullAsync<PlaylistDetail>($"{Api}/playlists/{id}", ct);
+    /// <param name="take">Only the first this many songs, to show while the rest come; the count and length are still the whole playlist's.</param>
+    public Task<PlaylistDetail?> GetPlaylistAsync(Guid id, int? take = null, CancellationToken ct = default) =>
+        GetOrNullAsync<PlaylistDetail>(take is { } first ? $"{Api}/playlists/{id}?take={first}" : $"{Api}/playlists/{id}", ct);
 
     public async Task<PlaylistDetail> CreatePlaylistAsync(CreatePlaylist playlist, CancellationToken ct = default)
     {

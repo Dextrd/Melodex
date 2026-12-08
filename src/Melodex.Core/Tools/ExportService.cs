@@ -132,7 +132,7 @@ public sealed class ExportService(MelodexDbContext db, PlaylistService playlists
     private static bool Had(PlaylistSong song) => song.State is PlaylistSongState.Library or PlaylistSongState.Local;
 
     // Each song's file, by its entry: a file of your own is its own, and a song you have is its track's (the first, if
-    // there are copies).
+    // there are copies), or with none of those, one of a recording sharing an ISRC with it, as the playlist plays (#295).
     private async Task<Dictionary<Guid, string>> PathsAsync(IReadOnlyList<PlaylistSong> songs, CancellationToken ct)
     {
         var fileIds = songs.Select(s => s.FileId).OfType<Guid>().Distinct().ToList();
@@ -142,10 +142,19 @@ public sealed class ExportService(MelodexDbContext db, PlaylistService playlists
         foreach (var chunk in fileIds.Chunk(500))
             foreach (var f in await db.LibraryFiles.Where(f => chunk.Contains(f.Id)).Select(f => new { f.Id, f.Path }).ToListAsync(ct))
                 byFile[f.Id] = f.Path;
-        foreach (var chunk in trackIds.Chunk(500))
-            foreach (var f in (await db.LibraryFiles.Where(f => f.TrackId != null && chunk.Contains(f.TrackId.Value) && f.HiddenAt == null)
-                         .Select(f => new { TrackId = f.TrackId!.Value, f.Path }).ToListAsync(ct)).OrderBy(f => f.Path, StringComparer.Ordinal))
-                byTrack.TryAdd(f.TrackId, f.Path);
+        async Task ReadAsync(IEnumerable<Guid> ids)
+        {
+            foreach (var chunk in ids.Chunk(500))
+                foreach (var f in (await db.LibraryFiles.Where(f => f.TrackId != null && chunk.Contains(f.TrackId.Value) && f.HiddenAt == null)
+                             .Select(f => new { TrackId = f.TrackId!.Value, f.Path }).ToListAsync(ct)).OrderBy(f => f.Path, StringComparer.Ordinal))
+                    byTrack.TryAdd(f.TrackId, f.Path);
+        }
+        await ReadAsync(trackIds);
+        var others = await SameSong.OthersAsync(db, trackIds.Where(t => !byTrack.ContainsKey(t)).ToList(), ct);
+        await ReadAsync(others.Values.SelectMany(o => o).Distinct().Where(t => !byTrack.ContainsKey(t)));
+        foreach (var (track, same) in others)
+            if (same.FirstWith(byTrack.ContainsKey) is { } other)
+                byTrack[track] = byTrack[other];
         return songs.Select(s => (s.EntryId, Path: s.FileId is { } file ? byFile.GetValueOrDefault(file) : s.TrackId is { } track ? byTrack.GetValueOrDefault(track) : null))
             .Where(s => s.Path is not null).ToDictionary(s => s.EntryId, s => s.Path!);
     }

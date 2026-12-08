@@ -46,12 +46,12 @@
                                     <IconButton Icon="play" Requires="@UserPermissions.Listen" Title="@(album.Status == AlbumStatus.Partial ? "Play, fetching the tracks you don't have to listen to" : "Play")"
                                                 OnClick="() => Player.PlayAlbumAsync(album.Id)" />
                                 }
-                                <ItemMenu What="album" AlbumId="album.Id" AlbumStatus="album.Status" Name="@album.Title" Wish="@(missing || album.Status == AlbumStatus.Partial ? (RequestKind.Album, album.Id) : null)"
-                                          Upgrade="@(album.Status is AlbumStatus.Complete or AlbumStatus.Partial ? new FormatScope(FormatScopeKind.Album, album.Id) : null)"
-                                          Get="@(gettable ? (RequestKind.Album, album.Id) : null)"
-                                          GetLabel="@(album.Status == AlbumStatus.Partial ? "Get the tracks you're missing" : "Get it into your library")"
-                                          OnIgnore="@(gettable && missing ? EventCallback.Factory.Create(this, () => OnIgnore.InvokeAsync(album)) : default)" />
                             </text>;
+                            RenderFragment menu = @<ItemMenu What="album" AlbumId="album.Id" AlbumStatus="album.Status" Name="@album.Title" Wish="@(missing || album.Status == AlbumStatus.Partial ? (RequestKind.Album, album.Id) : null)"
+                                                             Upgrade="@(album.Status is AlbumStatus.Complete or AlbumStatus.Partial ? new FormatScope(FormatScopeKind.Album, album.Id) : null)"
+                                                             Get="@(gettable ? (RequestKind.Album, album.Id) : null)"
+                                                             GetLabel="@(album.Status == AlbumStatus.Partial ? "Get the tracks you're missing" : "Get it into your library")"
+                                                             OnIgnore="@(gettable && missing ? EventCallback.Factory.Create(this, () => OnIgnore.InvokeAsync(album)) : default)" />;
                         }
                         @if (album.Ignored)
                         {
@@ -59,11 +59,11 @@
                         }
                         else if (album.Status is AlbumStatus.Partial or AlbumStatus.Missing)
                         {
-                            <FetchButton Kind="RequestKind.Album" Id="album.Id" Button="false">@play</FetchButton>
+                            <FetchButton Kind="RequestKind.Album" Id="album.Id" Button="false" Menu="menu">@play</FetchButton>
                         }
                         else
                         {
-                            @play
+                            @(play)@(menu)
                         }
                     </td>
                 </tr>

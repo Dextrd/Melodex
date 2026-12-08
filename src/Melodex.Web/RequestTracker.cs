@@ -44,9 +44,19 @@ public sealed class RequestTracker : IDisposable
 
     private void OnEvent(string type)
     {
+        // Connecting catches up on what was missed while not connected. The first time, the list was most likely loaded
+        // just now, as the app opened, so it isn't loaded again (#303); a change in between shows at the next look.
+        var first = type == "connected" && !_connectedBefore;
+        if (type == "connected")
+            _connectedBefore = true;
+        if (first && DateTime.UtcNow - _loadedAt < TimeSpan.FromSeconds(5))
+            return;
         if (type is "requests" or "connected" && _used)
             _ = RefreshAsync();
     }
+
+    private bool _connectedBefore;
+    private DateTime _loadedAt = DateTime.MinValue;
 
     private IReadOnlyList<RequestInfo> _requests = [];
     private Timer? _timer;
@@ -108,6 +118,10 @@ public sealed class RequestTracker : IDisposable
             ? request
             : null;
 
+    /// <summary>The newest request still fetching this song to listen to, if one is (#278).</summary>
+    public RequestInfo? FindListening(Guid trackId) =>
+        _requests.FirstOrDefault(r => r.Kind == RequestKind.Track && r.TargetId == trackId && r.ListenNow) is { Active: true } request ? request : null;
+
     public async Task<RequestInfo> CreateAsync(CreateRequest request)
     {
         var created = await api.CreateRequestAsync(request);
@@ -146,6 +160,7 @@ public sealed class RequestTracker : IDisposable
     public async Task RefreshAsync()
     {
         _used = true;
+        _loadedAt = DateTime.UtcNow;
         IReadOnlyList<RequestInfo> latest;
         try
         {

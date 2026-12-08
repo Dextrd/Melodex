@@ -38,11 +38,12 @@ public sealed class PlaylistService(MelodexDbContext db, SettingsService setting
             .ToList();
     }
 
-    public async Task<PlaylistDetail?> GetAsync(Guid userId, Guid id, CancellationToken ct)
+    /// <param name="take">Only the first this many songs, to show while the rest come; the count and length are still the whole playlist's.</param>
+    public async Task<PlaylistDetail?> GetAsync(Guid userId, Guid id, CancellationToken ct, int? take = null)
     {
         if (await FindAsync(userId, id, ct) is not { } playlist)
             return null;
-        var songs = await SongsAsync(playlist.Entries.OrderBy(e => e.Position).ToList(), ct);
+        var songs = await SongsAsync(playlist.Entries.OrderBy(e => e.Position).Take(take ?? int.MaxValue).ToList(), ct);
         return new PlaylistDetail(
             Summary(playlist, await SyncingAsync(userId, ct), songs.Select(s => s.CoverUrl).OfType<string>().Distinct().Take(4).ToList()),
             songs);
@@ -151,9 +152,23 @@ public sealed class PlaylistService(MelodexDbContext db, SettingsService setting
     private async Task<HashSet<Guid>> OwnedAsync(IEnumerable<Guid> trackIds, CancellationToken ct)
     {
         var ids = trackIds.Distinct().ToList();
-        return ids.Count == 0 ? [] : (await db.LibraryFiles.Where(f => f.TrackId != null && ids.Contains(f.TrackId.Value) && f.HiddenAt == null)
-            .Select(f => f.TrackId!.Value).Distinct().ToListAsync(ct)).ToHashSet();
+        if (ids.Count == 0)
+            return [];
+        var owned = await FiledAsync(ids, ct);
+        // A song is yours too when a recording sharing an ISRC with it is (#295).
+        var others = await SameSong.OthersAsync(db, ids.Where(id => !owned.Contains(id)).ToList(), ct);
+        if (others.Count > 0)
+        {
+            var filed = await FiledAsync(others.Values.SelectMany(o => o).Distinct().ToList(), ct);
+            owned.UnionWith(others.Where(o => o.Value.Any(filed.Contains)).Select(o => o.Key));
+        }
+        return owned;
     }
+
+    // Those of these tracks with a file shown in the library.
+    private async Task<HashSet<Guid>> FiledAsync(List<Guid> ids, CancellationToken ct) =>
+        (await db.LibraryFiles.Where(f => f.TrackId != null && ids.Contains(f.TrackId.Value) && f.HiddenAt == null)
+            .Select(f => f.TrackId!.Value).Distinct().ToListAsync(ct)).ToHashSet();
 
     private static PlaylistEntry Entry(ImportedSong song, HashSet<Guid> owned, int position) => new()
     {
@@ -470,6 +485,15 @@ public sealed class PlaylistService(MelodexDbContext db, SettingsService setting
             .Where(f => (fileIds.Contains(f.Id) || f.TrackId != null && trackIds.Contains(f.TrackId.Value)) && f.HiddenAt == null)
             .Select(f => new { f.Id, f.TrackId, f.Duration, f.TagsJson, f.Path, Album = f.Edition == null ? null : f.Edition.Album.Title })
             .ToListAsync(ct);
+        // A song with no file of its own can still be added with one of a recording sharing an ISRC with it (#295).
+        var filed = files.Select(f => f.TrackId).OfType<Guid>().ToHashSet();
+        var others = await SameSong.OthersAsync(db, trackIds.Where(t => !filed.Contains(t)).Distinct().ToList(), ct);
+        var otherIds = others.Values.SelectMany(o => o).Distinct().ToList();
+        if (otherIds.Count > 0)
+            files.AddRange(await db.LibraryFiles.AsNoTracking()
+                .Where(f => f.TrackId != null && otherIds.Contains(f.TrackId.Value) && f.HiddenAt == null)
+                .Select(f => new { f.Id, f.TrackId, f.Duration, f.TagsJson, f.Path, Album = f.Edition == null ? null : f.Edition.Album.Title })
+                .ToListAsync(ct));
         var allTrackIds = trackIds.Concat(files.Select(f => f.TrackId).OfType<Guid>()).Distinct().ToList();
         var tracks = await db.Tracks.AsNoTracking().Where(t => allTrackIds.Contains(t.Id))
             .Select(t => new { t.Id, t.Title, t.ArtistCredit, t.Duration }).ToDictionaryAsync(t => t.Id, ct);
@@ -479,8 +503,11 @@ public sealed class PlaylistService(MelodexDbContext db, SettingsService setting
         int added = 0, already = 0, missing = 0;
         foreach (var item in items)
         {
-            var file = item.FileId is { } fileId ? files.FirstOrDefault(f => f.Id == fileId) : files.FirstOrDefault(f => f.TrackId == item.TrackId);
-            var trackId = file?.TrackId ?? (item.FileId is null ? item.TrackId : null);
+            var file = item.FileId is { } fileId ? files.FirstOrDefault(f => f.Id == fileId)
+                : files.FirstOrDefault(f => f.TrackId == item.TrackId)
+                  ?? (item.TrackId is { } song && others.TryGetValue(song, out var same) && same.FirstWith(o => files.Any(f => f.TrackId == o)) is { } other
+                      ? files.First(f => f.TrackId == other) : null);
+            var trackId = item.FileId is null ? item.TrackId : file?.TrackId;
             if (file is null || trackId is { } t && !tracks.ContainsKey(t))
             {
                 missing++;
@@ -640,12 +667,43 @@ public sealed class PlaylistService(MelodexDbContext db, SettingsService setting
 
     private sealed record FoundFile(Guid Id, Guid? TrackId, Guid? EditionId, Guid? AlbumId, string? AlbumTitle, TimeSpan? Duration);
 
-    /// <summary>The file each entry plays: the one it was added as, or else the best of its track's.</summary>
+    /// <summary>
+    /// The file each entry plays: the one it was added as, or else the best of its track's, or with none of those, one of
+    /// a recording sharing an ISRC with it, as the album page counts it yours (#295).
+    /// </summary>
     private async Task<Dictionary<Guid, FoundFile>> FindFilesAsync(IReadOnlyList<PlaylistEntry> entries, CancellationToken ct)
     {
         var fileIds = entries.Select(e => e.FileId).OfType<Guid>().ToList();
         var trackIds = entries.Select(e => e.TrackId).OfType<Guid>().Distinct().ToList();
-        var files = await db.LibraryFiles.AsNoTracking()
+        var files = await ReadFilesAsync(fileIds, trackIds, ct);
+        var byId = files.ToDictionary(f => f.Id);
+        var byTrack = ByTrack(files);
+
+        // Only the songs with no file of their own are looked up again, so a playlist of songs you have costs no more.
+        var others = await SameSong.OthersAsync(db, trackIds.Where(t => !byTrack.ContainsKey(t)).ToList(), ct);
+        if (others.Count > 0)
+            foreach (var (track, file) in ByTrack(await ReadFilesAsync([], others.Values.SelectMany(o => o).Distinct().ToList(), ct)))
+                byTrack.TryAdd(track, file);
+
+        var found = new Dictionary<Guid, FoundFile>();
+        foreach (var e in entries)
+        {
+            if (e.FileId is { } id && byId.TryGetValue(id, out var file) && (e.TrackId is null || file.TrackId == e.TrackId))
+                found[e.Id] = file;
+            else if (e.TrackId is { } track && byTrack.TryGetValue(track, out var best))
+                found[e.Id] = best;
+            else if (e.TrackId is { } song && others.TryGetValue(song, out var same) && same.FirstWith(byTrack.ContainsKey) is { } other)
+                found[e.Id] = byTrack[other];
+        }
+        return found;
+
+        static Dictionary<Guid, FoundFile> ByTrack(List<FoundFile> files) =>
+            files.Where(f => f.TrackId is not null).GroupBy(f => f.TrackId!.Value).ToDictionary(g => g.Key, g => g.OrderBy(f => f.Id).First());
+    }
+
+    // The files shown in the library with these IDs or for these tracks.
+    private async Task<List<FoundFile>> ReadFilesAsync(List<Guid> fileIds, List<Guid> trackIds, CancellationToken ct) =>
+        await db.LibraryFiles.AsNoTracking()
             .Where(f => f.HiddenAt == null && (fileIds.Contains(f.Id) || f.TrackId != null && trackIds.Contains(f.TrackId.Value)))
             .Select(f => new
             {
@@ -654,18 +712,6 @@ public sealed class PlaylistService(MelodexDbContext db, SettingsService setting
             })
             .ToListAsync(ct)
             is var rows ? await PlaceLooseAsync(rows.Select(r => (r.Found, r.Tags)).ToList(), ct) : [];
-        var byId = files.ToDictionary(f => f.Id);
-        var byTrack = files.Where(f => f.TrackId is not null).GroupBy(f => f.TrackId!.Value).ToDictionary(g => g.Key, g => g.OrderBy(f => f.Id).First());
-        var found = new Dictionary<Guid, FoundFile>();
-        foreach (var e in entries)
-        {
-            if (e.FileId is { } id && byId.TryGetValue(id, out var file) && (e.TrackId is null || file.TrackId == e.TrackId))
-                found[e.Id] = file;
-            else if (e.TrackId is { } track && byTrack.TryGetValue(track, out var best))
-                found[e.Id] = best;
-        }
-        return found;
-    }
 
     // Songs matched on their own show on the album their tag names, or their first, as the library's track list does.
     private async Task<List<FoundFile>> PlaceLooseAsync(List<(FoundFile Found, string? Tags)> files, CancellationToken ct)

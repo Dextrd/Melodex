@@ -3,16 +3,12 @@
 @inject AuthState Auth
 
 @*
-    Asks for an artist, album or track to be fetched, or shows how that's going. The other actions for the same thing
-    (play, listen, ignore and so on) are its child content: they go while it's being fetched, leaving the status chip.
-    One that ended without a copy keeps them, with a button to Review, where it can be looked for again.
+    Asks for an artist, album or track to be fetched. The other actions for the same thing are its child content: the
+    play or Listen now button, which a spinner takes the place of while it's being fetched, and its menu, which stays
+    (see RequestSpinner, #278). One that ended without a copy keeps them, with a button to Review, where it can be
+    looked for again.
 *@
-@if (Tracker.Find(Kind, Id) is { Active: true } request)
-{
-    <a class="badge @Format.RequestBadge(request)" href="activity?open=@request.Id" title="@request.Detail">@Format.RequestLabel(request)</a>
-}
-else
-{
+<RequestSpinner Kind="Kind" Id="Id" Within="Within" Large="Large" Menu="Menu">
     @if (FetchNote.CouldntFetch(Tracker, Kind, Id) is { } ended)
     {
         <a class="icon-button review-flag @(Large ? "large" : "")" href="review/couldnt-fetch?item=@ended.Id"
@@ -32,7 +28,7 @@ else
     {
         <IconButton Icon="@Icon" Class="@ButtonClass" Large="Large" Label="@(Large && !IconOnly ? Label : null)" Title="@(ScanStatus.Reading ? WaitHint : Hint ?? Label)" Disabled="@(_busy || ScanStatus.Reading)" OnClick="GetAsync" />
     }
-}
+</RequestSpinner>
 @if (_error is not null)
 {
     <span class="error small" title="@_error">@_error</span>
@@ -61,8 +57,14 @@ else
     /// <summary>False where asking for it is in a menu among the other actions: only how it's going shows here.</summary>
     [Parameter] public bool Button { get; set; } = true;
 
-    /// <summary>The other actions, shown until it's asked for.</summary>
+    /// <summary>The play or Listen now button, which a spinner takes the place of while it's being fetched.</summary>
     [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>Its menu, which stays while it's being fetched, offering what fits meanwhile.</summary>
+    [Parameter] public RenderFragment? Menu { get; set; }
+
+    /// <summary>What it's part of, such as a song's album: while that's being fetched, so is this.</summary>
+    [Parameter] public (RequestKind Kind, Guid Id)? Within { get; set; }
 
     private const string WaitHint = "The library is being scanned. Wait until it has read your files, so Melodex knows what you already have.";
 
