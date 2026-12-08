@@ -6,6 +6,8 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ### Fixed
 
+- Synced lyrics on a song's page, and in the lyrics search, keep their times in a column of their own: a long line
+  that wraps stays beside its time, lined up with its first line, instead of pushing the words out of line (#308).
 - The **Last.fm** discovery plugin says that similar music from Last.fm now needs an API key whose owner has Last.fm
   Pro. Without it, **Plugins** shows it as unhealthy with that reason, and it stops asking Last.fm for an hour at a time
   instead of logging a warning on every lookup. The same failure from any discovery plugin is logged once an hour.
