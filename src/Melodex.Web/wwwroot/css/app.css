@@ -1730,10 +1730,20 @@ input[type=search]:disabled { opacity: .6; }
 /* A song's lyrics on its page: folded away until opened, synced lines with when they're sung. */
 .lyrics { padding: .6rem 1rem; margin: .5rem 0 0; }
 .lyrics summary { cursor: pointer; font-weight: 500; }
-.lyrics-lines { margin: .75rem 0 .5rem; display: grid; gap: .15rem; line-height: 1.5; }
-.lyrics-line { display: flex; gap: .75rem; align-items: baseline; }
+/* Two columns: the times, as wide as the widest and never squeezed, and the words, which wrap in their own column.
+   Each line shares the columns (subgrid), and its time sits on the baseline of the first line of its words. Plain
+   lyrics have no times: their column is empty and there's no gap before the words. */
+.lyrics-lines { margin: .75rem 0 .5rem; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .15rem 0; line-height: 1.5; }
+.lyrics-lines:has(.lyrics-time) { column-gap: .75rem; }
+.lyrics-line {
+    grid-column: 1 / -1; display: grid; align-items: baseline; column-gap: inherit;
+    /* Where subgrid isn't known, each line has columns of its own: the time's is then only as wide as its time. */
+    grid-template-columns: auto minmax(0, 1fr); grid-template-columns: subgrid;
+}
+.lyrics-line > .lyrics-time { grid-column: 1; }
+.lyrics-line > :last-child { grid-column: 2; overflow-wrap: break-word; }
 .lyrics-line.gap { min-height: .75rem; }
-.lyrics-time { font-variant-numeric: tabular-nums; min-width: 2.6rem; }
+.lyrics-time { font-variant-numeric: tabular-nums; min-width: 2.6rem; white-space: nowrap; }
 
 /* Playlists: a tree of folders, each playlist with a small cover; four album covers in a square once it has them. */
 .playlist-mosaic { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }

@@ -4,6 +4,11 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+### Fixed
+
+- Synced lyrics on a song's page, and in the lyrics search, keep their times in a column of their own: a long line
+  that wraps stays beside its time, lined up with its first line, instead of pushing the words out of line (#308).
+
 ## [2.0.3] - 2026-12-03
 
 ### Added
