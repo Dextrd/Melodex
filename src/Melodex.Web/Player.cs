@@ -424,6 +424,10 @@ public sealed class Player : IAsyncDisposable
             {
                 entry.ListenId = item.Id;
                 entry.Update(item);
+                // The song you're waiting on, picked from an album or a list, says it's being fetched as Listen now's do;
+                // the ones fetched ahead of it quietly (#309).
+                if (ReferenceEquals(entry, Now))
+                    Announce([item]);
             }
             else
             {
