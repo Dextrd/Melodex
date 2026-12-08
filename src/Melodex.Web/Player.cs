@@ -633,6 +633,8 @@ public sealed class Player : IAsyncDisposable
             _queue.AddRange(rest);
             Current = 0;
         }
+        // Shown at once, loading if it's still to be fetched, rather than once the server's answered (#309).
+        TimeChanged?.Invoke();
         await StartAsync();
     }
 
