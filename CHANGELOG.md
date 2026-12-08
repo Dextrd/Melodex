@@ -4,6 +4,13 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+### Fixed
+
+- The **Last.fm** discovery plugin says that similar music from Last.fm now needs an API key whose owner has Last.fm
+  Pro. Without it, **Plugins** shows it as unhealthy with that reason, and it stops asking Last.fm for an hour at a time
+  instead of logging a warning on every lookup. The same failure from any discovery plugin is logged once an hour.
+  Sending plays to Last.fm still works without Pro, and the scrobbling plugin's settings say so (#290).
+
 ## [2.0.3] - 2026-12-03
 
 ### Added

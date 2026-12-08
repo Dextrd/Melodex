@@ -10,7 +10,7 @@ Melodex is pluggable in six ways. Manage them under **Settings → Plugins**, wh
 | **Retrieval** | Fetches music | None built in: each is a container you add, from [the list below](#retrieval-plugins) |
 | **Artwork** | Covers and artist pictures | Cover Art Archive, Deezer, Wikimedia Commons, fanart.tv (with your own key) |
 | **Lyrics** | The words of songs, synced where they can be | LRCLIB |
-| **Discovery** | Similar artists and songs, and recommendations | ListenBrainz, Last.fm (with your own key) |
+| **Discovery** | Similar artists and songs, and recommendations | ListenBrainz, Last.fm (with your own key, needs Last.fm Pro) |
 | **Scrobbling** | Where people's plays are sent, on accounts they link | ListenBrainz, Last.fm (with your own key) |
 
 ## Without a catalogue
@@ -33,8 +33,11 @@ seconds is left out for that page, so one that's slow doesn't keep the others' a
   so an artist no MusicBrainz ID is known for gets nothing from it. Songs it also finds by title and artist. Once you link your ListenBrainz account for
   [scrobbling](library.md#history), it can also recommend songs for you, from the listens sent there, once ListenBrainz
   has made them.
-- **Last.fm** needs an API key, free from [last.fm/api/account/create](https://www.last.fm/api/account/create); it can
-  be the same one as for sending plays to Last.fm. It finds similar music by name too.
+- **Last.fm** needs an API key from [last.fm/api/account/create](https://www.last.fm/api/account/create) whose owner
+  has **Last.fm Pro**: since December 2026, Last.fm answers questions about similar music only for keys of Pro
+  accounts. It can be the same key as for sending plays to Last.fm. It finds similar music by name too. Without Pro,
+  **Plugins** shows it as unhealthy, saying the key's owner needs Last.fm Pro, and it stops asking Last.fm for an hour
+  at a time rather than being turned down on every lookup. It isn't set up on new installs.
 
 [Your own plugins](#your-own-plugins) can be discovery plugins too: see the
 [discovery contract](../contracts/discovery-plugins.md).
@@ -48,9 +51,11 @@ removes the accounts linked with it.
 
 - **ListenBrainz** is set up from the start and needs nothing. People link it with the user token from their
   ListenBrainz settings.
-- **Last.fm** needs an API account of your own, free from
-  [last.fm/api/account/create](https://www.last.fm/api/account/create): enter its API key and shared secret. It can be
-  the same one as for the Last.fm discovery plugin. People link it on Last.fm's own page, which sends them back.
+- **Last.fm** needs an API account of your own, from
+  [last.fm/api/account/create](https://www.last.fm/api/account/create): enter its API key and shared secret. Since
+  December 2026, making a new API account needs Last.fm Pro, but sending plays doesn't: a key you already have keeps
+  scrobbling for free, and so does a new one after its Pro ends. It can be the same one as for the Last.fm discovery
+  plugin. People link it on Last.fm's own page, which sends them back.
 
 [Your own plugins](#your-own-plugins) can be scrobbling plugins too: see the
 [scrobbling contract](../contracts/scrobbling-plugins.md).
