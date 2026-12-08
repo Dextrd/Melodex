@@ -5,6 +5,8 @@ let audio, spare;
 let player;
 // A song shown as what's playing while it's still being fetched: see hold.
 let holding = false;
+// The song's audio is loading, or has stopped to buffer: the player shows it loading rather than paused (#309).
+let buffering = false;
 let second = -1;
 // The song loaded in the spare, and what's said of it once it plays: { token, meta }.
 let prepared = null;
@@ -17,6 +19,17 @@ const LEAD = 0.04;
 // How long each element's song is, as the server measured its file. Safari misjudges files that don't say up front, such
 // as Ogg Opus, a second or two in (#93): its own idea is only taken when it agrees, being exact to the hundredth.
 const lengths = new WeakMap();
+
+/**
+ * Tells Player.cs the song's audio is loading or buffering, or no longer is, when that changes; or anyway when it's
+ * forced to, as a song is loaded, so what Player.cs supposed meanwhile is put right.
+ */
+function setLoading(value, force = false) {
+    if (value === buffering && !force)
+        return;
+    buffering = value;
+    player?.invokeMethodAsync("OnLoading", value);
+}
 
 function lengthOf(el) {
     const measured = lengths.get(el), own = el.duration;
@@ -45,6 +58,9 @@ function element() {
                 report("The stream hit an error on this device.");
         });
     on("timeupdate", () => {
+        // Moving on with enough to go on: whatever was loading has loaded, even if what said so was missed.
+        if (buffering && !audio.paused && audio.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA)
+            setLoading(false);
         // While seeking, the time can still be the old one, which would put the seek bar back.
         if (audio.seeking)
             return;
@@ -72,14 +88,19 @@ function element() {
     });
     on("ended", () => {
         unwatch();
+        setLoading(false);
         // A start of the next one still going decides: on its way, it's played; refused, it's as if there were none.
         if (handing)
             handing.then(started => { if (started === false) player.invokeMethodAsync("OnEnded"); });
         else
             player.invokeMethodAsync("OnEnded");
     });
-    on("playing", () => { player.invokeMethodAsync("OnPlaying", true); state("playing"); position(); });
+    on("playing", () => { setLoading(false); player.invokeMethodAsync("OnPlaying", true); state("playing"); position(); });
+    // Enough to start: loaded, unless it's still to play, as it is when it was asked to and is waiting for more. Paused
+    // here, it was refused starting without a click, and shows as paused.
+    on("canplay", () => { if (audio.paused) setLoading(false); });
     on("pause", () => {
+        setLoading(false);
         if (audio.ended)
             return;
         player.invokeMethodAsync("OnPlaying", false);
@@ -87,9 +108,17 @@ function element() {
         position();
     });
     on("durationchange", position);
-    // A stream run dry: what was in it may have been let go of to save memory, and it's given it again.
-    on("waiting", () => { if (stream) pump(stream); });
+    // A stream run dry: what was in it may have been let go of to save memory, and it's given it again. Either way, it's
+    // buffering.
+    on("waiting", () => {
+        setLoading(true);
+        if (stream)
+            pump(stream);
+    });
+    // The data stopped coming: buffering, unless there's enough already to carry on.
+    on("stalled", () => { if (!audio.paused && audio.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) setLoading(true); });
     on("error", () => {
+        setLoading(false);
         if (audio.getAttribute("src"))
             player.invokeMethodAsync("OnError", audio.error?.message || "The file couldn't be played.");
     });
@@ -320,6 +349,7 @@ function handOff() {
         setMetadata(next.meta);
         state("playing");
         position();
+        setLoading(false);
         player.invokeMethodAsync("OnPlaying", true);
         player.invokeMethodAsync("OnAdvanced", next.token);
         return true;
@@ -1017,11 +1047,15 @@ export function load(url, meta, length, level = 1) {
         if (stream?.next && path(stream.next.url) === path(url) && ready(stream.next)) {
             stream.next.meta = meta;
             skip(true);
-        } else
+            setLoading(false, true);
+        } else {
             begin(url, meta, length);
+            setLoading(true, true);
+        }
     } else {
         close();
         audio.src = source(url);
+        setLoading(true, true);
     }
     setMetadata(meta);
     controls(true);
@@ -1037,8 +1071,10 @@ export function play() {
         if (stream)
             note(`play refused: ${e.name} ${e.message}`);
         // Loading another track first isn't a failure; the browser refusing to start without a click is shown as paused.
-        if (e.name !== "AbortError")
+        if (e.name !== "AbortError") {
+            setLoading(false);
             player.invokeMethodAsync("OnPlaying", false);
+        }
     });
 }
 
@@ -1066,6 +1102,7 @@ export function trace(step) {
 export function hold(meta, length) {
     epoch++;
     holding = true;
+    setLoading(false);
     note(`hold ${meta?.title}`);
     unprepare();
     close();
@@ -1079,6 +1116,7 @@ export function hold(meta, length) {
 export function stop() {
     epoch++;
     holding = false;
+    setLoading(false);
     unprepare();
     close();
     audio.pause();

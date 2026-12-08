@@ -20,7 +20,15 @@
         }
         <div class="player-bar">
             <button class="player-open" aria-label="Open the full-screen player" @onclick="() => Player.Expand()"></button>
-            <div class="player-progress" aria-hidden="true"><span style="width: @(Player.Duration > 0 ? (Player.Position / Player.Duration * 100).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) : "0")%"></span></div>
+            @if (Player.Loading)
+            {
+                @* Loading, the line along a phone's player slides back and forth instead (#309). *@
+                <div class="player-progress loading" aria-hidden="true"><span></span></div>
+            }
+            else
+            {
+                <div class="player-progress" aria-hidden="true"><span style="width: @(Player.Duration > 0 ? (Player.Position / Player.Duration * 100).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) : "0")%"></span></div>
+            }
             <div class="player-track">
                 <button class="player-art" title="Open the full-screen player" @onclick="() => Player.Expand()">
                     <Cover Url="@now?.CoverUrl" />
@@ -78,8 +86,8 @@
                 <button class="icon" title="Previous (Shift+←)" disabled="@(!Player.HasPrevious)" @onclick="Player.PreviousAsync">
                     <svg viewBox="0 0 24 24"><path d="M6 5v14M18 5 8 12l10 7z" /></svg>
                 </button>
-                <button class="icon play" title="@(Player.Playing ? "Pause (Space)" : "Play (Space)")" disabled="@(now is null)" @onclick="Player.ToggleAsync">
-                    @if (now?.Waiting == true)
+                <button class="icon play" title="@PlayTitle" aria-label="@PlayTitle" aria-busy="@(Player.Loading ? "true" : "false")" disabled="@(now is null)" @onclick="Player.ToggleAsync">
+                    @if (Player.Loading)
                     {
                         <span class="spinner"></span>
                     }
@@ -100,10 +108,10 @@
                 </button>
             </div>
             <div class="player-seek">
-                <span class="small muted time">@Format.Duration(Player.Position)</span>
-                <input type="range" min="0" max="@Math.Max(Player.Duration, 1).ToString("0")" step="1" value="@Player.Position.ToString("0")"
-                       disabled="@(now is null || now.Waiting)" aria-label="Position" @onchange="SeekAsync" />
-                <span class="small muted time">@Format.Duration(Player.Duration)</span>
+                <span class="small muted time">@(Player.Loading ? "-:--" : Format.Duration(Player.Position))</span>
+                <input type="range" min="0" max="@(Player.Loading ? "1" : Math.Max(Player.Duration, 1).ToString("0"))" step="1" value="@(Player.Loading ? "0" : Player.Position.ToString("0"))"
+                       disabled="@(now is null || Player.Loading)" aria-label="Position" @onchange="SeekAsync" />
+                <span class="small muted time">@(Player.Loading ? "-:--" : Format.Duration(Player.Duration))</span>
             </div>
             </div>
             <div class="player-end">
@@ -142,6 +150,9 @@
 }
 
 @code {
+    // Loading, it's still the button that pauses, or starts again what's on its way (#309).
+    private string PlayTitle => Player.Loading ? (Player.Playing ? "Loading… (Space to pause)" : "Loading…") : Player.Playing ? "Pause (Space)" : "Play (Space)";
+
     private string RepeatTitle => Player.Repeat switch
     {
         RepeatMode.All => "Repeating the queue: click to repeat this song (R)",

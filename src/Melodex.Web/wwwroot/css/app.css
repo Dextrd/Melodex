@@ -918,7 +918,11 @@ button.icon.play .spinner { margin: 0; vertical-align: middle; }
     .player-open { display: block; position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: none; border-radius: 0; background: none; cursor: pointer; }
     .player-progress { display: block; position: absolute; left: 0; right: 0; top: -1px; height: 3px; background: color-mix(in srgb, var(--text) 12%, transparent); pointer-events: none; }
     .player-progress > span { display: block; height: 100%; background: var(--accent); transition: width .25s linear; }
+    /* Loading (#309): a short piece of the line slides back and forth along it; with less motion, it's all there, faint. */
+    .player-progress.loading > span { width: 30%; transition: none; animation: player-loading 1.1s ease-in-out infinite alternate; }
 }
+@keyframes player-loading { from { margin-left: 0; } to { margin-left: 70%; } }
+@media (prefers-reduced-motion: reduce) { .player-progress.loading > span { width: 100%; margin-left: 0; opacity: .45; animation: none; } }
 
 /* The full-screen player: the cover large over a blur of itself, with lyrics or the queue beside it. */
 .now-playing {

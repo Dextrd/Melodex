@@ -4,6 +4,18 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+### Added
+
+- **Listen now notifications**: one when a song starts being fetched to listen to, and one when it's ready or couldn't
+  be fetched. Click either to open the fetch in Activity (#309).
+
+### Changed
+
+- **The players show when a song is still loading**, rather than looking paused: while Listen now fetches it, while
+  its audio loads, and while it stops to buffer, the play button is a spinner, both times show `-:--` and the seek bar
+  is empty and can't be used. On a phone, the line along the player's top slides back and forth instead. A queue
+  picked up from another browser keeps checking on a song still being fetched there (#309).
+
 ## [2.0.3] - 2026-12-03
 
 ### Added
