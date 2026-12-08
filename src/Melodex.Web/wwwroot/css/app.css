@@ -1163,7 +1163,7 @@ td.actions > :is(.icon-button, .queue-menu, .song-menu) + .badge, td.actions > .
 .cover.blank img { display: none; }
 .cover.loaded img { animation: fade-in .25s ease-out; }
 /* The shine sweeps across on a layer of its own, moved rather than repainted, so a page of them stays smooth. */
-.cover.pending::after, .shimmer-line::after {
+.cover.pending::after, .shimmer-line::after, .placeholder::after {
     content: ""; position: absolute; inset: 0; pointer-events: none;
     background: linear-gradient(100deg, transparent 30%, var(--border) 50%, transparent 70%);
     transform: translateX(-100%); animation: sweep 1.4s linear infinite; will-change: transform;
@@ -1172,21 +1172,21 @@ td.actions > :is(.icon-button, .queue-menu, .song-menu) + .badge, td.actions > .
 /* Something still loading on a page that's otherwise there: lines shimmering where it will be. */
 .loading-card { display: flex; flex-direction: column; gap: .7rem; }
 .shimmer-line { position: relative; overflow: hidden; display: block; height: .9rem; border-radius: 4px; background: var(--bg); }
-@media (prefers-reduced-motion: reduce) { .cover.pending::after, .shimmer-line::after { animation: none; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .cover.pending::after, .shimmer-line::after, .placeholder::after { animation: none; transform: none; } }
+/* Still used by the slots of long grids and song lists, which draw theirs through masks. */
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
-/* Something on its way: a blank where it'll go, shimmering like a cover does. */
+/* Something on its way: a blank where it'll go, shimmering like a cover does, with the shine swept over it. */
 .placeholder {
-    display: inline-block; vertical-align: middle; height: .85em; width: 60%; max-width: 22rem; border-radius: 4px;
-    background: linear-gradient(100deg, var(--bg) 30%, var(--border) 50%, var(--bg) 70%) 0 0 / 300% 100%;
-    animation: shimmer 1.4s linear infinite;
+    position: relative; overflow: hidden; display: inline-block; vertical-align: middle;
+    height: .85em; width: 60%; max-width: 22rem; border-radius: 4px; background: var(--bg);
 }
 .placeholder.short { width: 2.5rem; }
 .placeholder.badge-size { width: 4.5rem; height: 1.2em; border-radius: 999px; }
 .placeholder.line { display: block; width: 14rem; margin-top: .45rem; }
 .placeholder.title { height: 1.6em; width: 16rem; max-width: 80%; }
 @media (prefers-reduced-motion: reduce) {
-    .cover.pending, .placeholder { animation: none; }
+    .cover.pending { animation: none; }
     .cover.loaded img { animation: none; }
 }
 /* Buttons that wait for the page to arrive, together: greyed until then. */
