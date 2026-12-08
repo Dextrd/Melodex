@@ -4,6 +4,11 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+### Changed
+
+- **Activity** opens on **Tasks**, its first tab. Going back to Activity or Review within 10 minutes of leaving it
+  returns to the tab you were on, and the Library now forgets where you were after the same 10 minutes; after that,
+  each opens on its first tab (#286).
 ### Fixed
 
 - Synced lyrics on a song's page, and in the lyrics search, keep their times in a column of their own: a long line

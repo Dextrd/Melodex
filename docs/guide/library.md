@@ -4,7 +4,9 @@
 
 **Library** and **Search**, in the top bar, remember where you were in them until you close the tab. Open an artist from
 your search, go to Activity, and **Search** takes you back to that artist; click it again for your search as you left
-it, and once more for a fresh one. **Library** works the same way. Going back and forward shows pages you've already
+it, and once more for a fresh one. **Library** works the same way, for 10 minutes after you leave it; after that it
+opens on its first tab again. **Activity** and **Review** come back to the tab you were on for those 10 minutes too,
+and otherwise open on their first: **Tasks** and **Matching**. A link straight to a tab still opens that tab. Going back and forward shows pages you've already
 seen at once, scrolled to where you were, while Melodex checks them for anything new.
 
 An album, artist or song opened from a list shows what that list already knew while the rest arrives: an album's tracks
