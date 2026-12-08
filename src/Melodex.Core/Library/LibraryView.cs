@@ -80,11 +80,11 @@ public sealed partial class LibraryView(MelodexDbContext db, SettingsService set
             ? await db.LibraryFiles.Where(f => f.EditionId != null && various.Contains(f.Edition!.Album.ArtistId)).Select(f => f.Edition!.AlbumId).Distinct().ToListAsync(ct)
             : [];
         var others = artistIds.Except(various).ToList();
-        // Read only, so the many albums and editions of a whole library aren't tracked for changes.
+        // Read straight from the database, so the many albums and editions of a whole library cost little to read.
         var albums = onlyAlbums is null
-            ? [.. await db.Albums.AsNoTracking().Where(a => others.Contains(a.ArtistId)).ToListAsync(ct),
-               .. await db.Albums.AsNoTracking().Where(a => compilations.Contains(a.Id)).ToListAsync(ct)]
-            : await db.Albums.AsNoTracking().Where(a => onlyAlbums.Contains(a.Id)).ToListAsync(ct);
+            ? [.. await CatalogueRows.AlbumsAsync(db, nameof(Album.ArtistId), others, ct),
+               .. await CatalogueRows.AlbumsAsync(db, nameof(Album.Id), compilations, ct)]
+            : await CatalogueRows.AlbumsAsync(db, nameof(Album.Id), onlyAlbums, ct);
         if (!scoped && onlyAlbums is null)
         {
             // The whole library's lists count an album hidden from the missing view only when you have it, so the songs
@@ -94,7 +94,7 @@ public sealed partial class LibraryView(MelodexDbContext db, SettingsService set
         }
         scoped |= onlyAlbums is not null;
         var albumIds = albums.Select(a => a.Id).ToList();
-        var editions = await db.Editions.AsNoTracking().Where(e => albumIds.Contains(e.AlbumId)).ToListAsync(ct);
+        var editions = await CatalogueRows.EditionsAsync(db, nameof(Edition.AlbumId), albumIds, ct);
         var editionIds = editions.Select(e => e.Id).ToList();
         var showing = albums.ToDictionary(a => a.Id, a => settings.ShowingOf(a));
         // A page shows each song's credit and length, read from the song where its listing has none. The whole library's
@@ -178,7 +178,7 @@ public sealed partial class LibraryView(MelodexDbContext db, SettingsService set
         {
             // Just a few albums: whether a song is new needs only the songs of their artists' albums shown in full or owned.
             var theirs = albums.Select(a => a.ArtistId).Distinct().ToList();
-            var candidates = await db.Albums.AsNoTracking().Where(a => theirs.Contains(a.ArtistId)).ToListAsync(ct);
+            var candidates = await CatalogueRows.AlbumsAsync(db, nameof(Album.ArtistId), theirs, ct);
             var ownedAlbums = await db.LibraryFiles.Where(f => f.EditionId != null && theirs.Contains(f.Edition!.Album.ArtistId))
                 .Select(f => f.Edition!.AlbumId).Distinct().ToListAsync(ct);
             var fully = candidates.Where(a => settings.ShowingOf(a) == ReleaseShowing.Show || ownedAlbums.Contains(a.Id)).ToDictionary(a => a.Id);
