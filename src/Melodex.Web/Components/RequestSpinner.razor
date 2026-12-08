@@ -8,7 +8,8 @@
     replacing it, or adding a song listened to to the library; or getting the album it's on, when that's given.
     Pointing at the spinner says how it's going, and clicking it opens it in Activity. The menu stays, told it's being
     fetched, so it offers only what fits meanwhile. As big as the button it stands for, so nothing beside it moves.
-    A song's button is lit while it's playing, and its Listen now glyph turns green once it's fetched and ready to play.
+    A song's button follows the player while it's the song playing: a pause button while it plays, lit, and a play button
+    that carries on from where it was while it's paused. Its Listen now glyph turns green once it's fetched and ready.
 *@
 @if (Going is { } request)
 {
@@ -63,12 +64,12 @@ else
         && Player.Queue.Any(e => e.TrackId == Id && e.Waiting && !e.Unplayable && (e.ListenId is not null || ReferenceEquals(e, Player.Now)));
 
     /// <summary>
-    /// For a song's play or Listen now button: "playing" while it plays, "ready" once a song fetched to listen to can be
-    /// played; otherwise null. <see cref="IconButton"/> shows it.
+    /// For a song's play or Listen now button: "playing" while it plays, "paused" while it's the song playing but paused,
+    /// "ready" once a song fetched to listen to can be played; otherwise null. <see cref="IconButton"/> shows it.
     /// </summary>
     private string? Lit =>
         Kind != RequestKind.Track ? null
-        : Player.Now is { } now && now.TrackId == Id && Player.Playing ? "playing"
+        : Player.Now is { Waiting: false, Unplayable: false } now && now.TrackId == Id ? Player.Playing ? "playing" : "paused"
         : Player.Queue.Any(e => e.TrackId == Id && e.ListenId is not null && e.ListenState == ListenNowState.Playable && !e.Unplayable) ? "ready"
         : null;
 

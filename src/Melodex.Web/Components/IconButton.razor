@@ -1,9 +1,10 @@
 @inject AuthState Auth
+@inject Player Player
 
 @* A square button with an icon, for the actions beside albums and tracks. The title says what it does. *@
 @if (Requires is null || Auth.May(Requires))
 {
-<button class="icon-button @Class @(Primary ? "primary" : "") @(Large ? "large" : "") @(On ? "on" : "") @(_done ? "done" : "") @(Icon is "play" or "listen" ? Lit : null)" title="@Title" aria-label="@Title"
+<button class="icon-button @Class @(Primary ? "primary" : "") @(Large ? "large" : "") @(On ? "on" : "") @(_done ? "done" : "") @LitClass" title="@ShownTitle" aria-label="@ShownTitle"
         disabled="@(Disabled || _busy)" @onclick="ClickAsync">
     @if (_busy)
     {
@@ -11,7 +12,7 @@
     }
     else
     {
-        <Icon Name="@(_done ? "done" : Icon)" />
+        <Icon Name="@(_done ? "done" : Follows && Lit == "playing" ? "pause" : Icon)" />
     }
     @if (Label is not null) { <span>@Label</span> }
 </button>
@@ -41,8 +42,20 @@
     /// <summary>The permission it needs: without it, the button isn't shown. See <see cref="UserPermissions"/>.</summary>
     [Parameter] public string? Requires { get; set; }
 
-    /// <summary>"playing" or "ready", from a song's <see cref="RequestSpinner"/>: lights its play or Listen now button.</summary>
+    /// <summary>
+    /// "playing", "paused" or "ready", from a song's <see cref="RequestSpinner"/>. Its play or Listen now button follows
+    /// the player's own while it's the song playing: pause while it plays, carrying on while it's paused; and is lit.
+    /// </summary>
     [CascadingParameter(Name = "Lit")] public string? Lit { get; set; }
+
+    // A song's play or Listen now button, told how it's doing.
+    private bool Follows => Icon is "play" or "listen" && Lit is not null;
+
+    // The song playing's is the player's own button; a Listen now song's glyph is green once ready, paused or not.
+    private string? LitClass => !Follows ? null
+        : Lit switch { "playing" => "playing", "paused" when Icon == "listen" => "ready", "paused" => null, _ => Lit };
+
+    private string ShownTitle => !Follows ? Title : Lit switch { "playing" => "Pause", "paused" => "Carry on playing", _ => Title };
 
     private bool _busy;
     private bool _done;
@@ -52,7 +65,10 @@
         _busy = true;
         try
         {
-            await OnClick.InvokeAsync();
+            if (Follows && Lit is "playing" or "paused")
+                await Player.ToggleAsync();
+            else
+                await OnClick.InvokeAsync();
         }
         finally
         {
