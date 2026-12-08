@@ -504,7 +504,7 @@ public sealed class PlaylistService(MelodexDbContext db, SettingsService setting
         {
             var file = item.FileId is { } fileId ? files.FirstOrDefault(f => f.Id == fileId)
                 : files.FirstOrDefault(f => f.TrackId == item.TrackId)
-                  ?? (item.TrackId is { } song && others.TryGetValue(song, out var same) && same.FirstOrDefault(o => files.Any(f => f.TrackId == o)) is { } other
+                  ?? (item.TrackId is { } song && others.TryGetValue(song, out var same) && same.FirstWith(o => files.Any(f => f.TrackId == o)) is { } other
                       ? files.First(f => f.TrackId == other) : null);
             var trackId = item.FileId is null ? item.TrackId : file?.TrackId;
             if (file is null || trackId is { } t && !tracks.ContainsKey(t))
@@ -691,7 +691,7 @@ public sealed class PlaylistService(MelodexDbContext db, SettingsService setting
                 found[e.Id] = file;
             else if (e.TrackId is { } track && byTrack.TryGetValue(track, out var best))
                 found[e.Id] = best;
-            else if (e.TrackId is { } song && others.TryGetValue(song, out var same) && same.FirstOrDefault(byTrack.ContainsKey) is { } other)
+            else if (e.TrackId is { } song && others.TryGetValue(song, out var same) && same.FirstWith(byTrack.ContainsKey) is { } other)
                 found[e.Id] = byTrack[other];
         }
         return found;

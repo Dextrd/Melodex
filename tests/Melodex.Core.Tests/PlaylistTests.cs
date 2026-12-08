@@ -309,6 +309,51 @@ public sealed class PlaylistTests : IDisposable
     }
 
     [Fact]
+    public async Task A_song_sharing_its_ISRC_only_with_songs_you_dont_have_waits_on_a_playlist()
+    {
+        // Neither recording has a file: none plays it, and nothing is looked up for a recording that isn't there (#321).
+        Guid songId, takeId;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MelodexDbContext>();
+            var artist = new Artist { Name = "Band", InLibrary = true };
+            var song = new Track { Artist = artist, Title = "Song", ArtistCredit = "Band" };
+            var take = new Track { Artist = artist, Title = "Song", ArtistCredit = "Band" };
+            db.Artists.Add(artist);
+            db.Tracks.AddRange(song, take);
+            await db.SaveChangesAsync();
+            db.Crosswalk.AddRange(
+                new ProviderIdMapping { EntityKind = EntityKind.Track, EntityId = song.Id, Provider = Providers.Isrc, Value = "GBAAA0000002" },
+                new ProviderIdMapping { EntityKind = EntityKind.Track, EntityId = take.Id, Provider = Providers.Isrc, Value = "GBAAA0000002" });
+            await db.SaveChangesAsync();
+            (songId, takeId) = (song.Id, take.Id);
+        }
+
+        // Added, it's missing; brought in from elsewhere, it waits for a file.
+        var made = await _api.CreatePlaylistAsync(new CreatePlaylist("Not yet", Songs: [new PlaylistItem(songId)]));
+        Assert.Empty(made.Songs);
+        Guid playlistId;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MelodexDbContext>();
+            var user = await db.Users.SingleAsync();
+            var imported = await scope.ServiceProvider.GetRequiredService<PlaylistService>().ImportAsync(user.Id, null, "Waiting",
+                [new ImportedSong(songId, null, "Song", "Band", null, null)], default);
+            playlistId = imported!.Value.PlaylistId;
+        }
+
+        // The list, the playlist, the media server, an export and a player all still work.
+        Assert.Equal(2, (await _api.ListPlaylistsAsync()).Count);
+        Assert.Equal(PlaylistSongState.Awaiting, Assert.Single((await _api.GetPlaylistAsync(playlistId))!.Songs).State);
+        await SyncAsync(new FakePlaylistServer());
+        await _api.ExportPlaylistsAsync([playlistId]);
+        var key = (await _api.CreateApiKeyAsync(new CreateApiKey("Player", [UserPermissions.Listen]))).Key;
+        using var player = _factory.CreateClient();
+        var answer = System.Text.Json.Nodes.JsonNode.Parse(await player.GetStringAsync($"rest/getPlaylist?f=json&v=1.16.1&c=tests&apiKey={key}&id={playlistId}"))!;
+        Assert.Equal("ok", (string)answer["subsonic-response"]!["status"]!);
+    }
+
+    [Fact]
     public void Names_are_compared_by_their_letters_and_artists()
     {
         Assert.Equal(SongNames.TitleKey("Don’t Stop Me Now"), SongNames.TitleKey("Don't stop me now"));

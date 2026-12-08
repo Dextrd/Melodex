@@ -33,6 +33,18 @@ public static class SameSong
         : (await RecordingsAsync(db, trackIds, ct)).Where(s => s.Value.Count > 1).ToDictionary(s => s.Key, s => s.Value.Skip(1).ToList());
 
     /// <summary>
+    /// The first of these recordings that <paramref name="has"/> says has what's wanted, or null when none does. Not
+    /// FirstOrDefault, whose default is an empty ID that passes for a recording and was then looked up (#321).
+    /// </summary>
+    public static Guid? FirstWith(this IEnumerable<Guid> recordings, Func<Guid, bool> has)
+    {
+        foreach (var recording in recordings)
+            if (has(recording))
+                return recording;
+        return null;
+    }
+
+    /// <summary>
     /// Those of these recordings you have, each with the one whose file plays it: itself when you have a file for it,
     /// else one sharing an ISRC with it that you have.
     /// </summary>
