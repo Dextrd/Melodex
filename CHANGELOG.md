@@ -6,6 +6,9 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ### Changed
 
+- **Replace** on Review → Seems lossy says what it started in a notification that links to it in Activity, and
+  **Replace all** says how many it started. While a better copy is being looked for, the file's **Replace** button
+  spins and opens that fetch in Activity. If it can't start, a notification says why, instead of nothing (#285).
 - **Activity** opens on **Tasks**, its first tab. Going back to Activity or Review within 10 minutes of leaving it
   returns to the tab you were on, and the Library now forgets where you were after the same 10 minutes; after that,
   each opens on its first tab (#286).
