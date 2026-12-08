@@ -4,6 +4,13 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+### Fixed
+
+- A song on a playlist that you have on another album, as a different recording with the same ISRC, no longer shows
+  as missing: it plays from that file, as its album's page shows it as **Covered**, and is sent to the media server,
+  to Subsonic players and in exports as that file. Such a song can be added to a playlist, and one brought in by an
+  import no longer waits for a file (#295).
+
 ## [2.0.3] - 2026-12-03
 
 ### Added

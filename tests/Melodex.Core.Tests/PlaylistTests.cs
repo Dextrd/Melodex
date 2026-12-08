@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Melodex.Client;
+using Melodex.Contracts.Catalogue;
 using Melodex.Contracts.Plugins;
 using Melodex.Contracts.Plugins.Connectors;
 using Melodex.Core.Data;
@@ -241,6 +242,70 @@ public sealed class PlaylistTests : IDisposable
         Assert.Equal(new PlaylistTakenOut(1), await _api.TakeOutOfPlaylistAsync(all, new AddToPlaylist([new PlaylistItem(a.TrackId)])));
         Assert.Equal([b.Title], (await _api.GetPlaylistAsync(all))!.Songs.Select(s => s.Title));
         Assert.Equal(new PlaylistTakenOut(0), await _api.TakeOutOfPlaylistAsync(none, both));
+    }
+
+    [Fact]
+    public async Task A_song_owned_through_its_ISRC_is_in_the_library_on_a_playlist()
+    {
+        // As on a compilation: a recording of its own with the original's ISRC, and only the original's file (#295).
+        Guid takeId, otherId, studioId;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MelodexDbContext>();
+            var artist = new Artist { Name = "Band", InLibrary = true };
+            var song = new Track { Artist = artist, Title = "Song", ArtistCredit = "Band" };
+            var take = new Track { Artist = artist, Title = "Song", ArtistCredit = "Band" };
+            var other = new Track { Artist = artist, Title = "Other", ArtistCredit = "Band" };
+            var studio = new Album { Artist = artist, Title = "Studio", ArtistCredit = "Band", Type = AlbumType.Album };
+            var edition = new Edition { Album = studio, Title = "Studio", Status = "Official", TrackCount = 1 };
+            edition.Tracks.Add(new EditionTrack { Edition = edition, Track = song, Disc = 1, Position = 1, Number = "1", Title = "Song" });
+            studio.Editions.Add(edition);
+            artist.Albums.Add(studio);
+            db.Artists.Add(artist);
+            db.Tracks.AddRange(take, other);
+            await db.SaveChangesAsync();
+            db.Crosswalk.AddRange(
+                new ProviderIdMapping { EntityKind = EntityKind.Track, EntityId = song.Id, Provider = Providers.Isrc, Value = "GBAAA0000001" },
+                new ProviderIdMapping { EntityKind = EntityKind.Track, EntityId = take.Id, Provider = Providers.Isrc, Value = "GBAAA0000001" });
+            db.LibraryFiles.Add(new LibraryFile
+            {
+                Path = "Band/Studio/01 Song.flac", Format = "flac", TrackId = song.Id, EditionId = edition.Id, ArtistId = artist.Id,
+                MatchedAt = DateTime.UtcNow, MatchMethod = MatchMethod.MusicBrainzTags,
+            });
+            await db.SaveChangesAsync();
+            (takeId, otherId, studioId) = (take.Id, other.Id, studio.Id);
+        }
+
+        // Added by the recording with no file of its own, it plays the other's, on the album that file is on.
+        var made = await _api.CreatePlaylistAsync(new CreatePlaylist("Covered", Songs: [new PlaylistItem(takeId), new PlaylistItem(otherId)]));
+        var shown = Assert.Single(made.Songs);
+        Assert.Equal((takeId, PlaylistSongState.Library, studioId), (shown.TrackId, shown.State, shown.AlbumId));
+        Assert.NotEmpty(Assert.Single(await _api.ListPlaylistsAsync()).Covers);
+        Assert.Equal(new PlaylistHolding(made.Playlist.Id, 1, 1), Assert.Single(await _api.GetPlaylistsHoldingAsync(new AddToPlaylist([new PlaylistItem(takeId)]))));
+
+        // Brought in from elsewhere, it's in the library rather than waiting for its file; one sharing no ISRC still waits.
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MelodexDbContext>();
+            var user = await db.Users.SingleAsync();
+            var imported = await scope.ServiceProvider.GetRequiredService<PlaylistService>().ImportAsync(user.Id, null, "Imported",
+                [new ImportedSong(takeId, null, "Song", "Band", "Hits", null), new ImportedSong(otherId, null, "Other", "Band", null, null)], default);
+            var songs = (await _api.GetPlaylistAsync(imported!.Value.PlaylistId))!.Songs;
+            Assert.Equal([PlaylistSongState.Library, PlaylistSongState.Awaiting], songs.Select(s => s.State));
+        }
+
+        // The media server is sent the file it plays, and an export lists its path.
+        var server = new FakePlaylistServer();
+        await SyncAsync(server);
+        Assert.Equal(["s:Song"], server.Playlists.Values.Single(p => p.Name == "Covered").Songs.Select(t => t.Id));
+        var m3u = System.Text.Encoding.UTF8.GetString(await _api.ExportPlaylistsAsync([made.Playlist.Id]));
+        Assert.Contains("Band/Studio/01 Song.flac", m3u);
+
+        // A player sees it too.
+        var key = (await _api.CreateApiKeyAsync(new CreateApiKey("Player", [UserPermissions.Listen]))).Key;
+        using var player = _factory.CreateClient();
+        var answer = System.Text.Json.Nodes.JsonNode.Parse(await player.GetStringAsync($"rest/getPlaylist?f=json&v=1.16.1&c=tests&apiKey={key}&id={made.Playlist.Id}"))!;
+        Assert.Equal("Song", (string)Assert.Single(answer["subsonic-response"]!["playlist"]!["entry"]!.AsArray())!["title"]!);
     }
 
     [Fact]
