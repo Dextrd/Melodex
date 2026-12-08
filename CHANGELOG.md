@@ -4,6 +4,12 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+### Fixed
+
+- **Fetch** and **Listen now** work on songs found on the Search page whose album nobody had opened: rather than failing
+  with "This track isn't on any edition in the catalogue", Melodex first loads the releases of the albums the song is
+  on, the artist's own albums before compilations, and fetches it as one of those (#301).
+
 ## [2.0.3] - 2026-12-03
 
 ### Added
