@@ -67,9 +67,11 @@ public sealed class RequestPlanner(MelodexDbContext db, CatalogueService catalog
 
     private async Task<Plan> PlanTrackAsync(Request request, CancellationToken ct)
     {
-        request.EditionId ??= await ChooseEditionForTrackAsync(request.TargetId, ct);
+        request.EditionId ??= await PlaceTrackAsync(request.TargetId, ct);
         if (request.EditionId is null)
-            return new Plan(false, [], null, "This track isn't on any edition in the catalogue, so it has nowhere to go");
+            return new Plan(false, [], null, request.UpgradesFileId is null
+                ? "This track isn't on any edition in the catalogue, so it has nowhere to go"
+                : Upgrades.NowhereToGo);
 
         var albumId = await db.Editions.Where(e => e.Id == request.EditionId).Select(e => e.AlbumId).FirstAsync(ct);
         var detail = (await view.GetAlbumAsync(albumId, request.EditionId, ct))!;
@@ -136,6 +138,15 @@ public sealed class RequestPlanner(MelodexDbContext db, CatalogueService catalog
             .ThenBy(a => DateKey(a.ReleaseDate))
             .First().EditionId;
     }
+
+    /// <summary>
+    /// The edition to fetch a track as, from <see cref="ChooseEditionForTrackAsync"/>. A track on no edition Melodex
+    /// knows, such as a search result whose album's editions were never loaded, has the albums it's on loaded first;
+    /// null only when it's on none of those either.
+    /// </summary>
+    public async Task<Guid?> PlaceTrackAsync(Guid trackId, CancellationToken ct) =>
+        await ChooseEditionForTrackAsync(trackId, ct)
+        ?? (await catalogue.LoadAlbumsOfTrackAsync(trackId, ct) ? await ChooseEditionForTrackAsync(trackId, ct) : null);
 
     private static Request Child(Request parent, EntityKind kind, Guid targetId, Guid? editionId, string title) => new()
     {

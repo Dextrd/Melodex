@@ -76,7 +76,9 @@ A song below its cutoff is **upgraded** when a better copy is found. Like Sonarr
 cutoff is met.
 
 - **Only matched songs are upgraded**, never deferred, excluded or hidden files, nor a song set never to be upgraded.
-  A suspect lossless file counts as what it seems, so it's below the cutoff too.
+  A suspect lossless file counts as what it seems, so it's below the cutoff too. A song on no album in the catalogue
+  (such as a compilation track matched by its recording, when the compilation isn't in the catalogue) is left out, as
+  a better copy would have nowhere to go; **Review → Seems lossy** says so instead of offering **Replace**.
 - **Look for upgrades** from **Quality** on a song's, album's or artist's page, or for the whole library under
   **Settings → Quality**. Each song is its own request on the Activity page, marked **Upgrade**; an album is upgraded a
   song at a time, so it can be of mixed quality for a while.

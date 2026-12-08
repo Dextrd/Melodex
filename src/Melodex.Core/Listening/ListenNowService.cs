@@ -51,7 +51,7 @@ public sealed class ListenNowService(
                     return null;
                 if (await db.LibraryFiles.AnyAsync(f => f.TrackId == track.Id, ct))
                     throw new ListenNowException("You already have this track, so play it from your library.");
-                var edition = start.EditionId ?? await planner.ChooseEditionForTrackAsync(track.Id, ct)
+                var edition = start.EditionId ?? await planner.PlaceTrackAsync(track.Id, ct)
                     ?? throw new ListenNowException("This track isn't on any edition in the catalogue, so there's nothing to fetch it as.");
                 return [await StartTrackAsync(track, edition, requester, ct)];
 

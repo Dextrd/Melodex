@@ -9,6 +9,20 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 - **Activity** opens on **Tasks**, its first tab. Going back to Activity or Review within 10 minutes of leaving it
   returns to the tab you were on, and the Library now forgets where you were after the same 10 minutes; after that,
   each opens on its first tab (#286).
+### Fixed
+
+- Synced lyrics on a song's page, and in the lyrics search, keep their times in a column of their own: a long line
+  that wraps stays beside its time, lined up with its first line, instead of pushing the words out of line (#308).
+- The **Last.fm** discovery plugin says that similar music from Last.fm now needs an API key whose owner has Last.fm
+  Pro. Without it, **Plugins** shows it as unhealthy with that reason, and it stops asking Last.fm for an hour at a time
+  instead of logging a warning on every lookup. The same failure from any discovery plugin is logged once an hour.
+  Sending plays to Last.fm still works without Pro, and the scrobbling plugin's settings say so (#290).
+- Upgrades leave out songs that are on no album in the catalogue, such as a compilation track whose compilation the
+  catalogue doesn't have, instead of failing with "isn't on any edition" every week. **Review → Seems lossy** and the
+  song's **Replace** say why it can't be replaced: a better copy would have nowhere to go (#289).
+- **Fetch** and **Listen now** work on songs found on the Search page whose album nobody had opened: rather than failing
+  with "This track isn't on any edition in the catalogue", Melodex first loads the releases of the albums the song is
+  on, the artist's own albums before compilations, and fetches it as one of those (#301).
 
 ## [2.0.3] - 2026-12-03
 

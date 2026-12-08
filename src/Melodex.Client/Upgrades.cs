@@ -85,4 +85,7 @@ public sealed record HeldFileInfo(Guid Id, Guid? TrackId, string Title, string P
 /// <summary>What a look for upgrades found.</summary>
 /// <param name="Upgradable">Files below their cutoff in what was looked through.</param>
 /// <param name="Queued">Upgrades asked for: fewer when some are already being looked for, or there are more than one look asks for.</param>
-public sealed record UpgradeSearch(int Upgradable, int Queued);
+/// <param name="Unplaced">
+/// Files left out because their song is on no album in the catalogue, so a better copy would have nowhere to go.
+/// </param>
+public sealed record UpgradeSearch(int Upgradable, int Queued, int Unplaced = 0);
