@@ -11,6 +11,10 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
   playlists a third quicker, and the API's answers are sent compressed, so a 3,500-song playlist is about a third of
   the size to download. Opening the web app no longer loads the list of fetches twice. The API's playlist call takes
   `take` for only the first songs (#303).
+- **Imports, scans and runs of fetches no longer slow the whole app down.** The Library's artist, album and song
+  lists used to be worked out again after every pause in writing. After one is slow to work out, they now all rest for
+  twice as long before the next time, up to two minutes, and pages get the last lists at once meanwhile. The log says
+  how long they wait. The album list, and album and song pages, are also quicker to work out (#287).
 
 ## [2.0.5] - 2026-12-08
 
