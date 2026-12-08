@@ -108,6 +108,10 @@ public sealed class RequestTracker : IDisposable
             ? request
             : null;
 
+    /// <summary>The newest request still fetching this song to listen to, if one is (#278).</summary>
+    public RequestInfo? FindListening(Guid trackId) =>
+        _requests.FirstOrDefault(r => r.Kind == RequestKind.Track && r.TargetId == trackId && r.ListenNow) is { Active: true } request ? request : null;
+
     public async Task<RequestInfo> CreateAsync(CreateRequest request)
     {
         var created = await api.CreateRequestAsync(request);

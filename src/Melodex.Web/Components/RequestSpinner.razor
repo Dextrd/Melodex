@@ -42,6 +42,8 @@ else
     private RequestInfo? Going =>
         Tracker.Find(Kind, Id) is { Active: true } request ? request
         : Within is { } within && Tracker.Find(within.Kind, within.Id) is { Active: true } whole ? whole
+        // A song being fetched to listen to: its Listen now button spins too, until it can be played.
+        : Kind == RequestKind.Track ? Tracker.FindListening(Id)
         : null;
 
     // What its badge said, with what's happening now; and where clicking it goes.
