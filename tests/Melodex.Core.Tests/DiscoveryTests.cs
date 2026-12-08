@@ -153,6 +153,42 @@ public sealed class DiscoveryTests : IDisposable
     }
 
     [Fact]
+    public async Task Lastfm_without_pro_says_so_and_stops_asking_for_a_while()
+    {
+        var lastFm = new ProRequiredLastFm();
+        var clock = new StandingClock();
+        var plugin = new LastFm(new PluginContext
+        {
+            Settings = JsonDocument.Parse("""{ "apiKey": "test-key" }""").RootElement,
+            HttpClient = new HttpClient(lastFm),
+            LoggerFactory = Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance,
+            DataDirectory = _dataPath,
+        }, clock);
+        var portishead = new DiscoveryArtist("Portishead", []);
+
+        // The first lookup asks, and says why it was turned down.
+        var e = await Assert.ThrowsAsync<LastFmException>(() => plugin.SimilarArtistsAsync(portishead, 5, CancellationToken.None));
+        Assert.Equal(LastFm.ProRequiredMessage, e.Message);
+        Assert.Equal(1, lastFm.Asked);
+
+        // Those after it say so too, without asking Last.fm.
+        await Assert.ThrowsAsync<LastFmException>(() => plugin.SimilarRecordingsAsync(
+            new DiscoveryRecording("Glory Box", "Portishead", [], [portishead]), 5, CancellationToken.None));
+        Assert.Equal(1, lastFm.Asked);
+
+        // The health check still asks, so that it's healthy again as soon as the owner has Pro.
+        var health = await plugin.CheckHealthAsync(CancellationToken.None);
+        Assert.Equal((HealthStatus.Unhealthy, LastFm.ProRequiredMessage), (health.Status, health.Message));
+        Assert.Equal(2, lastFm.Asked);
+
+        // After a while it asks again; once the owner has Pro, it answers.
+        clock.Now += LastFm.ProRequiredWait;
+        lastFm.HasPro = true;
+        Assert.Equal(["Massive Attack"], (await plugin.SimilarArtistsAsync(portishead, 5, CancellationToken.None)).Select(a => a.Name));
+        Assert.Equal(3, lastFm.Asked);
+    }
+
+    [Fact]
     public void Answers_combine_putting_first_what_the_plugins_agree_on()
     {
         static DiscoveredArtist Artist(string name, double score, string? mbid = null) =>
@@ -331,6 +367,34 @@ public sealed class DiscoveryTests : IDisposable
     }
 
     /// <summary>Stands in for ListenBrainz and Last.fm, noting what they're asked.</summary>
+    /// <summary>Last.fm, for a key whose owner may not have Pro.</summary>
+    private sealed class ProRequiredLastFm : HttpMessageHandler
+    {
+        public int Asked { get; private set; }
+
+        public bool HasPro { get; set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Asked++;
+            var body = HasPro
+                ? """{ "similarartists": { "artist": [ { "name": "Massive Attack", "mbid": "", "match": "1" } ] } }"""
+                : """{ "error": 33, "message": "Pro Required - The owner of this API key must have an active Pro subscription to call this method" }""";
+            return Task.FromResult(new HttpResponseMessage(HasPro ? HttpStatusCode.OK : HttpStatusCode.Forbidden)
+            {
+                Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json"),
+            });
+        }
+    }
+
+    /// <summary>A clock that moves only when it's told to.</summary>
+    private sealed class StandingClock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = new(2026, 12, 8, 12, 0, 0, TimeSpan.Zero);
+
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
     private sealed class FakeDiscovery : HttpMessageHandler
     {
         public List<string> Asked { get; } = [];

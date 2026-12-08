@@ -196,8 +196,9 @@ public sealed record SpectrumStatus(int Lossless, int Checked, IReadOnlyList<Sus
 
 /// <param name="Path">Relative to the music folder.</param>
 /// <param name="Replacing">An upgrade is looking for a better copy of it.</param>
+/// <param name="Unplaced">Its song is on no album in the catalogue, so it can't be replaced: a better copy would have nowhere to go.</param>
 public sealed record SuspectFile(Guid Id, string Path, Guid? TrackId, FileQuality Quality, string? Title = null, string? Artist = null,
-    string? CoverUrl = null, double? DurationSeconds = null, DateTime? ModifiedAt = null, bool Replacing = false);
+    string? CoverUrl = null, double? DurationSeconds = null, DateTime? ModifiedAt = null, bool Replacing = false, bool Unplaced = false);
 
 /// <summary>Body of trusting lossless files that seem lossy to be what they say.</summary>
 public sealed record TrustLossless(IReadOnlyList<Guid> FileIds);

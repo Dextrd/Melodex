@@ -63,7 +63,8 @@ lossy. A hi-res file that stops where a CD does was made from one, and counts as
 - **The library's lossless files are checked too**, after each scan, for any new or changed. Suspect ones show their
   quality with a ⚠ and a dashed edge, count as what they seem, below the cutoff, for upgrades, and wait under
   **Review → Seems lossy**: **Replace** looks for a better copy, as an upgrade, and **Trust it** says it's lossless,
-  so it counts as that and isn't checked again (until an upgrade replaces it). **Tools → Check lossless files** can
+  so it counts as that and isn't checked again (until an upgrade replaces it). A notification links to what
+  **Replace** started in Activity, and while it's going the button spins; press it to follow it there. **Tools → Check lossless files** can
   check them all again. Files are only read.
 
 It's a suspicion, not proof. A master can be cut off on purpose, an old recording may have little in the highs, and
@@ -76,7 +77,9 @@ A song below its cutoff is **upgraded** when a better copy is found. Like Sonarr
 cutoff is met.
 
 - **Only matched songs are upgraded**, never deferred, excluded or hidden files, nor a song set never to be upgraded.
-  A suspect lossless file counts as what it seems, so it's below the cutoff too.
+  A suspect lossless file counts as what it seems, so it's below the cutoff too. A song on no album in the catalogue
+  (such as a compilation track matched by its recording, when the compilation isn't in the catalogue) is left out, as
+  a better copy would have nowhere to go; **Review → Seems lossy** says so instead of offering **Replace**.
 - **Look for upgrades** from **Quality** on a song's, album's or artist's page, or for the whole library under
   **Settings → Quality**. Each song is its own request on the Activity page, marked **Upgrade**; an album is upgraded a
   song at a time, so it can be of mixed quality for a while.
