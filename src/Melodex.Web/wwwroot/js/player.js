@@ -44,6 +44,7 @@ function element() {
     el.volume = wanted;
     // Only the one playing is heard from: the spare loading or the one just finished say nothing.
     const on = (name, handler) => el.addEventListener(name, e => { if (el === audio) handler(e); });
+    el.addEventListener("playing", () => allowed.add(el));
     for (const name of ["loadedmetadata", "canplay", "playing", "waiting", "stalled", "pause", "seeking", "ended", "error"])
         on(name, () => {
             if (!stream)
@@ -132,6 +133,26 @@ export function init(dotnet) {
     document.addEventListener("keydown", shortcut);
     audio = element();
     spare = element();
+    for (const name of ["click", "keydown"])
+        document.addEventListener(name, allow, { capture: true });
+}
+
+// Safari, and every browser on an iPhone, lets a page start an element's sound only in answer to a tap, until it has once
+// been started by one. A song fetched to listen to is played when it's ready, long after Listen now was tapped, and was
+// refused, left paused at its start. So the first tap anywhere, Listen now's own included, starts each element and
+// stops it again at once, before a sound is made; from then on it may be started at any time.
+const allowed = new WeakSet();
+
+function allow() {
+    for (const el of [audio, spare])
+        if (!allowed.has(el) && el.paused) {
+            allowed.add(el);
+            el.play().catch(() => { });
+            el.pause();
+        }
+    if (allowed.has(audio) && allowed.has(spare))
+        for (const name of ["click", "keydown"])
+            document.removeEventListener(name, allow, { capture: true });
 }
 
 // Media keys, and the lock screen and Control Centre on a phone: taken as each song is loaded, and given back when the
