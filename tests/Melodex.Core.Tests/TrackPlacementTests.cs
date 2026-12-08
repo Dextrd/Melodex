@@ -1,0 +1,205 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Text.Json;
+using System.Web;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Melodex.Client;
+using Melodex.Contracts.Catalogue;
+using Melodex.Core.Data;
+using Melodex.Core.Listening;
+using Melodex.Core.Plugins;
+using Melodex.Core.Requests;
+using Melodex.Core.Tests.Support;
+
+namespace Melodex.Core.Tests;
+
+/// <summary>
+/// A song found by searching is saved with its album but not the album's editions (#301): fetching or listening to it
+/// loads the albums it's on first, the artist's own before a compilation, rather than failing at once.
+/// </summary>
+public sealed class TrackPlacementTests : IDisposable
+{
+    private const string Wannadies = "6f7a1d4e-1b1a-4c55-9a6e-0a0a0a0a0a01";
+    private const string VariousArtists = "89ad4ac3-39f7-470e-963a-56509c546377";
+    private const string YouAndMeSong = "6f7a1d4e-1b1a-4c55-9a6e-0a0a0a0a0b01";
+    private const string Lonely = "6f7a1d4e-1b1a-4c55-9a6e-0a0a0a0a0b02";
+    private const string BeAGirl = "6f7a1d4e-1b1a-4c55-9a6e-0a0a0a0a0c01";
+    private const string NinetiesHits = "6f7a1d4e-1b1a-4c55-9a6e-0a0a0a0a0c02";
+
+    private readonly string _dataPath = Path.Combine(Path.GetTempPath(), "melodex-tests", Guid.NewGuid().ToString("N"));
+    private readonly FakeMusicBrainz _musicBrainz = new();
+    private readonly WebApplicationFactory<Program> _factory;
+
+    public TrackPlacementTests()
+    {
+        _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder
+            .UseSetting("Melodex:DataPath", _dataPath).UseSetting("Melodex:ScheduledTasks", "false")
+            .ConfigureServices(services => services.Configure<PluginHttpOptions>(http =>
+            {
+                http.PrimaryHandler = () => _musicBrainz;
+                http.RateLimit = false;
+            })));
+        _factory.CreateSignedInClient();
+    }
+
+    public void Dispose()
+    {
+        _factory.Dispose();
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        TestFolder.Delete(_dataPath);
+    }
+
+    [Fact]
+    public async Task A_search_results_song_is_placed_on_the_artists_own_album_once_its_editions_are_loaded()
+    {
+        var (song, album) = await SeedAsync(YouAndMeSong);
+
+        using var scope = _factory.Services.CreateScope();
+        var planner = scope.ServiceProvider.GetRequiredService<RequestPlanner>();
+        Assert.Null(await planner.ChooseEditionForTrackAsync(song, default));
+
+        var edition = await planner.PlaceTrackAsync(song, default);
+
+        var db = scope.ServiceProvider.GetRequiredService<MelodexDbContext>();
+        Assert.Equal(album, (await db.Editions.FindAsync(edition))!.AlbumId);
+        Assert.NotNull((await db.Albums.FindAsync(album))!.EditionsRefreshedAt);
+        // The band's own album was enough: the compilation it's also on was never loaded.
+        Assert.DoesNotContain(_musicBrainz.Asked, r => r.Contains(NinetiesHits));
+    }
+
+    [Fact]
+    public async Task Listen_now_loads_the_songs_albums_before_choosing_what_to_fetch_it_as()
+    {
+        var (song, album) = await SeedAsync(YouAndMeSong);
+
+        using var scope = _factory.Services.CreateScope();
+        var items = await scope.ServiceProvider.GetRequiredService<ListenNowService>().StartAsync(new StartListen(RequestKind.Track, song), "admin", default);
+
+        var db = scope.ServiceProvider.GetRequiredService<MelodexDbContext>();
+        var item = Assert.Single(items!);
+        Assert.Equal(album, (await db.Editions.FindAsync(item.EditionId))!.AlbumId);
+    }
+
+    [Fact]
+    public async Task A_song_on_no_album_still_fails_after_asking_the_catalogue_once()
+    {
+        var (song, _) = await SeedAsync(Lonely);
+
+        using var scope = _factory.Services.CreateScope();
+        Assert.Null(await scope.ServiceProvider.GetRequiredService<RequestPlanner>().PlaceTrackAsync(song, default));
+        var refused = await Assert.ThrowsAsync<ListenNowException>(() =>
+            scope.ServiceProvider.GetRequiredService<ListenNowService>().StartAsync(new StartListen(RequestKind.Track, song), "admin", default));
+        Assert.Contains("isn't on any edition", refused.Message);
+        Assert.Equal(2, _musicBrainz.Asked.Count(r => r.Contains($"/recording/{Lonely}")));
+        Assert.DoesNotContain(_musicBrainz.Asked, r => r.Contains("release-group="));
+    }
+
+    [Fact]
+    public async Task Cancelling_stops_loading_the_songs_albums()
+    {
+        var (song, _) = await SeedAsync(YouAndMeSong);
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        using var scope = _factory.Services.CreateScope();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            scope.ServiceProvider.GetRequiredService<RequestPlanner>().PlaceTrackAsync(song, cancelled.Token));
+    }
+
+    /// <summary>
+    /// The Wannadies, with a song and its album as a search saves them: the album without its editions, so the song is on
+    /// none.
+    /// </summary>
+    private async Task<(Guid Song, Guid Album)> SeedAsync(string recording)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<MelodexDbContext>();
+        var artist = new Artist { Name = "The Wannadies" };
+        var song = new Track { Artist = artist, Title = recording == Lonely ? "Lonely" : "You & Me Song", ArtistCredit = "The Wannadies" };
+        var album = new Album { Artist = artist, Title = "Be a Girl", ArtistCredit = "The Wannadies", Type = AlbumType.Album };
+        db.AddRange(artist, song, album);
+        db.Crosswalk.AddRange(
+            new ProviderIdMapping { EntityKind = EntityKind.Artist, EntityId = artist.Id, Provider = Providers.MusicBrainz, Value = Wannadies },
+            new ProviderIdMapping { EntityKind = EntityKind.Track, EntityId = song.Id, Provider = Providers.MusicBrainz, Value = recording },
+            new ProviderIdMapping { EntityKind = EntityKind.Album, EntityId = album.Id, Provider = Providers.MusicBrainz, Value = BeAGirl });
+        await db.SaveChangesAsync();
+        return (song.Id, album.Id);
+    }
+
+    /// <summary>
+    /// Stands in for MusicBrainz: You &amp; Me Song is on a 90s compilation and on Be a Girl, listed in that order, and
+    /// Lonely is on nothing.
+    /// </summary>
+    private sealed class FakeMusicBrainz : HttpMessageHandler
+    {
+        public ConcurrentQueue<string> Asked { get; } = new();
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var url = request.RequestUri!;
+            Asked.Enqueue(url.PathAndQuery);
+            var query = HttpUtility.ParseQueryString(url.Query);
+            object? answer = url.AbsolutePath switch
+            {
+                $"/ws/2/recording/{YouAndMeSong}" => new
+                {
+                    id = YouAndMeSong, title = "You & Me Song", artist_credit = Credit(Wannadies, "The Wannadies"),
+                    releases = new[] { Release(NinetiesHits, "90s Hits", VariousArtists, "Various Artists", true, null), Release(BeAGirl, "Be a Girl", Wannadies, "The Wannadies", false, null) },
+                },
+                $"/ws/2/recording/{Lonely}" => new { id = Lonely, title = "Lonely", artist_credit = Credit(Wannadies, "The Wannadies"), releases = Array.Empty<object>() },
+                "/ws/2/release/" when query["release-group"] == BeAGirl => Browse(Release(BeAGirl, "Be a Girl", Wannadies, "The Wannadies", false, YouAndMeSong)),
+                "/ws/2/release/" when query["release-group"] == NinetiesHits => Browse(Release(NinetiesHits, "90s Hits", VariousArtists, "Various Artists", true, YouAndMeSong)),
+                _ => null,
+            };
+            return Task.FromResult(answer is null
+                ? new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("""{"error": "Not Found"}""") }
+                : new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(JsonSerializer.Serialize(answer, Json).Replace("artist_credit", "artist-credit"), System.Text.Encoding.UTF8, "application/json"),
+                });
+        }
+
+        private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.KebabCaseLower };
+
+        private static object Browse(object release) => new Dictionary<string, object> { ["release-count"] = 1, ["release-offset"] = 0, ["releases"] = new[] { release } };
+
+        private static object[] Credit(string id, string name) => [new { name, joinphrase = "", artist = new { id, name, sort_name = name } }];
+
+        private static Dictionary<string, object?> Release(string group, string title, string artistId, string artist, bool compilation, string? track) => new()
+        {
+            ["id"] = Guid.NewGuid().ToString(),
+            ["title"] = title,
+            ["status"] = "Official",
+            ["date"] = "1996-01-01",
+            ["artist-credit"] = Credit(artistId, artist),
+            ["release-group"] = new Dictionary<string, object?>
+            {
+                ["id"] = group, ["title"] = title, ["primary-type"] = "Album", ["first-release-date"] = "1996-01-01",
+                ["secondary-types"] = compilation ? new[] { "Compilation" } : Array.Empty<string>(),
+                ["artist-credit"] = Credit(artistId, artist),
+            },
+            ["media"] = track is null
+                ? Array.Empty<object>()
+                : new object[]
+                {
+                    new Dictionary<string, object?>
+                    {
+                        ["position"] = 1, ["format"] = "CD", ["track-count"] = 1, ["track-offset"] = 0,
+                        ["tracks"] = new object[]
+                        {
+                            new Dictionary<string, object?>
+                            {
+                                ["id"] = Guid.NewGuid().ToString(), ["position"] = 1, ["number"] = "1", ["title"] = "You & Me Song", ["length"] = 200000,
+                                ["recording"] = new Dictionary<string, object?> { ["id"] = track, ["title"] = "You & Me Song", ["length"] = 200000, ["isrcs"] = Array.Empty<string>(), ["artist-credit"] = Credit(Wannadies, "The Wannadies") },
+                                ["artist-credit"] = Credit(Wannadies, "The Wannadies"),
+                            },
+                        },
+                    },
+                },
+        };
+    }
+}

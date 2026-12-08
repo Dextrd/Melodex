@@ -38,6 +38,12 @@ public sealed class DiscoveryService(MelodexDbContext db, DiscoveryPlugins plugi
     /// <summary>How far back what someone has played counts toward what they're recommended.</summary>
     public static readonly TimeSpan Lately = TimeSpan.FromDays(90);
 
+    /// <summary>How long the same failure from a plugin is logged only once, so one that keeps failing doesn't fill the log.</summary>
+    public static readonly TimeSpan SameFailureLoggedOnceFor = TimeSpan.FromHours(1);
+
+    // When each plugin's failure was last logged as a warning, by its instance and message.
+    private static readonly ConcurrentDictionary<(Guid Instance, string Message), DateTime> FailuresLogged = new();
+
     private const int Seeds = 10;
 
     // How many of an album's songs to look for songs like, and how much an album of an artist like its artist counts
@@ -224,11 +230,32 @@ public sealed class DiscoveryService(MelodexDbContext db, DiscoveryPlugins plugi
             }
             catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
             {
-                logger.LogWarning("{Plugin} couldn't find music like {Subject}: {Error}", p.Instance.Name, subject, e.Message);
+                LogFailure(p.Instance, subject, e.Message);
                 return (Source: p.Instance.Name, Items: (IReadOnlyList<T>)[]);
             }
         }));
         return answers;
+    }
+
+    /// <summary>
+    /// Logs a plugin's failure as a warning, or only for debugging when it failed the same way not long ago, such as
+    /// Last.fm saying again and again that its key's owner needs Pro.
+    /// </summary>
+    private void LogFailure(PluginInstance instance, string subject, string error)
+    {
+        var now = DateTime.UtcNow;
+        var key = (instance.Id, error);
+        if (FailuresLogged.TryGetValue(key, out var logged) && now - logged < SameFailureLoggedOnceFor)
+        {
+            logger.LogDebug("{Plugin} couldn't find music like {Subject}: {Error}", instance.Name, subject, error);
+            return;
+        }
+        FailuresLogged[key] = now;
+        // Messages can name what was asked about: those logged long enough ago are forgotten, so they don't pile up.
+        if (FailuresLogged.Count > 100)
+            foreach (var old in FailuresLogged.Where(f => now - f.Value >= SameFailureLoggedOnceFor).Select(f => f.Key).ToList())
+                FailuresLogged.TryRemove(old, out _);
+        logger.LogWarning("{Plugin} couldn't find music like {Subject}: {Error}", instance.Name, subject, error);
     }
 
     /// <summary>
