@@ -5,6 +5,7 @@
 @inject Player Player
 @inject RequestTracker Tracker
 @inject NavigationManager Nav
+@inject PageCache Pages
 
 <PageTitle>@(_playlist is null ? "Playlist" : PlaylistNames.Leaf(_playlist.Playlist.Name, Delimiter)) · Melodex</PageTitle>
 
@@ -24,7 +25,9 @@ else
 {
     var summary = _playlist.Playlist;
     var folders = PlaylistNames.Folders(summary.Name, Delimiter);
-    var playable = PlaylistNames.Playable(_playlist.Songs);
+    // Worked out once a render: each song not in your library is looked for among your requests.
+    var awaiting = Partial ? new List<Guid>() : Awaiting;
+    var none = !Partial && _playable.Count == 0;
     @* The way back sits above the head, so the cover is as tall as the title, details and buttons beside it. *@
     <div class="muted small crumbs"><a href="playlists">Playlists</a>@foreach (var folder in folders) { <text> › @folder</text> }</div>
     <div class="page-head">
@@ -45,18 +48,18 @@ else
                 }
             </div>
             <div class="row album-actions" style="margin-top: .5rem;">
-                <IconButton Icon="play" Requires="@UserPermissions.Listen" Primary="true" Large="true" Label="Play" Title="Play the playlist" Disabled="playable.Count == 0"
-                            OnClick="() => Player.PlayAsync(playable, from: From)" />
-                <IconButton Icon="shuffle" Requires="@UserPermissions.Listen" Large="true" Title="Shuffle: play in a random order" Disabled="playable.Count == 0"
-                            OnClick="() => Player.PlayAsync(playable.OrderBy(_ => Random.Shared.Next()).ToList(), from: From)" />
-                <QueueButton Large="true" Left="true" Title="Add to the queue: play next, or play last" Disabled="playable.Count == 0"
-                            OnQueue="next => Player.AddAsync(playable, next, From)" />
+                <IconButton Icon="play" Requires="@UserPermissions.Listen" Primary="true" Large="true" Label="Play" Title="Play the playlist" Disabled="none"
+                            OnClick="() => PlayAllAsync(shuffle: false)" />
+                <IconButton Icon="shuffle" Requires="@UserPermissions.Listen" Large="true" Title="Shuffle: play in a random order" Disabled="none"
+                            OnClick="() => PlayAllAsync(shuffle: true)" />
+                <QueueButton Large="true" Left="true" Title="Add to the queue: play next, or play last" Disabled="none"
+                            OnQueue="QueueAsync" />
                 <IconButton Icon="radio" Requires="@UserPermissions.Listen" Large="true" Title="Start radio: play songs like the playlist's, without end"
-                            Disabled="playable.Count == 0" OnClick="() => Player.StartRadioAsync(summary.Id)" />
-                @if (Awaiting.Count > 0 && Auth.May(UserPermissions.Request))
+                            Disabled="none" OnClick="() => Player.StartRadioAsync(summary.Id)" />
+                @if (awaiting.Count > 0 && Auth.May(UserPermissions.Request))
                 {
-                    <IconButton Icon="get" Large="true" Label="@($"Get {Awaiting.Count}")" Disabled="_busy"
-                                Title="@($"Get the {Format.Count(Awaiting.Count, "song", "songs")} you don't have into your library; each fills its place as it arrives")"
+                    <IconButton Icon="get" Large="true" Label="@($"Get {awaiting.Count}")" Disabled="_busy"
+                                Title="@($"Get the {Format.Count(awaiting.Count, "song", "songs")} you don't have into your library; each fills its place as it arrives")"
                                 OnClick="GetAwaitingAsync" />
                 }
                 <IconButton Icon="rename" Large="true" Label="Edit" Title="Rename it, move it to another folder, change its comment, or choose where songs you add go" OnClick="StartRename" />
@@ -91,7 +94,7 @@ else
                 </thead>
                 @* Only the rows near the screen are drawn; the rest are slots, which shimmer if they're scrolled to before they are. *@
                 <tbody>
-                    <Virtualize Items="Format.Indexed(_playlist.Songs)" Context="row" ItemSize="56" OverscanCount="15" SpacerElement="tr">
+                    <Virtualize Items="_rows" Context="row" ItemSize="56" OverscanCount="15" SpacerElement="tr">
                         @{
                             var (song, index) = row;
                             var canPlay = song.State is PlaylistSongState.Library or PlaylistSongState.Local;
@@ -154,7 +157,7 @@ else
                                                                          Get="@(song.State == PlaylistSongState.Awaiting && song.TrackId is { } awaited ? (RequestKind.Track, awaited) : null)"
                                                                          ListenTrackId="@(song.State is PlaylistSongState.Awaiting or PlaylistSongState.Coming ? song.TrackId : null)"
                                                                          ArtistHref="@(song.ArtistId is { } artistId ? $"{(song.State == PlaylistSongState.Local ? "local/artists" : "artists")}/{artistId}" : null)"
-                                                                         OnMove="by => MoveAsync(index, by)" MoveFirst="@(index == 0 || _busy)" MoveLast="@(index == _playlist.Songs.Count - 1 || _busy)"
+                                                                         OnMove="by => MoveAsync(index, by)" MoveFirst="@(index == 0 || _busy)" MoveLast="@(index == _playlist.Playlist.Count - 1 || _busy)"
                                                                          OnTakeOut="() => RemoveAsync(index)" TakeOutLabel="Take it out of the playlist" />;
                                     }
                                     @if (song.TrackId is { } songId && song.State is PlaylistSongState.Library or PlaylistSongState.Awaiting or PlaylistSongState.Coming)
@@ -171,6 +174,11 @@ else
                             </td>
                         </tr>
                     </Virtualize>
+                    @if (Partial)
+                    {
+                        @* The songs still on their way: their slots shimmer behind, as the rows not drawn yet do. *@
+                        <tr aria-hidden="true" style="height: @((summary.Count - _playlist.Songs.Count) * 56)px"></tr>
+                    }
                 </tbody>
             </table>
         </div>
@@ -281,11 +289,89 @@ else
         _recheck?.Dispose();
     }
 
+    // A big playlist shows its first songs while the rest come (#303), or as it was when last seen here, while it's asked
+    // for afresh behind.
+    private const int FirstSongs = 100;
+
+    private static string Key(Guid id) => $"playlist/{id}";
+
+    // The whole playlist, on its way.
+    private Task<PlaylistDetail?>? _whole;
+
+    // What's shown is the whole playlist as it is now: not its first songs, nor as it was when last seen.
+    private bool _current;
+
+    // Worked out once each time the songs change, rather than at every redraw.
+    private IReadOnlyList<PlayerEntry> _playable = [];
+    private List<PlaylistSong> _playableSongs = [];
+    private List<(PlaylistSong Item, int Index)> _rows = [];
+    private List<PlaylistSong> _awaitingSongs = [];
+
+    // Only its first songs are here yet.
+    private bool Partial => _playlist is { } playlist && playlist.Songs.Count < playlist.Playlist.Count;
+
     private async Task LoadAsync()
     {
-        _playlist = await Api.GetPlaylistAsync(Id);
-        _notFound = _playlist is null;
+        var seen = _playlist?.Playlist.Id != Id ? Pages.Get<PlaylistDetail>(Key(Id)) : null;
+        var whole = _whole = WholeAsync(later: seen is not null);
+        if (_playlist?.Playlist.Id != Id)
+        {
+            if (seen is not null)
+                Show(seen, current: false);
+            else if (await Api.GetPlaylistAsync(Id, FirstSongs) is { } first && !whole.IsCompleted)
+            {
+                Show(first, current: false);
+                StateHasChanged();
+            }
+        }
+        Show(await whole, current: true);
         WatchSync();
+    }
+
+    // Shown as it was, its songs are drawn before it's asked for afresh: reading a big playlist holds up the page a moment.
+    private async Task<PlaylistDetail?> WholeAsync(bool later)
+    {
+        if (later)
+            await Task.Delay(300);
+        return await Api.GetPlaylistAsync(Id);
+    }
+
+    private void Show(PlaylistDetail? playlist, bool current)
+    {
+        _playlist = playlist;
+        _notFound = playlist is null;
+        _current = current;
+        if (current)
+            Pages.Keep(Key(Id), playlist);
+        if (playlist is null)
+            return;
+        _playableSongs = playlist.Songs.Where(s => s.State is PlaylistSongState.Library or PlaylistSongState.Local).ToList();
+        _playable = PlaylistNames.Playable(_playableSongs);
+        _rows = Format.Indexed(playlist.Songs);
+        _awaitingSongs = playlist.Songs.Where(s => s.State == PlaylistSongState.Awaiting && s.TrackId is not null).DistinctBy(s => s.TrackId).ToList();
+    }
+
+    // The whole playlist as it is now, waiting for it if what's shown is only its first songs or an earlier copy: changes
+    // are made to it, never to those.
+    private async Task<PlaylistDetail> CurrentAsync()
+    {
+        if (!_current && _whole is { } whole && await whole is { } latest)
+            Show(latest, current: true);
+        return _playlist!;
+    }
+
+    private async Task PlayAllAsync(bool shuffle)
+    {
+        if (Partial)
+            await CurrentAsync();
+        await Player.PlayAsync(shuffle ? _playable.OrderBy(_ => Random.Shared.Next()).ToList() : _playable, from: From);
+    }
+
+    private async Task QueueAsync(bool next)
+    {
+        if (Partial)
+            await CurrentAsync();
+        await Player.AddAsync(_playable, next, From);
     }
 
     private void WatchSync()
@@ -297,26 +383,28 @@ else
         _rechecks++;
         _recheck = new Timer(_ => InvokeAsync(async () =>
         {
-            if (await Api.GetPlaylistAsync(Id) is { } fresh && _playlist is not null)
-                _playlist = _playlist with { Playlist = fresh.Playlist };
+            // Only whether it's synced is wanted, so only its first songs are asked for; their covers may be fewer than the whole's.
+            if (await Api.GetPlaylistAsync(Id, FirstSongs) is { } fresh && _playlist is not null)
+                _playlist = _playlist with { Playlist = fresh.Playlist with { Covers = _playlist.Playlist.Covers } };
             WatchSync();
             StateHasChanged();
         }), null, TimeSpan.FromSeconds(5), Timeout.InfiniteTimeSpan);
     }
 
-    private Task PlayFromAsync(PlaylistSong from)
+    private async Task PlayFromAsync(PlaylistSong from)
     {
-        var playable = _playlist!.Songs.Where(s => s.State is PlaylistSongState.Library or PlaylistSongState.Local).ToList();
-        return Player.PlayAsync(PlaylistNames.Playable(playable), playable.IndexOf(from), From);
+        if (Partial)
+            await CurrentAsync();
+        await Player.PlayAsync(_playable, Math.Max(0, _playableSongs.FindIndex(s => s.EntryId == from.EntryId)), From);
     }
 
     // Songs played from here say so in your listening history.
     private PlaySource? From => _playlist is { } playlist ? new PlaySource(PlaySourceKind.Playlist, playlist.Playlist.Id, playlist.Playlist.Name) : null;
 
     // Songs an import put in that aren't in your library yet, nor asked for.
-    private List<Guid> Awaiting => _playlist is null ? [] : _playlist.Songs
-        .Where(s => s.State == PlaylistSongState.Awaiting && s.TrackId is not null && Tracker.Find(RequestKind.Track, s.TrackId.Value) is null)
-        .Select(s => s.TrackId!.Value).Distinct().ToList();
+    private List<Guid> Awaiting => _awaitingSongs
+        .Where(s => Tracker.Find(RequestKind.Track, s.TrackId!.Value) is null)
+        .Select(s => s.TrackId!.Value).ToList();
 
     private async Task GetAwaitingAsync()
     {
@@ -339,17 +427,25 @@ else
 
     private Task MoveToAsync(int from, int to) => MoveAsync(from, to - from);
 
-    // A step up or down, or to the top or bottom.
-    private Task MoveAsync(int index, int by)
+    // A step up or down, or to the top or bottom. The song is found by its place in what's shown, and moved in the
+    // whole playlist as it is now.
+    private async Task MoveAsync(int index, int by)
     {
-        var ids = _playlist!.Songs.Select(s => s.EntryId).ToList();
-        var id = ids[index];
-        ids.RemoveAt(index);
-        ids.Insert(Math.Clamp(by is int.MinValue or int.MaxValue ? by : index + by, 0, ids.Count), id);
-        return ArrangeAsync(ids);
+        var id = _playlist!.Songs[index].EntryId;
+        var ids = (await CurrentAsync()).Songs.Select(s => s.EntryId).ToList();
+        var at = ids.IndexOf(id);
+        if (at < 0)
+            return;
+        ids.RemoveAt(at);
+        ids.Insert(Math.Clamp(by is int.MinValue or int.MaxValue ? by : at + by, 0, ids.Count), id);
+        await ArrangeAsync(ids);
     }
 
-    private Task RemoveAsync(int index) => ArrangeAsync(_playlist!.Songs.Where((_, i) => i != index).Select(s => s.EntryId).ToList());
+    private async Task RemoveAsync(int index)
+    {
+        var id = _playlist!.Songs[index].EntryId;
+        await ArrangeAsync((await CurrentAsync()).Songs.Where(s => s.EntryId != id).Select(s => s.EntryId).ToList());
+    }
 
     private async Task ArrangeAsync(IReadOnlyList<Guid> ids)
     {
@@ -357,7 +453,7 @@ else
         _error = null;
         try
         {
-            _playlist = await Api.ArrangePlaylistAsync(Id, new ArrangePlaylist(ids));
+            Show(await Api.ArrangePlaylistAsync(Id, new ArrangePlaylist(ids)), current: true);
             _rechecks = 0;
             WatchSync();
         }

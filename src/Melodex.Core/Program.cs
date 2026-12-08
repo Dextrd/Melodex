@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.ResponseCompression;
 using Melodex.Core.Subsonic;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
@@ -158,6 +159,17 @@ builder.Services.AddHostedService<EventAnnouncer>();
 
 builder.Services.AddMelodexOpenApi();
 
+// The API's answers, compressed: a big playlist's is over a megabyte of JSON, which shrinks to about a third. Only
+// JSON, so the event stream and audio go as they are; the web app's own files come compressed already.
+builder.Services.AddResponseCompression(compression =>
+{
+    compression.MimeTypes = ["application/json", "application/problem+json"];
+    compression.Providers.Add<BrotliCompressionProvider>();
+    compression.Providers.Add<GzipCompressionProvider>();
+});
+builder.Services.Configure<BrotliCompressionProviderOptions>(brotli => brotli.Level = System.IO.Compression.CompressionLevel.Fastest);
+builder.Services.Configure<GzipCompressionProviderOptions>(gzip => gzip.Level = System.IO.Compression.CompressionLevel.Fastest);
+
 var app = builder.Build();
 
 using (var scope = app.Services.CreateScope())
@@ -203,6 +215,8 @@ _ = Task.Run(async () =>
 
 // Work out the library's views in the background, so the first visit after starting is quick too.
 _ = app.Services.GetRequiredService<LibraryCache>().WarmAsync(CancellationToken.None);
+
+app.UseResponseCompression();
 
 // A catalogue source that's busy or down is the client's cue to try again later, not a server error.
 app.Use(async (context, next) =>

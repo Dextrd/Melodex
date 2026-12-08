@@ -38,11 +38,12 @@ public sealed class PlaylistService(MelodexDbContext db, SettingsService setting
             .ToList();
     }
 
-    public async Task<PlaylistDetail?> GetAsync(Guid userId, Guid id, CancellationToken ct)
+    /// <param name="take">Only the first this many songs, to show while the rest come; the count and length are still the whole playlist's.</param>
+    public async Task<PlaylistDetail?> GetAsync(Guid userId, Guid id, CancellationToken ct, int? take = null)
     {
         if (await FindAsync(userId, id, ct) is not { } playlist)
             return null;
-        var songs = await SongsAsync(playlist.Entries.OrderBy(e => e.Position).ToList(), ct);
+        var songs = await SongsAsync(playlist.Entries.OrderBy(e => e.Position).Take(take ?? int.MaxValue).ToList(), ct);
         return new PlaylistDetail(
             Summary(playlist, await SyncingAsync(userId, ct), songs.Select(s => s.CoverUrl).OfType<string>().Distinct().Take(4).ToList()),
             songs);
