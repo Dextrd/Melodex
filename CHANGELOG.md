@@ -4,6 +4,10 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+### Changed
+
+- Removed the "Send plays to ListenBrainz or Last.fm" link from the History page. 
+
 ## [2.0.3] - 2026-12-03
 
 ### Added
