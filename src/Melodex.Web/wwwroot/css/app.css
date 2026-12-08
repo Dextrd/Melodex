@@ -1132,6 +1132,9 @@ tr.playing td:nth-child(2) { color: var(--accent); font-weight: 600; }
 .icon-button.large svg { width: 1.2rem; height: 1.2rem; }
 .icon-button:has(span:not(.spinner)) { padding: 0 .9rem 0 .7rem; }
 .icon-button.done { border-color: var(--owned); color: var(--owned); }
+/* A song's play or Listen now button: green once fetched and ready to play, lit with the accent while it plays. */
+.icon-button.ready { color: var(--owned); }
+.icon-button.playing { border-color: var(--accent); color: var(--accent); }
 /* Its gap spaces a label, so the spinner needs none of the margin it has beside a button's text: alone, it's centred (#83). */
 .icon-button .spinner { width: .9rem; height: .9rem; margin: 0; vertical-align: middle; }
 /* Buttons that open a menu are spaced like any other. */

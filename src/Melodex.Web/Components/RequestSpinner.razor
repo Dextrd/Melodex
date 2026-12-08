@@ -8,6 +8,7 @@
     replacing it, or adding a song listened to to the library; or getting the album it's on, when that's given.
     Pointing at the spinner says how it's going, and clicking it opens it in Activity. The menu stays, told it's being
     fetched, so it offers only what fits meanwhile. As big as the button it stands for, so nothing beside it moves.
+    A song's button is lit while it's playing, and its Listen now glyph turns green once it's fetched and ready to play.
 *@
 @if (Going is { } request)
 {
@@ -20,7 +21,7 @@ else if (Listening)
 }
 else
 {
-    @ChildContent
+    <CascadingValue Value="Lit" Name="Lit">@ChildContent</CascadingValue>
 }
 <CascadingValue Value="Going is not null || Listening" Name="Fetching">@Menu</CascadingValue>
 
@@ -41,7 +42,7 @@ else
     [Parameter] public RenderFragment? Menu { get; set; }
 
     // What was shown last, so a change to another request doesn't redraw it.
-    private (RequestInfo? Going, bool Listening) _shown;
+    private (RequestInfo? Going, bool Listening, string? Lit) _shown;
 
     /// <summary>What's being done to it, or to what it's part of; null while nothing is.</summary>
     private RequestInfo? Going =>
@@ -61,6 +62,16 @@ else
     private bool Listening => Kind == RequestKind.Track
         && Player.Queue.Any(e => e.TrackId == Id && e.Waiting && !e.Unplayable && (e.ListenId is not null || ReferenceEquals(e, Player.Now)));
 
+    /// <summary>
+    /// For a song's play or Listen now button: "playing" while it plays, "ready" once a song fetched to listen to can be
+    /// played; otherwise null. <see cref="IconButton"/> shows it.
+    /// </summary>
+    private string? Lit =>
+        Kind != RequestKind.Track ? null
+        : Player.Now is { } now && now.TrackId == Id && Player.Playing ? "playing"
+        : Player.Queue.Any(e => e.TrackId == Id && e.ListenId is not null && e.ListenState == ListenNowState.Playable && !e.Unplayable) ? "ready"
+        : null;
+
     // What its badge said, with what's happening now; and where clicking it goes.
     private static string Tip(RequestInfo request) =>
         Format.RequestLabel(request) + (request.Detail is { Length: > 0 } detail ? $": {detail.TrimEnd('.')}" : "") + ". Click to follow it in Activity";
@@ -72,11 +83,11 @@ else
         await Tracker.EnsureLoadedAsync();
     }
 
-    protected override void OnParametersSet() => _shown = (Going, Listening);
+    protected override void OnParametersSet() => _shown = (Going, Listening, Lit);
 
     private void Refresh()
     {
-        var going = (Going, Listening);
+        var going = (Going, Listening, Lit);
         if (Equals(going, _shown))
             return;
         _shown = going;

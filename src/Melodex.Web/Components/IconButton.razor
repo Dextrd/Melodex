@@ -3,7 +3,7 @@
 @* A square button with an icon, for the actions beside albums and tracks. The title says what it does. *@
 @if (Requires is null || Auth.May(Requires))
 {
-<button class="icon-button @Class @(Primary ? "primary" : "") @(Large ? "large" : "") @(On ? "on" : "") @(_done ? "done" : "")" title="@Title" aria-label="@Title"
+<button class="icon-button @Class @(Primary ? "primary" : "") @(Large ? "large" : "") @(On ? "on" : "") @(_done ? "done" : "") @(Icon is "play" or "listen" ? Lit : null)" title="@Title" aria-label="@Title"
         disabled="@(Disabled || _busy)" @onclick="ClickAsync">
     @if (_busy)
     {
@@ -40,6 +40,9 @@
 
     /// <summary>The permission it needs: without it, the button isn't shown. See <see cref="UserPermissions"/>.</summary>
     [Parameter] public string? Requires { get; set; }
+
+    /// <summary>"playing" or "ready", from a song's <see cref="RequestSpinner"/>: lights its play or Listen now button.</summary>
+    [CascadingParameter(Name = "Lit")] public string? Lit { get; set; }
 
     private bool _busy;
     private bool _done;
