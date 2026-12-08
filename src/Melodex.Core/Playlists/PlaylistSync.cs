@@ -350,13 +350,24 @@ public sealed class PlaylistSync(MelodexDbContext db, ConnectorPlugins connector
             .Where(f => f.HiddenAt == null && (fileIds.Contains(f.Id) || f.TrackId != null && trackIds.Contains(f.TrackId.Value)))
             .Select(f => new { f.Id, f.TrackId, f.Path, f.TagsJson, f.Duration, f.MediaServerTrackId, Album = f.Edition == null ? null : f.Edition.Album.Title })
             .ToListAsync(ct);
+        // A song with no file of its own is sent as a file of a recording sharing an ISRC with it, as the playlist shows it (#295).
+        var filed = files.Select(f => f.TrackId).OfType<Guid>().ToHashSet();
+        var others = await SameSong.OthersAsync(db, trackIds.Where(t => !filed.Contains(t)).Distinct().ToList(), ct);
+        var otherIds = others.Values.SelectMany(o => o).Distinct().ToList();
+        if (otherIds.Count > 0)
+            files.AddRange(await db.LibraryFiles.AsNoTracking()
+                .Where(f => f.HiddenAt == null && f.TrackId != null && otherIds.Contains(f.TrackId.Value))
+                .Select(f => new { f.Id, f.TrackId, f.Path, f.TagsJson, f.Duration, f.MediaServerTrackId, Album = f.Edition == null ? null : f.Edition.Album.Title })
+                .ToListAsync(ct));
         var recordings = await db.Crosswalk.AsNoTracking()
-            .Where(m => m.EntityKind == EntityKind.Track && m.Provider == Providers.MusicBrainz && trackIds.Contains(m.EntityId))
+            .Where(m => m.EntityKind == EntityKind.Track && m.Provider == Providers.MusicBrainz && (trackIds.Contains(m.EntityId) || otherIds.Contains(m.EntityId)))
             .ToDictionaryAsync(m => m.EntityId, m => m.Value, ct);
 
         foreach (var entry in wanted)
         {
-            var file = files.FirstOrDefault(f => f.Id == entry.FileId) ?? files.FirstOrDefault(f => f.TrackId is not null && f.TrackId == entry.TrackId);
+            var file = files.FirstOrDefault(f => f.Id == entry.FileId) ?? files.FirstOrDefault(f => f.TrackId is not null && f.TrackId == entry.TrackId)
+                ?? (entry.TrackId is { } song && others.TryGetValue(song, out var same)
+                    ? same.Select(o => files.FirstOrDefault(f => f.TrackId == o)).FirstOrDefault(f => f is not null) : null);
             if (file is null)
             {
                 if (entry.TrackId is null && entry.FileId is null)
@@ -373,7 +384,7 @@ public sealed class PlaylistSync(MelodexDbContext db, ConnectorPlugins connector
             var tags = FileTags.Parse(file.TagsJson);
             var lookup = new TrackLookup(
                 file.Path,
-                tags.MusicBrainzRecordingId ?? (entry.TrackId is { } t ? recordings.GetValueOrDefault(t) : null),
+                tags.MusicBrainzRecordingId ?? ((file.TrackId ?? entry.TrackId) is { } t ? recordings.GetValueOrDefault(t) : null),
                 tags.MusicBrainzReleaseId,
                 tags.Title ?? entry.Title,
                 tags.Artist ?? entry.Artist,

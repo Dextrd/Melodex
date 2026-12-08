@@ -6,8 +6,9 @@ namespace Melodex.Core.Library;
 
 /// <summary>
 /// Different recordings sharing an ISRC are the same song as far as owning it goes (#261): the same song on a compilation
-/// is usually a recording of its own with the original's ISRC. The album page, the song's page, mixes and radio all count
-/// a song as yours when you have a file for it or for a recording it shares an ISRC with, and play that file.
+/// is usually a recording of its own with the original's ISRC. The album page, the song's page, mixes, radio and
+/// playlists all count a song as yours when you have a file for it or for a recording it shares an ISRC with, and play
+/// that file.
 /// </summary>
 public static class SameSong
 {
@@ -22,6 +23,14 @@ public static class SameSong
         var byTrack = theirs.ToLookup(m => m.EntityId, m => m.Value);
         return trackIds.Distinct().ToDictionary(id => id, id => byTrack[id].SelectMany(v => sharing[v]).Prepend(id).Distinct().ToList());
     }
+
+    /// <summary>
+    /// For each of these recordings that shares an ISRC with others, those others, to play a file of when it has none of
+    /// its own (#295). Recordings sharing none are left out, so a caller with none to look for needn't look.
+    /// </summary>
+    public static async Task<Dictionary<Guid, List<Guid>>> OthersAsync(MelodexDbContext db, IReadOnlyCollection<Guid> trackIds, CancellationToken ct) =>
+        trackIds.Count == 0 ? []
+        : (await RecordingsAsync(db, trackIds, ct)).Where(s => s.Value.Count > 1).ToDictionary(s => s.Key, s => s.Value.Skip(1).ToList());
 
     /// <summary>
     /// Those of these recordings you have, each with the one whose file plays it: itself when you have a file for it,

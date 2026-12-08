@@ -1,5 +1,7 @@
 using System.Text.Json.Nodes;
 using Melodex.Client;
+using Melodex.Core.Data;
+using Melodex.Core.Library;
 using Melodex.Core.Playlists;
 
 namespace Melodex.Core.Subsonic;
@@ -10,15 +12,22 @@ namespace Melodex.Core.Subsonic;
 /// </summary>
 public static partial class SubsonicEndpoints
 {
-    /// <summary>A playlist's songs a player can play, each with the entry it is, in order.</summary>
-    private static List<(PlaylistSong Entry, SubsonicSong Song)> Playable(SubsonicLibrary.View library, PlaylistDetail detail)
+    /// <summary>
+    /// A playlist's songs a player can play, each with the entry it is, in order. A song with no file of its own plays
+    /// one of a recording sharing an ISRC with it, as in Melodex (#295).
+    /// </summary>
+    private static async Task<List<(PlaylistSong Entry, SubsonicSong Song)>> PlayableAsync(SubsonicCall c, SubsonicLibrary.View library, PlaylistDetail detail)
     {
         var byTrack = library.Songs.GroupBy(s => s.Track.TrackId).ToDictionary(g => g.Key, g => g.First());
+        var others = await SameSong.OthersAsync(c.Get<MelodexDbContext>(),
+            detail.Songs.Where(e => e.FileId is null && e.TrackId is { } t && !byTrack.ContainsKey(t)).Select(e => e.TrackId!.Value).Distinct().ToList(), c.Ct);
         var playable = new List<(PlaylistSong, SubsonicSong)>();
         foreach (var entry in detail.Songs)
         {
             var song = entry.FileId is { } file && library.SongsById.TryGetValue(file, out var byFile) ? byFile
-                : entry.TrackId is { } track && byTrack.TryGetValue(track, out var byTrackId) ? byTrackId : null;
+                : entry.TrackId is { } track && byTrack.TryGetValue(track, out var byTrackId) ? byTrackId
+                : entry.TrackId is { } recording && others.TryGetValue(recording, out var same) && same.FirstOrDefault(byTrack.ContainsKey) is { } other ? byTrack[other]
+                : null;
             if (song is not null)
                 playable.Add((entry, song));
         }
@@ -43,7 +52,7 @@ public static partial class SubsonicEndpoints
     {
         var library = await c.Get<SubsonicLibrary>().GetAsync(c.Ct);
         var detail = await c.Get<PlaylistService>().GetAsync(c.UserId, id, c.Ct) ?? throw NotFound("playlist");
-        var playable = Playable(library, detail);
+        var playable = await PlayableAsync(c, library, detail);
         var node = PlaylistNode(c, detail.Playlist, playable.Count, playable.Sum(p => (int)Math.Round(p.Song.Track.DurationSeconds ?? 0)));
         node["entry"] = Array(playable.Select(p => SongOf(library, p.Song)));
         return node;
@@ -75,7 +84,7 @@ public static partial class SubsonicEndpoints
             var library = await c.Get<SubsonicLibrary>().GetAsync(c.Ct);
             var detail = await playlists.GetAsync(c.UserId, id, c.Ct) ?? throw NotFound("playlist");
             // Those a player can't see stay; those it can are replaced by what it sent.
-            var hidden = detail.Songs.Select(s => s.EntryId).Except(Playable(library, detail).Select(p => p.Entry.EntryId)).ToList();
+            var hidden = detail.Songs.Select(s => s.EntryId).Except((await PlayableAsync(c, library, detail)).Select(p => p.Entry.EntryId)).ToList();
             await playlists.ArrangeAsync(c.UserId, id, new ArrangePlaylist(hidden), c.Ct);
             if (songs.Count > 0)
                 await playlists.AddAsync(c.UserId, id, new AddToPlaylist(songs, Duplicates: true), c.Ct);
@@ -99,7 +108,7 @@ public static partial class SubsonicEndpoints
             var library = await c.Get<SubsonicLibrary>().GetAsync(c.Ct);
             var detail = await playlists.GetAsync(c.UserId, id, c.Ct) ?? throw NotFound("playlist");
             // The indexes are of the songs the player sees.
-            var gone = Playable(library, detail).Where((_, i) => remove.Contains(i)).Select(p => p.Entry.EntryId).ToHashSet();
+            var gone = (await PlayableAsync(c, library, detail)).Where((_, i) => remove.Contains(i)).Select(p => p.Entry.EntryId).ToHashSet();
             await playlists.ArrangeAsync(c.UserId, id, new ArrangePlaylist(detail.Songs.Select(s => s.EntryId).Where(e => !gone.Contains(e)).ToList()), c.Ct);
         }
         if (SongsAsked(c, "songIdToAdd") is { Count: > 0 } add)

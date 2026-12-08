@@ -87,11 +87,13 @@ public sealed class SpectrumTask(MelodexDbContext db, IImportWorker worker) : IT
         // Those an upgrade is looking for a better copy of.
         var replacing = await db.Requests.Where(r => r.UpgradesFileId != null && suspectIds.Contains(r.UpgradesFileId.Value) && !RequestService.Finished.Contains(r.Status))
             .Select(r => r.UpgradesFileId!.Value).ToListAsync(ct);
+        // Those that can't be replaced, as their song is on no album.
+        var unplaced = (await Upgrades.Unplaced(db, db.LibraryFiles.Where(f => suspectIds.Contains(f.Id))).ToListAsync(ct)).ToHashSet();
         var listed = suspects.OrderBy(f => f.Path, StringComparer.CurrentCultureIgnoreCase).Select(f =>
         {
             var tags = FileTags.Parse(f.TagsJson);
             return new SuspectFile(f.Id, f.Path, f.TrackId, f.Quality, tags.Title, tags.Artist ?? tags.AlbumArtist, LocalMusic.CoverUrl(f.Id),
-                f.Duration?.TotalSeconds, f.ModifiedAt, replacing.Contains(f.Id));
+                f.Duration?.TotalSeconds, f.ModifiedAt, replacing.Contains(f.Id), unplaced.Contains(f.Id));
         }).ToList();
         return new SpectrumStatus(files.Count, files.Count(f => f.SpectrumCheckedAt != null || f.TrustedAt != null), listed);
     }
