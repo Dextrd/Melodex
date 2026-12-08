@@ -6,6 +6,7 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ### Changed
 
+- Removed the "Send plays to ListenBrainz or Last.fm" link from the History page. 
 - **Big playlists open quicker.** Their first 100 songs show as soon as they arrive, with the rest shimmering in
   place until they come, and a playlist opened before shows at once while it's checked behind. The web app reads
   playlists a third quicker, and the API's answers are sent compressed, so a 3,500-song playlist is about a third of
