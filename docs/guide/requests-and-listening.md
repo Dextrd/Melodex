@@ -133,7 +133,8 @@ upgrade settings, and while scheduled upgrades are on the web app says so once e
 Press **Listen** to hear something before deciding. It's fetched to a separate store, never your music folder, plays
 in the player at the bottom of the page beside the music you have, and is deleted a while after you last play it (an
 hour by default; change it under **Settings → Fetching → Listen now**). **Add to library** files the same file without fetching it
-again.
+again. A notification says it's being fetched, and another when it's ready to play or couldn't be fetched; click either
+to see the fetch in Activity.
 
 Playing an album you don't have all of puts the whole album in the queue, but only the songs you don't have near the
 one playing are fetched: by default the one playing, the three after it and the two before it. The rest show **To
@@ -192,6 +193,10 @@ full-screen player.
 
 On a phone the bar is one line: previous, play, next and stop, with a line along its top showing how far the song has
 got. Tap anywhere else on it to open the full-screen player, which has everything else.
+
+While the song can't play yet (it's still being fetched to listen to, its audio is loading, or it's stopped to
+buffer), the play button turns into a spinner, both times show `-:--` and the seek bar is empty until it's ready. On a
+phone, the line along the bar's top slides back and forth instead.
 
 **The full-screen player** opens from the cover in the bar, or its expand button. It shows the cover large, over a
 blur of itself, with a visualiser that moves with the music, and beside it, either:
