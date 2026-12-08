@@ -279,6 +279,7 @@ A song fetched as the wrong recording, but in a quality good enough that an upgr
 was fetched from, and any byte-for-byte the same), matches it by the catalogue's length rather than the file's, and
 keeps it whatever its quality, as long as the profile allows it. It goes in the old file's place, tagged as it was, so
 the song keeps its place in the library and in every playlist. The old file is held or deleted as upgrades' are, so it
-can be put back from **Review → Upgraded**. It shows on Activity marked **Replace**.
+can be put back from **Review → Upgraded**. It shows on Activity marked **Replace**. A song on no album in the
+catalogue can't be replaced: a better copy would have nowhere to go, and **Replace** says so.
 
 Next: [Users and permissions](users-and-permissions.md).

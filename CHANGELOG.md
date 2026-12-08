@@ -4,6 +4,12 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+### Fixed
+
+- Upgrades leave out songs that are on no album in the catalogue, such as a compilation track whose compilation the
+  catalogue doesn't have, instead of failing with "isn't on any edition" every week. **Review → Seems lossy** and the
+  song's **Replace** say why it can't be replaced: a better copy would have nowhere to go (#289).
+
 ## [2.0.3] - 2026-12-03
 
 ### Added

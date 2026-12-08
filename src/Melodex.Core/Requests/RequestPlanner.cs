@@ -69,7 +69,9 @@ public sealed class RequestPlanner(MelodexDbContext db, CatalogueService catalog
     {
         request.EditionId ??= await ChooseEditionForTrackAsync(request.TargetId, ct);
         if (request.EditionId is null)
-            return new Plan(false, [], null, "This track isn't on any edition in the catalogue, so it has nowhere to go");
+            return new Plan(false, [], null, request.UpgradesFileId is null
+                ? "This track isn't on any edition in the catalogue, so it has nowhere to go"
+                : Upgrades.NowhereToGo);
 
         var albumId = await db.Editions.Where(e => e.Id == request.EditionId).Select(e => e.AlbumId).FirstAsync(ct);
         var detail = (await view.GetAlbumAsync(albumId, request.EditionId, ct))!;
