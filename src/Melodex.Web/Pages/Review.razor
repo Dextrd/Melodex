@@ -136,7 +136,7 @@ else
                 }
                 @if (Auth.May(UserPermissions.Request))
                 {
-                    <IconButton Icon="quality" Label="@(some ? "Replace these" : "Replace all")" Disabled="@(_busy || !VisibleSuspects.Any(f => f.TrackId is not null && Replacing(f) is null))"
+                    <IconButton Icon="quality" Label="@(some ? "Replace these" : "Replace all")" Disabled="@(_busy || !VisibleSuspects.Any(Replaceable))"
                                 Title="@($"Look for a better copy of every file {(some ? "the filter shows" : "here")}")" OnClick="ReplaceShownAsync" />
                 }
             }
@@ -355,6 +355,7 @@ else
                     <div class="label">Seems to be</div>
                     <div class="small"><QualityBadge Quality="file.Quality" Dot="true" /> @file.Quality.Label</div>
                     <div class="muted small">@file.Quality.Details</div>
+                    @if (file.Unplaced) { <div class="muted small">It's on no album in the catalogue, so a better copy has nowhere to go.</div> }
                 </div>
                 <div class="review-actions">
                     @if (Auth.May(UserPermissions.Review))
@@ -371,8 +372,8 @@ else
                         }
                         else
                         {
-                            <IconButton Icon="quality" Title="@(file.TrackId is null ? "It can't be replaced until it's matched" : "Replace: look for a better copy, as an upgrade")"
-                                        Disabled="@(_busy || file.TrackId is null)" OnClick="() => ReplaceAsync([file], all: false)" />
+                            <IconButton Icon="quality" Title="@(file.TrackId is null ? "It can't be replaced until it's matched" : file.Unplaced ? "It can't be replaced: it's on no album in the catalogue" : "Replace: look for a better copy, as an upgrade")"
+                                        Disabled="@(_busy || !Replaceable(file))" OnClick="() => ReplaceAsync([file], all: false)" />
                         }
                     }
                 </div>
@@ -699,6 +700,9 @@ else
 
     private Task ReplaceShownAsync() => ReplaceAsync(VisibleSuspects.ToList(), all: true);
 
+    // Matched, not being replaced already, and on an album a better copy can go to.
+    private bool Replaceable(SuspectFile file) => file.TrackId is not null && !file.Unplaced && Replacing(file) is null;
+
     // Where a file's Replace button goes while a better copy is being looked for: that fetch in Activity. Null when none is.
     private string? Replacing(SuspectFile file)
     {
@@ -710,7 +714,7 @@ else
     // to it in Activity, or to Activity for all of them; and what couldn't (#285).
     private async Task ReplaceAsync(IReadOnlyList<SuspectFile> files, bool all)
     {
-        var wanted = files.Where(f => f.TrackId is not null && Replacing(f) is null).ToList();
+        var wanted = files.Where(Replaceable).ToList();
         if (wanted.Count == 0)
             return;
         _busy = true;
