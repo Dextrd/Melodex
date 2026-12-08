@@ -60,6 +60,11 @@ public sealed class PlaylistTests : IDisposable
         Assert.Equal(new PlaylistAdded(1, 0, 0), await _api.AddToPlaylistAsync(id, new AddToPlaylist([new PlaylistItem(a.TrackId)], Duplicates: true)));
         Assert.Equal(new PlaylistAdded(0, 0, 1), await _api.AddToPlaylistAsync(id, new AddToPlaylist([new PlaylistItem(Guid.NewGuid())])));
 
+        // The first few songs on their own, to show a big playlist quickly: its count is still the whole playlist's.
+        var first = (await _api.GetPlaylistAsync(id, take: 2))!;
+        Assert.Equal([a.Title, b.Title], first.Songs.Select(s => s.Title));
+        Assert.Equal(3, first.Playlist.Count);
+
         // Reordered and trimmed by giving the entries to keep.
         var songs = (await _api.GetPlaylistAsync(id))!.Songs;
         var arranged = await _api.ArrangePlaylistAsync(id, new ArrangePlaylist([songs[1].EntryId, songs[0].EntryId]));
