@@ -16,6 +16,9 @@ namespace Melodex.Core.Library;
 /// A stale view is recomputed when next asked for, one computation at a time, and in the background once writes pause
 /// for a moment, so it's usually fresh by the time a page asks. The caller waits a moment for a computation and
 /// otherwise gets the last answer, so pages load at once even during a scan and catch up on their next refresh.
+/// After a view that was slow to work out, they all rest for twice as long before they're worked out again, so while an
+/// import, a scan or a run of fetches keeps writing, working them out takes at most about a third of the time, rather than
+/// starting again at every pause (#287). Meanwhile the last answer is sent at once.
 /// Each answer is saved under <c>data/cache</c> too, so after a restart the last one is served at once while it's
 /// worked out again, and carries an ETag, so a client that has it already isn't sent it again. When the app stops, the
 /// work in the background stops too, and a save under way is finished first.
@@ -36,6 +39,9 @@ public sealed class LibraryCache(IServiceScopeFactory scopes, IOptions<MelodexOp
 
     private static readonly TimeSpan SlowView = TimeSpan.FromSeconds(1);
 
+    /// <summary>The longest the views rest after slow ones, however slow.</summary>
+    public static readonly TimeSpan LongestRest = TimeSpan.FromMinutes(2);
+
     public const string Artists = "artists";
     public const string Albums = "albums";
     public const string Tracks = "tracks";
@@ -50,6 +56,9 @@ public sealed class LibraryCache(IServiceScopeFactory scopes, IOptions<MelodexOp
 
     private long _generation;
     private long _lastWrite;
+
+    // Until when stale views wait to be worked out again, as the last ones were slow: Environment.TickCount64.
+    private long _restUntil;
     private int _warming;
     private int _refreshing;
     private Task _warmingStale = Task.CompletedTask;
@@ -69,6 +78,8 @@ public sealed class LibraryCache(IServiceScopeFactory scopes, IOptions<MelodexOp
         public string? ETag;
         public long Generation = -1;
         public Task? Refresh;
+        // Worked out since starting: the first time takes longer, as the code is new to the runtime, so it isn't rested after.
+        public bool WorkedOut;
     }
 
     /// <summary>A view as the API sends it.</summary>
@@ -174,13 +185,16 @@ public sealed class LibraryCache(IServiceScopeFactory scopes, IOptions<MelodexOp
             _warmingStale = WarmStaleAsync();
     }
 
-    // Once writes pause, recomputes the stale views.
+    private bool Resting => Environment.TickCount64 < Interlocked.Read(ref _restUntil);
+
+    // Once writes pause, and the views have rested after slow ones, recomputes the stale views.
     private async Task WarmStaleAsync()
     {
         try
         {
             long wait;
-            while ((wait = (long)Quiet.TotalMilliseconds - (Environment.TickCount64 - Interlocked.Read(ref _lastWrite))) > 0)
+            while ((wait = Math.Max((long)Quiet.TotalMilliseconds - (Environment.TickCount64 - Interlocked.Read(ref _lastWrite)),
+                       Interlocked.Read(ref _restUntil) - Environment.TickCount64)) > 0)
                 await Task.Delay(TimeSpan.FromMilliseconds(wait), _stopping.Token);
         }
         catch (OperationCanceledException)
@@ -240,7 +254,8 @@ public sealed class LibraryCache(IServiceScopeFactory scopes, IOptions<MelodexOp
         Task refresh;
         lock (entry.Gate)
         {
-            if (entry.Value is not null && entry.Generation == Interlocked.Read(ref _generation))
+            // Resting, the last answer is sent as it is: it's worked out again once the rest is over.
+            if (entry.Value is not null && (entry.Generation == Interlocked.Read(ref _generation) || Resting && entry.Refresh is null))
                 return new Answer(entry.Value, entry.Json!, entry.ETag!);
             refresh = entry.Refresh ??= RefreshAsync(entry);
         }
@@ -278,8 +293,19 @@ public sealed class LibraryCache(IServiceScopeFactory scopes, IOptions<MelodexOp
                 _computing.Release();
             }
             var tag = TagOf(json);
-            if (watch.Elapsed > SlowView)
-                logger.LogInformation("Working out the library's {View} took {Seconds:0.0} s", entry.Name, watch.Elapsed.TotalSeconds);
+            var took = watch.Elapsed;
+            if (took > SlowView)
+            {
+                bool first;
+                lock (entry.Gate)
+                    first = !entry.WorkedOut;
+                var rest = first ? TimeSpan.Zero : Rest(took);
+                if (rest > TimeSpan.Zero)
+                    logger.LogInformation("Working out the library's {View} took {Seconds:0.0} s, so it waits at least {Rest:0} s before the next time",
+                        entry.Name, took.TotalSeconds, rest.TotalSeconds);
+                else
+                    logger.LogInformation("Working out the library's {View} took {Seconds:0.0} s", entry.Name, took.TotalSeconds);
+            }
             bool changed;
             lock (entry.Gate)
             {
@@ -288,6 +314,7 @@ public sealed class LibraryCache(IServiceScopeFactory scopes, IOptions<MelodexOp
                 entry.Json = json;
                 entry.ETag = tag;
                 entry.Generation = generation;
+                entry.WorkedOut = true;
             }
             if (changed && !_stopping.IsCancellationRequested)
                 await SaveAsync(entry, json);
@@ -308,6 +335,20 @@ public sealed class LibraryCache(IServiceScopeFactory scopes, IOptions<MelodexOp
             // What was read to work the views out is let go and its memory handed back, rather than kept for the next time.
             if (Interlocked.Decrement(ref _refreshing) == 0)
                 GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+        }
+    }
+
+    // After a slow view, the views rest twice as long as it took, on top of any rest still to come from the others worked
+    // out with it, up to the longest rest from now. Returns how long they now rest for.
+    private TimeSpan Rest(TimeSpan took)
+    {
+        while (true)
+        {
+            var now = Environment.TickCount64;
+            var current = Interlocked.Read(ref _restUntil);
+            var until = Math.Min(Math.Max(current, now) + 2 * (long)took.TotalMilliseconds, now + (long)LongestRest.TotalMilliseconds);
+            if (Interlocked.CompareExchange(ref _restUntil, until, current) == current)
+                return TimeSpan.FromMilliseconds(until - now);
         }
     }
 
