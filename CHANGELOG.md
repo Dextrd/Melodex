@@ -4,6 +4,12 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+### Changed
+
+- **Replace** on Review → Seems lossy says what it started in a notification that links to it in Activity, and
+  **Replace all** says how many it started. While a better copy is being looked for, the file's **Replace** button
+  spins and opens that fetch in Activity. If it can't start, a notification says why, instead of nothing (#285).
+
 ## [2.0.3] - 2026-12-03
 
 ### Added

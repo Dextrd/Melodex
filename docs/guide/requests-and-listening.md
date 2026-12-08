@@ -63,7 +63,8 @@ lossy. A hi-res file that stops where a CD does was made from one, and counts as
 - **The library's lossless files are checked too**, after each scan, for any new or changed. Suspect ones show their
   quality with a ⚠ and a dashed edge, count as what they seem, below the cutoff, for upgrades, and wait under
   **Review → Seems lossy**: **Replace** looks for a better copy, as an upgrade, and **Trust it** says it's lossless,
-  so it counts as that and isn't checked again (until an upgrade replaces it). **Tools → Check lossless files** can
+  so it counts as that and isn't checked again (until an upgrade replaces it). A notification links to what
+  **Replace** started in Activity, and while it's going the button spins; press it to follow it there. **Tools → Check lossless files** can
   check them all again. Files are only read.
 
 It's a suspicion, not proof. A master can be cut off on purpose, an old recording may have little in the highs, and
