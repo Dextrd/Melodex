@@ -4,52 +4,56 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
-### Changed
+## [2.0.4] - 2026-12-08
 
-- While something that takes time is being done to a song (getting it, upgrading or replacing it, or adding a song you
-  listened to to your library), its play or **Listen now** button becomes a spinner in place of a badge: point at it
-  to see how it's going, or click it to open it in Activity. Its **⋯** menu stays, offering what fits meanwhile, such
-  as adding it to a playlist or going to its album or artist. Albums and artists being fetched get the same spinner on
-  their play button, and so do an album's songs while the album is fetched (#278).
-### Fixed
-
-- A song on a playlist that you have on another album, as a different recording with the same ISRC, no longer shows
-  as missing: it plays from that file, as its album's page shows it as **Covered**, and is sent to the media server,
-  to Subsonic players and in exports as that file. Such a song can be added to a playlist, and one brought in by an
-  import no longer waits for a file (#295).
 ### Added
 
 - **Listen now notifications**: one when a song starts being fetched to listen to, and one when it's ready or couldn't
-  be fetched. Click either to open the fetch in Activity (#309).
+  be fetched. Click either to open the fetch in Activity. Songs further on in the queue are fetched quietly, but one
+  that can't be fetched says so, rather than being skipped without a word (#309).
 
 ### Changed
 
 - **The players show when a song is still loading**, rather than looking paused: while Listen now fetches it, while
   its audio loads, and while it stops to buffer, the play button is a spinner, both times show `-:--` and the seek bar
-  is empty and can't be used. On a phone, the line along the player's top slides back and forth instead. A queue
-  picked up from another browser keeps checking on a song still being fetched there (#309).
-### Changed
-
+  is empty and can't be used. On a phone, a piece of the line along the player's top slides back and forth, stretching
+  out as it goes. A queue picked up from another browser keeps checking on a song still being fetched there (#309).
+- While something that takes time is being done to a song (getting it, upgrading or replacing it, or adding a song you
+  listened to to your library), its play or **Listen now** button becomes a spinner in place of a badge: point at it
+  to see how it's going, or click it to open it in Activity. Its **⋯** menu stays, offering what fits meanwhile, such
+  as adding it to a playlist or going to its album or artist. Albums and artists being fetched get the same spinner on
+  their play button, and so do an album's songs while the album is fetched (#278).
+- The song playing's play or **Listen now** button follows the player: lit, it's a pause button while the song plays,
+  and carries on from where it was while it's paused. A **Listen now** song's glyph turns green once it's fetched and
+  ready to play (#278).
 - **Replace** on Review → Seems lossy says what it started in a notification that links to it in Activity, and
   **Replace all** says how many it started. While a better copy is being looked for, the file's **Replace** button
   spins and opens that fetch in Activity. If it can't start, a notification says why, instead of nothing (#285).
 - **Activity** opens on **Tasks**, its first tab. Going back to Activity or Review within 10 minutes of leaving it
   returns to the tab you were on, and the Library now forgets where you were after the same 10 minutes; after that,
   each opens on its first tab (#286).
+- The shimmer on text still loading on album, artist and song pages is smoother (#253).
+
 ### Fixed
 
-- Synced lyrics on a song's page, and in the lyrics search, keep their times in a column of their own: a long line
-  that wraps stays beside its time, lined up with its first line, instead of pushing the words out of line (#308).
+- **Fetch** and **Listen now** work on songs found on the Search page whose album nobody had opened: rather than failing
+  with "This track isn't on any edition in the catalogue", Melodex first loads the releases of the albums the song is
+  on, the artist's own albums before compilations, and fetches it as one of those (#301).
+- On an iPhone, and in Safari, a song fetched with **Listen now** starts playing once it's ready, instead of waiting
+  paused at its start (#309).
+- A song on a playlist that you have on another album, as a different recording with the same ISRC, no longer shows
+  as missing: it plays from that file, as its album's page shows it as **Covered**, and is sent to the media server,
+  to Subsonic players and in exports as that file. Such a song can be added to a playlist, and one brought in by an
+  import no longer waits for a file (#295).
+- Upgrades leave out songs that are on no album in the catalogue, such as a compilation track whose compilation the
+  catalogue doesn't have, instead of failing with "isn't on any edition" every week. **Review → Seems lossy** and the
+  song's **Replace** say why it can't be replaced: a better copy would have nowhere to go (#289).
 - The **Last.fm** discovery plugin says that similar music from Last.fm now needs an API key whose owner has Last.fm
   Pro. Without it, **Plugins** shows it as unhealthy with that reason, and it stops asking Last.fm for an hour at a time
   instead of logging a warning on every lookup. The same failure from any discovery plugin is logged once an hour.
   Sending plays to Last.fm still works without Pro, and the scrobbling plugin's settings say so (#290).
-- Upgrades leave out songs that are on no album in the catalogue, such as a compilation track whose compilation the
-  catalogue doesn't have, instead of failing with "isn't on any edition" every week. **Review → Seems lossy** and the
-  song's **Replace** say why it can't be replaced: a better copy would have nowhere to go (#289).
-- **Fetch** and **Listen now** work on songs found on the Search page whose album nobody had opened: rather than failing
-  with "This track isn't on any edition in the catalogue", Melodex first loads the releases of the albums the song is
-  on, the artist's own albums before compilations, and fetches it as one of those (#301).
+- Synced lyrics on a song's page, and in the lyrics search, keep their times in a column of their own: a long line
+  that wraps stays beside its time, lined up with its first line, instead of pushing the words out of line (#308).
 
 ## [2.0.3] - 2026-12-03
 
