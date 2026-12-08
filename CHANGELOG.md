@@ -6,6 +6,10 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ### Fixed
 
+- The **Last.fm** discovery plugin says that similar music from Last.fm now needs an API key whose owner has Last.fm
+  Pro. Without it, **Plugins** shows it as unhealthy with that reason, and it stops asking Last.fm for an hour at a time
+  instead of logging a warning on every lookup. The same failure from any discovery plugin is logged once an hour.
+  Sending plays to Last.fm still works without Pro, and the scrobbling plugin's settings say so (#290).
 - Upgrades leave out songs that are on no album in the catalogue, such as a compilation track whose compilation the
   catalogue doesn't have, instead of failing with "isn't on any edition" every week. **Review → Seems lossy** and the
   song's **Replace** say why it can't be replaced: a better copy would have nowhere to go (#289).
