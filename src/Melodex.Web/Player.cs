@@ -423,7 +423,7 @@ public sealed class Player : IAsyncDisposable
             if (items.FirstOrDefault(i => i.TrackId == entry.TrackId) is { } item)
             {
                 entry.ListenId = item.Id;
-                entry.Update(item);
+                Update(entry, item);
                 // The song you're waiting on, picked from an album or a list, says it's being fetched as Listen now's do;
                 // the ones fetched ahead of it quietly (#309).
                 if (ReferenceEquals(entry, Now))
@@ -433,12 +433,14 @@ public sealed class Player : IAsyncDisposable
             {
                 entry.Unplayable = true;
                 entry.Detail = "It couldn't be fetched.";
+                Failed(entry);
             }
         }
         catch (Exception e) when (e is HttpRequestException or MelodexApiException)
         {
             entry.Unplayable = true;
             entry.Detail = e.Message;
+            Failed(entry);
         }
         finally
         {
@@ -1135,7 +1137,7 @@ public sealed class Player : IAsyncDisposable
                     entry.Unplayable = true;
                     return (null, null, null);
                 }
-                entry.Update(item);
+                Update(entry, item);
                 Announced(item);
                 if (item.StreamUrl is not null)
                     return (item.StreamUrl, item.MediaType, entry.DurationSeconds = item.DurationSeconds ?? entry.DurationSeconds);
@@ -1247,7 +1249,7 @@ public sealed class Player : IAsyncDisposable
         var wasWaiting = Now?.Waiting == true;
         foreach (var entry in _queue)
             if (entry.ListenId is { } id && byId.TryGetValue(id, out var item))
-                entry.Update(item);
+                Update(entry, item);
         // One no longer listed can't be told of.
         foreach (var id in _announcing.Keys.Where(id => !byId.ContainsKey(id)).ToList())
             _announcing.Remove(id);
@@ -1302,12 +1304,30 @@ public sealed class Player : IAsyncDisposable
         if (!_announcing.ContainsKey(item.Id) || item.State is ListenNowState.Requested or ListenNowState.Fetching)
             return;
         _announcing.Remove(item.Id);
-        var failed = item.State is ListenNowState.Failed or ListenNowState.Expired;
-        _notices.Show(failed
-            ? new Notice(NoticeKey(item), NoticeKind.Download, item.Title, "Couldn't be fetched to listen to" + (item.Detail is { } why ? $": {why}" : ""),
-                NoticeHref(item), "attention", item.CoverUrl, Failed: true)
+        _notices.Show(item.State is ListenNowState.Failed or ListenNowState.Expired
+            ? FailedNotice(NoticeKey(item), item.Title, item.Detail, NoticeHref(item), item.CoverUrl)
             : new Notice(NoticeKey(item), NoticeKind.Download, item.Title, "Ready to listen", NoticeHref(item), "listen", item.CoverUrl));
     }
+
+    private static Notice FailedNotice(string key, string title, string? why, string? href, string? cover) =>
+        new(key, NoticeKind.Download, title, "Couldn't be fetched to listen to" + (why is { Length: > 0 } ? $": {why.TrimEnd('.')}" : ""),
+            href, "attention", cover, Failed: true);
+
+    /// <summary>
+    /// What the server says of a song in the queue fetched to listen to. The others fetched along with the one you're
+    /// waiting on come quietly, but one that fails says so, rather than being skipped without a word when it's reached.
+    /// </summary>
+    private void Update(PlayerEntry entry, ListenNowInfo item)
+    {
+        var was = entry.ListenState;
+        entry.Update(item);
+        if (item.State == ListenNowState.Failed && was != ListenNowState.Failed && !_announcing.ContainsKey(item.Id))
+            _notices.Show(FailedNotice(NoticeKey(item), item.Title, item.Detail, NoticeHref(item), item.CoverUrl));
+    }
+
+    /// <summary>A song in the queue that couldn't even be asked for: it says so.</summary>
+    private void Failed(PlayerEntry entry) =>
+        _notices.Show(FailedNotice($"listen:track:{entry.TrackId}", entry.Title, entry.Detail, null, entry.CoverUrl));
 
     // ---- From the audio element ----
 
