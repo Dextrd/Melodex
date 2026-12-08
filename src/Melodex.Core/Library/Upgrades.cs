@@ -33,6 +33,17 @@ public sealed class Upgrades(
     // Upgrades go after anything asked for by hand, made before or after them: they're never in a hurry.
     private const double Later = 1e10;
 
+    /// <summary>Why a song on no album in the catalogue isn't upgraded or replaced.</summary>
+    public const string NowhereToGo = "It's on no album in the catalogue, so a better copy has nowhere to go";
+
+    /// <summary>
+    /// The files among these that can't be upgraded or replaced: filed under no edition, with a song that's on none, such
+    /// as a compilation track matched by its recording when the compilation isn't in the catalogue. A request for one
+    /// would fail every time, as it has no album to fetch the song as (#289).
+    /// </summary>
+    public static IQueryable<Guid> Unplaced(MelodexDbContext db, IQueryable<LibraryFile> files) =>
+        files.Where(f => f.EditionId == null && f.TrackId != null && !db.EditionTracks.Any(et => et.TrackId == f.TrackId)).Select(f => f.Id);
+
     /// <summary>A matched file that's below its cutoff, and where its quality stands in the profile (higher is worse).</summary>
     /// <param name="Cutoff">The cutoff that applies to it: its song's, album's or artist's own, or null for the main profile's.</param>
     public sealed record Upgradable(Guid FileId, Guid TrackId, Guid? EditionId, FileQuality Quality, int Position, string? Cutoff = null);
@@ -75,7 +86,7 @@ public sealed class Upgrades(
     /// <summary>
     /// Asks for an upgrade of each upgradable file in a set that isn't being upgraded or fetched already: those looked
     /// for longest ago (or never) first, and the worst of those first, up to a limit. Files looked for since
-    /// <paramref name="lookedBefore"/> are left for another time.
+    /// <paramref name="lookedBefore"/> are left for another time, and those whose song is on no album are left out.
     /// </summary>
     public async Task<UpgradeSearch> SearchAsync(FormatScope scope, int? limit, string requester, CancellationToken ct, DateTime? lookedBefore = null)
     {
@@ -86,10 +97,12 @@ public sealed class Upgrades(
                                                  && (r.UpgradesFileId != null && ids.Contains(r.UpgradesFileId.Value)
                                                      || r.TargetKind == EntityKind.Track && tracks.Contains(r.TargetId)))
             .Select(r => new { r.UpgradesFileId, r.TargetId }).ToListAsync(ct));
+        var unplaced = (await Unplaced(db, db.LibraryFiles.Where(f => ids.Contains(f.Id))).ToListAsync(ct)).ToHashSet();
         var looked = await db.Requests.Where(r => r.UpgradesFileId != null && ids.Contains(r.UpgradesFileId.Value))
             .GroupBy(r => r.UpgradesFileId!.Value).Select(g => new { g.Key, Last = g.Max(r => r.CreatedAt) })
             .ToDictionaryAsync(g => g.Key, g => g.Last, ct);
         var wanted = upgradable
+            .Where(u => !unplaced.Contains(u.FileId))
             .Where(u => !busy.Any(b => b.UpgradesFileId == u.FileId || b.TargetId == u.TrackId))
             .Where(u => lookedBefore is null || looked.GetValueOrDefault(u.FileId) < lookedBefore)
             .OrderBy(u => looked.GetValueOrDefault(u.FileId))
@@ -117,7 +130,9 @@ public sealed class Upgrades(
             signal.Wake();
             logger.LogInformation("Looking for upgrades of {Count} of {Upgradable} songs below their cutoff", wanted.Count, upgradable.Count);
         }
-        return new UpgradeSearch(upgradable.Count, wanted.Count);
+        if (unplaced.Count > 0)
+            logger.LogDebug("Left out {Count} songs below their cutoff that are on no album in the catalogue", unplaced.Count);
+        return new UpgradeSearch(upgradable.Count, wanted.Count, unplaced.Count);
     }
 
     /// <summary>
@@ -125,6 +140,7 @@ public sealed class Upgrades(
     /// for a song fetched as the wrong recording. It keeps its place in the library and in playlists. The request going
     /// for the song already, if there is one; null when the file isn't a matched one.
     /// </summary>
+    /// <exception cref="CantReplaceException">Its song is on no album in the catalogue.</exception>
     public async Task<Request?> AskToReplaceAsync(Guid fileId, string requester, CancellationToken ct)
     {
         if (await db.LibraryFiles.FindAsync([fileId], ct) is not { TrackId: { } trackId } file)
@@ -132,6 +148,8 @@ public sealed class Upgrades(
         if (await db.Requests.FirstOrDefaultAsync(r => r.Mode == RequestMode.Permanent && !RequestService.Finished.Contains(r.Status)
                                                        && (r.UpgradesFileId == fileId || r.TargetKind == EntityKind.Track && r.TargetId == trackId), ct) is { } going)
             return going;
+        if (await Unplaced(db, db.LibraryFiles.Where(f => f.Id == fileId)).AnyAsync(ct))
+            throw new CantReplaceException(NowhereToGo);
         var title = await db.Tracks.Where(t => t.Id == trackId).Select(t => t.Title + " · " + t.ArtistCredit).FirstOrDefaultAsync(ct);
         var request = new Request
         {
@@ -540,3 +558,6 @@ public sealed class UpgradeScheduler(IServiceScopeFactory scopes, ILogger<Upgrad
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 }
+
+/// <summary>A file can't be replaced; why.</summary>
+public sealed class CantReplaceException(string message) : Exception(message);
