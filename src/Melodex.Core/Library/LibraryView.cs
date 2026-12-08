@@ -24,6 +24,23 @@ public sealed partial class LibraryView(MelodexDbContext db, SettingsService set
         public required List<Album> Albums { get; init; }
         public required ILookup<Guid, Edition> EditionsByAlbum { get; init; }
         public required ILookup<Guid, Listing> ListingsByEdition { get; init; }
+
+        /// <summary>
+        /// How many songs each edition lists, when only some of its listings were read: those of editions you have files
+        /// on, and the songs you have or ignore. Otherwise null, and every listing is there to count.
+        /// </summary>
+        public IReadOnlyDictionary<Guid, int>? Listed { get; init; }
+
+        // Each title's key, worked out once: the same titles come up on every edition of an album, and again for each song
+        // compared with them.
+        private readonly Dictionary<string, string> _keys = [];
+
+        public string KeyOf(string title)
+        {
+            if (!_keys.TryGetValue(title, out var key))
+                _keys[title] = key = SongKey(title);
+            return key;
+        }
         public required ILookup<Guid, OwnedFile> FilesByEdition { get; init; }
         public required ILookup<Guid, OwnedFile> FilesByTrack { get; init; }
 
@@ -44,7 +61,7 @@ public sealed partial class LibraryView(MelodexDbContext db, SettingsService set
         /// </summary>
         public required ILookup<Guid, Guid> FullReleasesByTrack { get; init; }
 
-        public required ILookup<(Guid ArtistId, string Title), Guid> FullReleasesByTitle { get; init; }
+        public required ILookup<(Guid ArtistId, string Title), Guid> FullReleasesByTitle { get; set; }
     }
 
     /// <param name="onlyAlbums">
@@ -84,10 +101,15 @@ public sealed partial class LibraryView(MelodexDbContext db, SettingsService set
         // lists need only which songs each edition has, so they don't read every song too, and their titles only to
         // compare songs on releases shown for new songs only.
         var titled = showing.ContainsValue(ReleaseShowing.NewSongsOnly);
+        // With none of those, what the whole library's lists need of an edition you don't have is how many songs it lists
+        // and which of them you have or ignore: those are counted, and only those songs read, once the files are known,
+        // rather than every listing of every album, hundreds of thousands on a big library (#332).
+        var counted = !scoped && !titled;
         var listings = scoped
             ? await db.EditionTracks.Where(et => editionIds.Contains(et.EditionId))
                 .Select(et => new Listing(et.EditionId, et.Disc, et.Position, et.Number, et.Title, et.TrackId, et.Track.ArtistCredit, et.Duration ?? et.Track.Duration))
                 .ToListAsync(ct)
+            : counted ? []
             : await db.EditionTracks.Where(et => editionIds.Contains(et.EditionId))
                 .Select(et => new Listing(et.EditionId, et.Disc, et.Position, "", titled ? et.Title : "", et.TrackId, "", null))
                 .ToListAsync(ct);
@@ -114,9 +136,29 @@ public sealed partial class LibraryView(MelodexDbContext db, SettingsService set
         {
             var ignoredIsrcs = await db.Crosswalk.Where(m => m.EntityKind == EntityKind.Track && m.Provider == Providers.Isrc && ignored.Contains(m.EntityId))
                 .Select(m => m.Value).Distinct().ToListAsync(ct);
-            ignored.UnionWith(await db.Crosswalk.Where(m => m.EntityKind == EntityKind.Track && m.Provider == Providers.Isrc
-                                                          && ignoredIsrcs.Contains(m.Value) && listingTracks.Contains(m.EntityId))
-                .Select(m => m.EntityId).ToListAsync(ct));
+            var sharing = db.Crosswalk.Where(m => m.EntityKind == EntityKind.Track && m.Provider == Providers.Isrc && ignoredIsrcs.Contains(m.Value));
+            ignored.UnionWith(await (counted ? sharing : sharing.Where(m => listingTracks.Contains(m.EntityId))).Select(m => m.EntityId).ToListAsync(ct));
+        }
+
+        Dictionary<Guid, int>? listed = null;
+        if (counted)
+        {
+            // The editions you have files on are read whole, to say which of their songs you have.
+            var theseEditions = editionIds.ToHashSet();
+            var filedEditions = files.Where(f => f.EditionId is { } e && theseEditions.Contains(e)).Select(f => f.EditionId!.Value).Distinct().ToList();
+            listings = await db.EditionTracks.Where(et => filedEditions.Contains(et.EditionId))
+                .Select(et => new Listing(et.EditionId, et.Disc, et.Position, "", "", et.TrackId, "", null))
+                .ToListAsync(ct);
+            // Of the others, only the songs that count differently: yours anywhere, when that counts, and those ignored.
+            var filed = filedEditions.ToHashSet();
+            var telling = (settings.CountsOwnedAnywhere ? owned.Concat(ignored) : ignored).Distinct().ToList();
+            if (telling.Count > 0)
+                listings.AddRange((await db.EditionTracks.Where(et => telling.Contains(et.TrackId))
+                        .Select(et => new Listing(et.EditionId, et.Disc, et.Position, "", "", et.TrackId, "", null))
+                        .ToListAsync(ct))
+                    .Where(l => theseEditions.Contains(l.EditionId) && !filed.Contains(l.EditionId)));
+            listed = await db.EditionTracks.Where(et => editionIds.Contains(et.EditionId)).GroupBy(et => et.EditionId)
+                .Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, ct);
         }
 
         var providerIds = await db.Crosswalk.Where(m => m.EntityKind == EntityKind.Album && albumIds.Contains(m.EntityId))
@@ -150,12 +192,13 @@ public sealed partial class LibraryView(MelodexDbContext db, SettingsService set
                 .Select(x => (x.TrackId, x.Title, Album: fully[albumOfEdition[x.EditionId]])).ToList();
         }
 
-        return new Snapshot
+        var snapshot = new Snapshot
         {
             Settings = settings,
             Albums = albums,
             EditionsByAlbum = editions.ToLookup(e => e.AlbumId),
             ListingsByEdition = listings.ToLookup(l => l.EditionId),
+            Listed = listed,
             FilesByEdition = files.Where(f => f.EditionId != null).ToLookup(f => f.EditionId!.Value),
             FilesByTrack = files.ToLookup(f => f.TrackId),
             OwnedAnywhere = owned,
@@ -163,8 +206,11 @@ public sealed partial class LibraryView(MelodexDbContext db, SettingsService set
             AlbumIds = providerIds.ToLookup(p => p.EntityId, p => new ProviderId(p.Provider, p.Value)),
             Showing = showing,
             FullReleasesByTrack = full.Select(x => (x.TrackId, x.Album.Id)).Distinct().ToLookup(x => x.TrackId, x => x.Id),
-            FullReleasesByTitle = full.Select(x => (Key: (x.Album.ArtistId, SongKey(x.Title)), x.Album.Id)).Distinct().ToLookup(x => x.Key, x => x.Id),
+            FullReleasesByTitle = null!,
         };
+        snapshot.FullReleasesByTitle = full.Select(x => (x.Album.ArtistId, x.Title, x.Album.Id)).Distinct()
+            .Select(x => (Key: (x.ArtistId, snapshot.KeyOf(x.Title)), x.Id)).Distinct().ToLookup(x => x.Key, x => x.Id);
+        return snapshot;
     }
 
     /// <summary>
@@ -197,7 +243,7 @@ public sealed partial class LibraryView(MelodexDbContext db, SettingsService set
         s.Showing[album.Id] == ReleaseShowing.NewSongsOnly
         && (s.OwnedAnywhere.Contains(listing.TrackId)
             || s.FullReleasesByTrack[listing.TrackId].Any(a => a != album.Id)
-            || SongKey(listing.Title) is not { Length: > 0 } key
+            || s.KeyOf(listing.Title) is not { Length: > 0 } key
             || s.FullReleasesByTitle[(album.ArtistId, key)].Any(a => a != album.Id));
 
     /// <param name="AllIgnored">Every track not owned on the shown edition is ignored, so there's nothing to fetch.</param>
@@ -236,11 +282,13 @@ public sealed partial class LibraryView(MelodexDbContext db, SettingsService set
         var best = (official.Count > 0 ? official : editions)
             .Select(e =>
             {
+                // Only some of its songs may have been read; the rest count as neither yours nor ignored.
                 var tracks = s.ListingsByEdition[e.Id].ToList();
+                var listed = s.Listed is { } listedCounts ? listedCounts.GetValueOrDefault(e.Id) : tracks.Count;
                 var owned = counts ? tracks.Count(t => s.OwnedAnywhere.Contains(t.TrackId)) : 0;
                 var skipped = tracks.Count(t => !(counts && s.OwnedAnywhere.Contains(t.TrackId)) && (s.Ignored.Contains(t.TrackId) || Elsewhere(s, album, t)));
-                var fresh = tracks.Count(t => !s.Ignored.Contains(t.TrackId) && !Elsewhere(s, album, t));
-                return (Edition: e, Listed: tracks.Count, Total: tracks.Count - skipped, Owned: owned, New: fresh);
+                var fresh = listed - tracks.Count(t => s.Ignored.Contains(t.TrackId) || Elsewhere(s, album, t));
+                return (Edition: e, Listed: listed, Total: listed - skipped, Owned: owned, New: fresh);
             })
             .Where(x => x.Listed > 0)
             .OrderByDescending(x => x.Owned == x.Total).ThenByDescending(x => x.Owned).ThenByDescending(x => x.Total)
