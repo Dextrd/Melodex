@@ -1,5 +1,6 @@
 @implements IDisposable
 @inject RequestTracker Tracker
+@inject Player Player
 
 @*
     A song, album or artist's play or Listen now button (its child content), then its menu. While something that takes
@@ -13,11 +14,15 @@
     var tip = Tip(request);
     <a class="icon-button request-spinner @(Large ? "large primary" : "")" href="activity?open=@request.Id" title="@tip" aria-label="@tip"><span class="spinner"></span>@if (Large) { <span>@Format.RequestLabel(request)</span> }</a>
 }
+else if (Listening)
+{
+    <a class="icon-button request-spinner @(Large ? "large primary" : "")" href="activity/fetches" title="Fetching to listen…" aria-label="Fetching to listen…"><span class="spinner"></span>@if (Large) { <span>Fetching</span> }</a>
+}
 else
 {
     @ChildContent
 }
-<CascadingValue Value="Going is not null" Name="Fetching">@Menu</CascadingValue>
+<CascadingValue Value="Going is not null || Listening" Name="Fetching">@Menu</CascadingValue>
 
 @code {
     [Parameter, EditorRequired] public RequestKind Kind { get; set; }
@@ -36,15 +41,25 @@ else
     [Parameter] public RenderFragment? Menu { get; set; }
 
     // What was shown last, so a change to another request doesn't redraw it.
-    private RequestInfo? _shown;
+    private (RequestInfo? Going, bool Listening) _shown;
 
     /// <summary>What's being done to it, or to what it's part of; null while nothing is.</summary>
     private RequestInfo? Going =>
         Tracker.Find(Kind, Id) is { Active: true } request ? request
         : Within is { } within && Tracker.Find(within.Kind, within.Id) is { Active: true } whole ? whole
-        // A song being fetched to listen to: its Listen now button spins too, until it can be played.
-        : Kind == RequestKind.Track ? Tracker.FindListening(Id)
+        // A song being fetched to listen to: its Listen now button spins too, until it can be played. The player knows
+        // first when it's ready, so once it has the song ready to play, it stops even if the list of requests hasn't caught up.
+        : Kind == RequestKind.Track && !Player.Queue.Any(e => e.TrackId == Id && e.ListenId is not null && !e.Waiting) ? Tracker.FindListening(Id)
         : null;
+
+    /// <summary>
+    /// The player is waiting for this song to be fetched to listen to: it spins from the moment it's asked for, before the
+    /// list of requests has heard of it.
+    /// </summary>
+    // Songs further on in an album that haven't been asked for yet don't spin: only the one you're waiting on, and those
+    // already being fetched.
+    private bool Listening => Kind == RequestKind.Track
+        && Player.Queue.Any(e => e.TrackId == Id && e.Waiting && !e.Unplayable && (e.ListenId is not null || ReferenceEquals(e, Player.Now)));
 
     // What its badge said, with what's happening now; and where clicking it goes.
     private static string Tip(RequestInfo request) =>
@@ -53,19 +68,24 @@ else
     protected override async Task OnInitializedAsync()
     {
         Tracker.Changed += Refresh;
+        Player.Changed += Refresh;
         await Tracker.EnsureLoadedAsync();
     }
 
-    protected override void OnParametersSet() => _shown = Going;
+    protected override void OnParametersSet() => _shown = (Going, Listening);
 
     private void Refresh()
     {
-        var going = Going;
+        var going = (Going, Listening);
         if (Equals(going, _shown))
             return;
         _shown = going;
         InvokeAsync(StateHasChanged);
     }
 
-    public void Dispose() => Tracker.Changed -= Refresh;
+    public void Dispose()
+    {
+        Tracker.Changed -= Refresh;
+        Player.Changed -= Refresh;
+    }
 }
