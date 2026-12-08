@@ -63,7 +63,8 @@ lossy. A hi-res file that stops where a CD does was made from one, and counts as
 - **The library's lossless files are checked too**, after each scan, for any new or changed. Suspect ones show their
   quality with a ⚠ and a dashed edge, count as what they seem, below the cutoff, for upgrades, and wait under
   **Review → Seems lossy**: **Replace** looks for a better copy, as an upgrade, and **Trust it** says it's lossless,
-  so it counts as that and isn't checked again (until an upgrade replaces it). **Tools → Check lossless files** can
+  so it counts as that and isn't checked again (until an upgrade replaces it). A notification links to what
+  **Replace** started in Activity, and while it's going the button spins; press it to follow it there. **Tools → Check lossless files** can
   check them all again. Files are only read.
 
 It's a suspicion, not proof. A master can be cut off on purpose, an old recording may have little in the highs, and
@@ -76,7 +77,9 @@ A song below its cutoff is **upgraded** when a better copy is found. Like Sonarr
 cutoff is met.
 
 - **Only matched songs are upgraded**, never deferred, excluded or hidden files, nor a song set never to be upgraded.
-  A suspect lossless file counts as what it seems, so it's below the cutoff too.
+  A suspect lossless file counts as what it seems, so it's below the cutoff too. A song on no album in the catalogue
+  (such as a compilation track matched by its recording, when the compilation isn't in the catalogue) is left out, as
+  a better copy would have nowhere to go; **Review → Seems lossy** says so instead of offering **Replace**.
 - **Look for upgrades** from **Quality** on a song's, album's or artist's page, or for the whole library under
   **Settings → Quality**. Each song is its own request on the Activity page, marked **Upgrade**; an album is upgraded a
   song at a time, so it can be of mixed quality for a while.
@@ -130,7 +133,8 @@ upgrade settings, and while scheduled upgrades are on the web app says so once e
 Press **Listen** to hear something before deciding. It's fetched to a separate store, never your music folder, plays
 in the player at the bottom of the page beside the music you have, and is deleted a while after you last play it (an
 hour by default; change it under **Settings → Fetching → Listen now**). **Add to library** files the same file without fetching it
-again.
+again. A notification says it's being fetched, and another when it's ready to play or couldn't be fetched; click either
+to see the fetch in Activity.
 
 Playing an album you don't have all of puts the whole album in the queue, but only the songs you don't have near the
 one playing are fetched: by default the one playing, the three after it and the two before it. The rest show **To
@@ -189,6 +193,10 @@ full-screen player.
 
 On a phone the bar is one line: previous, play, next and stop, with a line along its top showing how far the song has
 got. Tap anywhere else on it to open the full-screen player, which has everything else.
+
+While the song can't play yet (it's still being fetched to listen to, its audio is loading, or it's stopped to
+buffer), the play button turns into a spinner, both times show `-:--` and the seek bar is empty until it's ready. On a
+phone, the line along the bar's top slides back and forth instead.
 
 **The full-screen player** opens from the cover in the bar, or its expand button. It shows the cover large, over a
 blur of itself, with a visualiser that moves with the music, and beside it, either:

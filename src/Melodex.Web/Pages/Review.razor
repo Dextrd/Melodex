@@ -6,6 +6,7 @@
 @implements IDisposable
 @inject MelodexClient Api
 @inject RequestTracker Tracker
+@inject Notices Notices
 @inject AuthState Auth
 @inject NavigationManager Nav
 @inject Preferences Preferences
@@ -135,7 +136,7 @@ else
                 }
                 @if (Auth.May(UserPermissions.Request))
                 {
-                    <IconButton Icon="quality" Label="@(some ? "Replace these" : "Replace all")" Disabled="@(_busy || !VisibleSuspects.Any(f => f.TrackId is not null && !f.Replacing))"
+                    <IconButton Icon="quality" Label="@(some ? "Replace these" : "Replace all")" Disabled="@(_busy || !VisibleSuspects.Any(Replaceable))"
                                 Title="@($"Look for a better copy of every file {(some ? "the filter shows" : "here")}")" OnClick="ReplaceShownAsync" />
                 }
             }
@@ -354,7 +355,7 @@ else
                     <div class="label">Seems to be</div>
                     <div class="small"><QualityBadge Quality="file.Quality" Dot="true" /> @file.Quality.Label</div>
                     <div class="muted small">@file.Quality.Details</div>
-                    @if (file.Replacing) { <div class="muted small">Looking for a better copy: it's in Activity.</div> }
+                    @if (file.Unplaced) { <div class="muted small">It's on no album in the catalogue, so a better copy has nowhere to go.</div> }
                 </div>
                 <div class="review-actions">
                     @if (Auth.May(UserPermissions.Review))
@@ -364,8 +365,16 @@ else
                     }
                     @if (Auth.May(UserPermissions.Request))
                     {
-                        <IconButton Icon="quality" Title="@(file.TrackId is null ? "It can't be replaced until it's matched" : file.Replacing ? "A better copy is being looked for" : "Replace: look for a better copy, as an upgrade")"
-                                    Disabled="@(_busy || file.TrackId is null || file.Replacing)" OnClick="() => ReplaceAsync([file])" />
+                        @* While a better copy's being looked for, the button spins and opens that fetch in Activity (#285). *@
+                        @if (Replacing(file) is { } going)
+                        {
+                            <a class="icon-button" href="@going" title="A better copy is being looked for: follow it in Activity"><span class="spinner"></span></a>
+                        }
+                        else
+                        {
+                            <IconButton Icon="quality" Title="@(file.TrackId is null ? "It can't be replaced until it's matched" : file.Unplaced ? "It can't be replaced: it's on no album in the catalogue" : "Replace: look for a better copy, as an upgrade")"
+                                        Disabled="@(_busy || !Replaceable(file))" OnClick="() => ReplaceAsync([file], all: false)" />
+                        }
                     }
                 </div>
             </div>
@@ -689,21 +698,60 @@ else
         }
     }
 
-    private Task ReplaceShownAsync() => ReplaceAsync(VisibleSuspects.ToList());
+    private Task ReplaceShownAsync() => ReplaceAsync(VisibleSuspects.ToList(), all: true);
 
-    // Each is looked for as an upgrade: it counts as what it seems, so it's below the cutoff.
-    private async Task ReplaceAsync(IReadOnlyList<SuspectFile> files)
+    // Matched, not being replaced already, and on an album a better copy can go to.
+    private bool Replaceable(SuspectFile file) => file.TrackId is not null && !file.Unplaced && Replacing(file) is null;
+
+    // Where a file's Replace button goes while a better copy is being looked for: that fetch in Activity. Null when none is.
+    private string? Replacing(SuspectFile file)
     {
+        var going = file.TrackId is { } track ? Tracker.Requests.FirstOrDefault(r => r.Upgrade && r.Active && r.TargetId == track) : null;
+        return going is not null ? $"activity/fetches?open={going.Id}" : file.Replacing ? "activity/fetches" : null;
+    }
+
+    // Each is looked for as an upgrade: it counts as what it seems, so it's below the cutoff. A notification says what started, linking
+    // to it in Activity, or to Activity for all of them; and what couldn't (#285).
+    private async Task ReplaceAsync(IReadOnlyList<SuspectFile> files, bool all)
+    {
+        var wanted = files.Where(Replaceable).ToList();
+        if (wanted.Count == 0)
+            return;
         _busy = true;
         try
         {
-            foreach (var file in files.Where(f => f.TrackId is not null && !f.Replacing))
-                await Api.SearchUpgradesAsync(new FormatScope(FormatScopeKind.Track, file.TrackId));
-            await Tracker.RefreshAsync();
+            // Only the upgrades this starts get the notification when they're finished.
+            var (error, asked) = await Tracker.WatchNewAsync(async () =>
+            {
+                foreach (var file in wanted)
+                {
+                    try
+                    {
+                        await Api.SearchUpgradesAsync(new FormatScope(FormatScopeKind.Track, file.TrackId));
+                    }
+                    catch (Exception e) when (e is HttpRequestException or MelodexApiException)
+                    {
+                        return e.Message;
+                    }
+                }
+                return null;
+            }, r => r.Upgrade && wanted.Any(f => f.TrackId == r.TargetId));
+            var key = all ? "replace:shown" : $"replace:{wanted[0].Id}";
+            if (asked.Count > 0)
+                Notices.Show(all
+                    ? new Notice(key, NoticeKind.Action, $"Looking for better copies of {Format.Count(asked.Count, "song", "songs")}", "Follow them in Activity",
+                        "activity/fetches", "upgrade")
+                    : new Notice(key, NoticeKind.Action, "Looking for a better copy", "Follow it in Activity", $"activity/fetches?open={asked[0].Id}", "upgrade",
+                        wanted[0].CoverUrl));
+            if (error is not null)
+                Failed(key, asked.Count > 0 ? "Couldn't look for a better copy of every song" : "Couldn't look for a better copy", error);
+            else if (asked.Count == 0)
+                Notices.Show(new Notice(key, NoticeKind.Action, "Nothing new to look for", all ? "Better copies are being looked for already" : "A better copy is being looked for already",
+                    "activity/fetches", "upgrade"), always: true);
         }
         catch (Exception e) when (e is HttpRequestException or MelodexApiException)
         {
-            // Those asked for show as being replaced.
+            Failed($"replace:{wanted[0].Id}", "Couldn't look for a better copy", e.Message);
         }
         finally
         {
@@ -711,6 +759,10 @@ else
             _busy = false;
         }
     }
+
+    // Something done here went wrong: it's said whatever kinds are turned off.
+    private void Failed(string key, string title, string why) =>
+        Notices.Show(new Notice($"{key}:failed", NoticeKind.Action, title, why, Icon: "attention", Failed: true), always: true);
 
     // Each finished request's attempts, to find a copy turned away only for its quality.
     private readonly Dictionary<Guid, RequestInfo> _details = [];

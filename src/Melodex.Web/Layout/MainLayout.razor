@@ -17,7 +17,9 @@
         <NavLink href="activity" title="Activity">@PageIcon("activity")<span class="nav-label">Activity</span></NavLink>
         @if (Auth.May(UserPermissions.Review))
         {
-            <NavLink href="review" title="Review">@PageIcon("review")<span class="nav-label">Review</span></NavLink>
+            @* Review opens on the tab you left, if you left it within the last 10 minutes (#286). *@
+            <a href="@Sections.ReviewHref" class="@(Sections.InReview ? "active" : null)" aria-current="@(Sections.InReview ? "page" : null)" title="Review"
+               @onclick="() => Nav.NavigateTo(Sections.ReviewHref)" @onclick:preventDefault="true">@PageIcon("review")<span class="nav-label">Review</span></a>
         }
         @SectionLink(NavSection.Tools, "Tools")
         @SectionLink(NavSection.Search, "Search")

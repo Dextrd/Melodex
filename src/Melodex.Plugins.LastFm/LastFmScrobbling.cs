@@ -19,7 +19,7 @@ public sealed class LastFmScrobblingFactory : IPluginFactory
         Version = "0.1.0",
         Type = PluginType.Scrobbling,
         ContractVersion = ContractVersions.Scrobbling.ToString(),
-        Description = "Sends what each person plays to their Last.fm account, once they've linked it on their account page. Needs an API account of your own, which is free.",
+        Description = "Sends what each person plays to their Last.fm account, once they've linked it on their account page. Needs an API account of your own. Making one needs Last.fm Pro since December 2026, but sending plays doesn't: a key you already have keeps working for free.",
         Homepage = "https://www.last.fm",
         Capabilities = [ScrobblingCapabilities.LinkWeb, ScrobblingCapabilities.NowPlaying],
         Access = new PluginAccess { Network = ["ws.audioscrobbler.com", "www.last.fm"] },
@@ -31,7 +31,7 @@ public sealed class LastFmScrobblingFactory : IPluginFactory
                 "apiKey": {
                   "type": "string",
                   "title": "API key",
-                  "description": "Make an API account at last.fm/api/account/create and copy its API key here. It can be the same one as for the Last.fm discovery plugin."
+                  "description": "Make an API account at last.fm/api/account/create and copy its API key here. Making a new one needs Last.fm Pro, but a key you already have keeps sending plays for free. It can be the same one as for the Last.fm discovery plugin."
                 },
                 "secret": {
                   "type": "string",

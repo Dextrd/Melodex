@@ -8,6 +8,7 @@
 @inject NavigationManager Nav
 @inject IJSRuntime Js
 @inject AuthState Auth
+@inject NavSections Places
 @using Microsoft.JSInterop
 
 <PageTitle>Activity · Melodex</PageTitle>
@@ -228,10 +229,10 @@ else
 @code {
     [SupplyParameterFromQuery(Name = "open")] public Guid? OpenId { get; set; }
 
-    /// <summary>tasks or fetches, from the address; the one last shown when it doesn't say.</summary>
+    /// <summary>tasks or fetches, from the address; when it doesn't say, the one last shown if you left within the last 10 minutes, else Tasks.</summary>
     [Parameter] public string? Tab { get; set; }
 
-    private const string TabKey = "activity.tab", RecentKey = "activity.recent", SortKey = "activity.sort", DescendingKey = "activity.descending",
+    private const string RecentKey = "activity.recent", SortKey = "activity.sort", DescendingKey = "activity.descending",
         ClosedKey = "activity.closed";
 
     // Newest: what's going first, then the rest as they last changed. The others go by name.
@@ -269,7 +270,7 @@ else
                 </span>
             }
         </text>;
-    private string _remembered = "fetches";
+    private string _remembered = "tasks";
     private string Shown => Tab is "tasks" or "fetches" ? Tab : _remembered;
 
     // Tabs with how many things in each are still going.
@@ -562,10 +563,8 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        _remembered = await Prefs.GetAsync(TabKey, "fetches");
-        // Fetches was Downloads.
-        if (_remembered == "downloads")
-            _remembered = "fetches";
+        // Where you were, as the Library remembers it (#286).
+        _remembered = Places.Tab("activity") ?? "tasks";
         _recent = await Prefs.GetAsync(RecentKey, true);
         _sort = await Prefs.GetAsync(SortKey, "newest");
         _descending = await Prefs.GetAsync(DescendingKey, true);
@@ -624,11 +623,9 @@ else
             Nav.NavigateTo("activity/fetches" + new Uri(Nav.Uri).Query, replace: true);
             return;
         }
-        if (Tab is "tasks" or "fetches" && Tab != _remembered)
-        {
+        if (Tab is "tasks" or "fetches")
             _remembered = Tab;
-            await Prefs.SetAsync(TabKey, Tab);
-        }
+        Places.KeepTab("activity", _remembered);
         if (OpenId is { } id && id != _landed)
         {
             // Where the link points: a request, or failing that a task. Either is shown open, scrolled to and flashed.
@@ -639,7 +636,7 @@ else
                 if (_tasks.FirstOrDefault(t => t.Id == id) is { } task)
                 {
                     if (Tab is null)
-                        _remembered = "tasks";
+                        Places.KeepTab("activity", _remembered = "tasks");
                     _recent = IsRecent(task.Active, task.UpdatedAt);
                     if (Opens.Contains(task.Kind))
                         _openTasks[id] = true;
@@ -649,7 +646,7 @@ else
             }
             // A link to a request shows it under Fetches, recent or earlier as it is.
             if (Tab is null)
-                _remembered = "fetches";
+                Places.KeepTab("activity", _remembered = "fetches");
             // A link to a part opens its parent too, if it's one.
             var top = request.ParentId is { } parent ? await Api.GetRequestAsync(parent) : request;
             if (top is not null)

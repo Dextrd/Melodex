@@ -87,10 +87,10 @@
                 @if (Player.Error is { } error) { <div class="error small">@error</div> }
             </div>
             <div class="player-seek np-seek">
-                <span class="small muted time">@Format.Duration(Player.Position)</span>
-                <input type="range" min="0" max="@Math.Max(Player.Duration, 1).ToString("0")" step="1" value="@Player.Position.ToString("0")"
-                       disabled="@(now is null || now.Waiting)" aria-label="Position" @onchange="SeekAsync" />
-                <span class="small muted time">@Format.Duration(Player.Duration)</span>
+                <span class="small muted time">@(Player.Loading ? "-:--" : Format.Duration(Player.Position))</span>
+                <input type="range" min="0" max="@(Player.Loading ? "1" : Math.Max(Player.Duration, 1).ToString("0"))" step="1" value="@(Player.Loading ? "0" : Player.Position.ToString("0"))"
+                       disabled="@(now is null || Player.Loading)" aria-label="Position" @onchange="SeekAsync" />
+                <span class="small muted time">@(Player.Loading ? "-:--" : Format.Duration(Player.Duration))</span>
             </div>
             <div class="np-controls">
                 <button class="icon mode@(Player.Shuffle ? " on" : "")" title="@(Player.Shuffle ? "Shuffle is on: click to play in order (S)" : "Shuffle: play what's to come in a random order (S)")"
@@ -100,8 +100,8 @@
                 <button class="icon" title="Previous (Shift+←)" disabled="@(!Player.HasPrevious)" @onclick="Player.PreviousAsync">
                     <svg viewBox="0 0 24 24"><path d="M6 5v14M18 5 8 12l10 7z" /></svg>
                 </button>
-                <button class="icon play" title="@(Player.Playing ? "Pause (Space)" : "Play (Space)")" disabled="@(now is null)" @onclick="Player.ToggleAsync">
-                    @if (now?.Waiting == true)
+                <button class="icon play" title="@PlayTitle" aria-label="@PlayTitle" aria-busy="@(Player.Loading ? "true" : "false")" disabled="@(now is null)" @onclick="Player.ToggleAsync">
+                    @if (Player.Loading)
                     {
                         <span class="spinner"></span>
                     }
@@ -183,6 +183,9 @@
 </div>
 
 @code {
+    // Loading, it's still the button that pauses, or starts again what's on its way (#309).
+    private string PlayTitle => Player.Loading ? (Player.Playing ? "Loading… (Space to pause)" : "Loading…") : Player.Playing ? "Pause (Space)" : "Play (Space)";
+
     private string RepeatTitle => Player.Repeat switch
     {
         RepeatMode.All => "Repeating the queue: click to repeat this song (R)",
