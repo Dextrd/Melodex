@@ -26,7 +26,7 @@ public static partial class SubsonicEndpoints
         {
             var song = entry.FileId is { } file && library.SongsById.TryGetValue(file, out var byFile) ? byFile
                 : entry.TrackId is { } track && byTrack.TryGetValue(track, out var byTrackId) ? byTrackId
-                : entry.TrackId is { } recording && others.TryGetValue(recording, out var same) && same.FirstOrDefault(byTrack.ContainsKey) is { } other ? byTrack[other]
+                : entry.TrackId is { } recording && others.TryGetValue(recording, out var same) && same.FirstWith(byTrack.ContainsKey) is { } other ? byTrack[other]
                 : null;
             if (song is not null)
                 playable.Add((entry, song));

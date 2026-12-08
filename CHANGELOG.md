@@ -4,6 +4,12 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+### Fixed
+
+- Playlists load again. Since 2.0.4, a playlist with a song you don't have, sharing its ISRC only with other recordings
+  you don't have either, failed with an error, and so did the list of playlists, Subsonic players' playlists and
+  playlist exports (#321).
+
 ## [2.0.4] - 2026-12-08
 
 ### Added

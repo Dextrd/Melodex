@@ -153,7 +153,7 @@ public sealed class ExportService(MelodexDbContext db, PlaylistService playlists
         var others = await SameSong.OthersAsync(db, trackIds.Where(t => !byTrack.ContainsKey(t)).ToList(), ct);
         await ReadAsync(others.Values.SelectMany(o => o).Distinct().Where(t => !byTrack.ContainsKey(t)));
         foreach (var (track, same) in others)
-            if (same.FirstOrDefault(byTrack.ContainsKey) is { } other)
+            if (same.FirstWith(byTrack.ContainsKey) is { } other)
                 byTrack[track] = byTrack[other];
         return songs.Select(s => (s.EntryId, Path: s.FileId is { } file ? byFile.GetValueOrDefault(file) : s.TrackId is { } track ? byTrack.GetValueOrDefault(track) : null))
             .Where(s => s.Path is not null).ToDictionary(s => s.EntryId, s => s.Path!);
