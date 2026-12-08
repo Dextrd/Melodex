@@ -11,6 +11,8 @@
     Everything for one song, album or artist, behind a "more" button: play it, next or last; start a radio from it; star it; add it to a playlist; get
     it into the library; look for a better copy; move it in its list or take it out; go to its album or artist; or remove it from the library. Right-clicking its row or tile, or pressing
     and holding it on a phone, opens it too (see songmenu.js). Each item shows only where it applies, from what's given.
+    While it's being fetched into the library (#278), nothing that would fetch it again to listen to is offered, nor
+    what's for something not asked for yet, such as getting, wishing for or ignoring it; a song can go in a playlist.
 *@
 <span class="song-menu @Class">
     <IconButton Icon="more" On="_open" Title="@($"More for this {What}")" OnClick="Toggle" />
@@ -30,13 +32,13 @@
                     <button type="button" role="menuitem" @onclick="() => Do(() => Player.AddAsync(playing, true))"><Icon Name="play-next" />Play next</button>
                     <button type="button" role="menuitem" @onclick="() => Do(() => Player.AddAsync(playing, false))"><Icon Name="play-last" />Play last</button>
                 }
-                else if (ListenTrackId is { } listen && Wishlist.CanFetch)
+                else if (ListenTrackId is { } listen && Wishlist.CanFetch && !Fetching)
                 {
                     <button type="button" role="menuitem" title="Fetch it to play now, without adding it to your library" @onclick="() => Do(() => Player.ListenAsync(listen, EditionId))"><Icon Name="listen" />Listen now</button>
                     <button type="button" role="menuitem" @onclick="() => Do(() => Player.QueueListenAsync(listen, true, EditionId))"><Icon Name="play-next" />Play next</button>
                     <button type="button" role="menuitem" @onclick="() => Do(() => Player.QueueListenAsync(listen, false, EditionId))"><Icon Name="play-last" />Play last</button>
                 }
-                else if (AlbumId is { } album && (AlbumStatus != Melodex.Client.AlbumStatus.Missing || Wishlist.CanFetch))
+                else if (AlbumId is { } album && !Fetching && (AlbumStatus != Melodex.Client.AlbumStatus.Missing || Wishlist.CanFetch))
                 {
                     <button type="button" role="menuitem" @onclick="() => Do(() => Player.PlayAlbumAsync(album))"><Icon Name="@(AlbumStatus == Melodex.Client.AlbumStatus.Missing ? "listen" : "play")" />@(AlbumStatus == Melodex.Client.AlbumStatus.Missing ? "Listen now" : "Play")</button>
                     <button type="button" role="menuitem" @onclick="() => Do(() => Player.QueueAlbumAsync(album, true))"><Icon Name="play-next" />Play next</button>
@@ -47,14 +49,14 @@
                     <button type="button" role="menuitem" title="Play songs like it, without end: some you have, and as your radio settings say, some you don't"
                             @onclick="() => Do(() => Player.StartRadioAsync(seed))"><Icon Name="radio" />Start radio</button>
                 }
-                @if (Wish is { } wish)
+                @if (Wish is { } wish && !Fetching)
                 {
                     var wished = Wishlist.Contains(wish.Id);
                     <button type="button" role="menuitem" disabled="@_busy" @onclick="() => WishAsync(wish, !wished)">
                         <Icon Name="@(wished ? "wished" : "wish")" />@(wished ? "Take it off your wishlist" : "Add to your wishlist")
                     </button>
                 }
-                @if (Keep is { Count: > 0 })
+                @if (Keeping is { Count: > 0 })
                 {
                     <button type="button" role="menuitem" @onclick="() => { _open = false; _adding = true; }"><Icon Name="playlist" />Add to a playlist…</button>
                 }
@@ -68,7 +70,7 @@
             }
             @if (Auth.May(UserPermissions.Request))
             {
-                @if (Get is { } get && Tracker.Find(get.Kind, get.Id) is null)
+                @if (Get is { } get && !Fetching && Tracker.Find(get.Kind, get.Id) is null)
                 {
                     <button type="button" role="menuitem" disabled="@(_busy || ScanStatus.Reading)" @onclick="GetAsync"><Icon Name="get" />@GetLabel</button>
                 }
@@ -77,7 +79,7 @@
                     <button type="button" role="menuitem" disabled="@ScanStatus.Reading" title="@(ScanStatus.Reading ? "Wait until the scan has read your files" : null)"
                             @onclick="() => Do(() => OnAddToLibrary.InvokeAsync())"><Icon Name="add" />Add to your library</button>
                 }
-                @if (OnIgnore.HasDelegate)
+                @if (OnIgnore.HasDelegate && !Fetching)
                 {
                     <button type="button" role="menuitem" @onclick="() => Do(() => OnIgnore.InvokeAsync())"><Icon Name="ignore" />Ignore: don't count it as missing</button>
                 }
@@ -121,9 +123,9 @@
     }
 </span>
 
-@if (_adding && Keep is not null)
+@if (_adding && Keeping is not null)
 {
-    <AddToPlaylistDialog Name="@Name" Songs="Keep" Art="@((Entry ?? Entries?.FirstOrDefault())?.CoverUrl)" OnClose="() => _adding = false" />
+    <AddToPlaylistDialog Name="@Name" Songs="Keeping" Art="@((Entry ?? Entries?.FirstOrDefault())?.CoverUrl)" OnClose="() => _adding = false" />
 }
 
 @code {
@@ -157,6 +159,12 @@
 
     /// <summary>What a playlist keeps of it; null for what can't go in one, such as songs only listened to.</summary>
     [Parameter] public IReadOnlyList<PlaylistItem>? Keep { get; set; }
+
+    /// <summary>Being fetched into the library: given by the <see cref="RequestSpinner"/> it's the menu of.</summary>
+    [CascadingParameter(Name = "Fetching")] public bool Fetching { get; set; }
+
+    // A song being fetched can go in a playlist already, which keeps it by its song until it's filed.
+    private IReadOnlyList<PlaylistItem>? Keeping => Keep ?? (Fetching && ListenTrackId is { } song ? [new PlaylistItem(song)] : null);
 
     /// <summary>Its name, for the playlist dialog.</summary>
     [Parameter] public string Name { get; set; } = "";

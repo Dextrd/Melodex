@@ -13,6 +13,11 @@ request it. Each request searches all your retrieval plugins at once:
 3. The beets worker tags it from the MusicBrainz release Melodex chose and files it in your music folder.
 4. Navidrome is told to scan.
 
+While a song is being fetched, upgraded or replaced, or a song you listened to is being added to your library, its
+play or **Listen now** button is a spinner: point at it to see how it's going, or click it to open it in Activity. Its
+**⋯** menu stays, so you can add it to a playlist straight away; it fills in once the song is filed. Albums and artists
+being fetched get the same spinner on their play button, and an album's songs share it.
+
 The **Activity** page shows every request and each attempt. A request that ended without a copy to keep waits under **Review → Couldn't fetch**:
 **Look again** later or after adding another plugin, open its **Details** to pick one of the candidates found, or, when
 a copy was turned away only for its quality, **Keep it anyway**, as it is.

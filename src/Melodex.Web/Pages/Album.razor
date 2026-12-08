@@ -267,27 +267,33 @@ else
                             <td class="num actions">
                                 @if (track.Status is TrackStatus.Owned or TrackStatus.OwnedElsewhere)
                                 {
-                                    <IconButton Icon="play" Requires="@UserPermissions.Listen" Title="@(_album.Tracks.Any(t => t.Status == TrackStatus.Missing) ? "Play the album from here, fetching the tracks you don't have to listen to" : "Play the album from here")"
-                                                OnClick="() => Player.PlayAlbumAsync(_album, track.TrackId)" />@* no space: it lines up with a listen button's *@<ItemMenu Entry="PlayerEntry.Owned(track, album, _album.ShownEditionId)" Keep="[new PlaylistItem(track.TrackId)]" Name="@track.Title"
+                                    <RequestSpinner Kind="RequestKind.Track" Id="track.TrackId"><IconButton Icon="play" Requires="@UserPermissions.Listen" Title="@(_album.Tracks.Any(t => t.Status == TrackStatus.Missing) ? "Play the album from here, fetching the tracks you don't have to listen to" : "Play the album from here")"
+                                                OnClick="() => Player.PlayAlbumAsync(_album, track.TrackId)" /></RequestSpinner>@* no space: it lines up with a listen button's *@<ItemMenu Entry="PlayerEntry.Owned(track, album, _album.ShownEditionId)" Keep="[new PlaylistItem(track.TrackId)]" Name="@track.Title"
                                               UpgradeTrackId="track.TrackId" />
                                 }
-                                else if (track.Status is TrackStatus.Missing or TrackStatus.Elsewhere && Tracker.Find(RequestKind.Album, album.Id) is not { Active: true })
+                                else if (track.Status is TrackStatus.Missing or TrackStatus.Elsewhere)
                                 {
-                                    <FetchButton Kind="RequestKind.Track" Id="track.TrackId" EditionId="_album.ShownEditionId" Button="false">
-                                        <WishButton Kind="RequestKind.Track" Id="track.TrackId" EditionId="_album.ShownEditionId">
-                                            @if (track.Status == TrackStatus.Missing)
-                                            {
-                                                <IconButton Icon="listen" Requires="@UserPermissions.Listen" Title="Listen: play the album from here, fetching the tracks you don't have, without adding them to your library"
-                                                            OnClick="() => Player.PlayAlbumAsync(_album, track.TrackId)" />
-                                            }
-                                            else
-                                            {
-                                                <IconButton Icon="listen" Requires="@UserPermissions.Listen" Title="Listen: fetch it to play now, without adding it to your library"
-                                                            OnClick="() => Player.ListenAsync(track.TrackId, _album.ShownEditionId)" />
-                                            }
-                                        </WishButton>@* no space: it lines up with an owned song's play button *@<ItemMenu ListenTrackId="track.TrackId" EditionId="_album.ShownEditionId" Name="@track.Title" Get="(RequestKind.Track, track.TrackId)"
-                                                  Wish="(RequestKind.Track, track.TrackId)"
-                                                  OnIgnore="@(track.Status == TrackStatus.Missing ? EventCallback.Factory.Create(this, () => ToggleTrackIgnoredAsync(track)) : default)" />
+                                    @* While the album's being fetched, so is the song: its spinner goes to the album's request. *@
+                                    <FetchButton Kind="RequestKind.Track" Id="track.TrackId" EditionId="_album.ShownEditionId" Button="false" Within="(RequestKind.Album, album.Id)">
+                                        <ChildContent>
+                                            <WishButton Kind="RequestKind.Track" Id="track.TrackId" EditionId="_album.ShownEditionId">
+                                                @if (track.Status == TrackStatus.Missing)
+                                                {
+                                                    <IconButton Icon="listen" Requires="@UserPermissions.Listen" Title="Listen: play the album from here, fetching the tracks you don't have, without adding them to your library"
+                                                                OnClick="() => Player.PlayAlbumAsync(_album, track.TrackId)" />
+                                                }
+                                                else
+                                                {
+                                                    <IconButton Icon="listen" Requires="@UserPermissions.Listen" Title="Listen: fetch it to play now, without adding it to your library"
+                                                                OnClick="() => Player.ListenAsync(track.TrackId, _album.ShownEditionId)" />
+                                                }
+                                            </WishButton>
+                                        </ChildContent>
+                                        <Menu>
+                                            <ItemMenu ListenTrackId="track.TrackId" EditionId="_album.ShownEditionId" Name="@track.Title" Get="(RequestKind.Track, track.TrackId)"
+                                                      Wish="(RequestKind.Track, track.TrackId)"
+                                                      OnIgnore="@(track.Status == TrackStatus.Missing ? EventCallback.Factory.Create(this, () => ToggleTrackIgnoredAsync(track)) : default)" />
+                                        </Menu>
                                     </FetchButton>
                                 }
                                 @if (track.Status == TrackStatus.Ignored || track.Ignored)

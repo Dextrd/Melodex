@@ -142,7 +142,15 @@
                                 </td>
                                 <td class="num hide-narrow muted">@Format.Duration(track.DurationSeconds)</td>
                                 <td class="num actions">
-                                    <IconButton Icon="play" Requires="@UserPermissions.Listen" Title="Play the tracks listed from here" OnClick="() => PlayFromAsync(track)" />@* no space: buttons line up from row to row *@<ItemMenu Entry="PlayerEntry.Owned(track)" Keep="[new PlaylistItem(FileId: track.FileId)]" Name="@track.Title"
+                                    @if (track.Local)
+                                    {
+                                        <IconButton Icon="play" Requires="@UserPermissions.Listen" Title="Play the tracks listed from here" OnClick="() => PlayFromAsync(track)" />
+                                    }
+                                    else
+                                    {
+                                        @* A spinner in its place while it's being upgraded or replaced (#278). *@
+                                        <RequestSpinner Kind="RequestKind.Track" Id="track.TrackId"><IconButton Icon="play" Requires="@UserPermissions.Listen" Title="Play the tracks listed from here" OnClick="() => PlayFromAsync(track)" /></RequestSpinner>
+                                    }@* no space: buttons line up from row to row *@<ItemMenu Entry="PlayerEntry.Owned(track)" Keep="[new PlaylistItem(FileId: track.FileId)]" Name="@track.Title"
                                               UpgradeTrackId="@(track.Local ? null : track.TrackId)" AlbumHref="@Format.AlbumHref(track)"
                                               ArtistHref="@(track.ArtistId is { } artist ? $"artists/{artist}" : null)"
                                               OnRemove="@EventCallback.Factory.Create(this, () => RemoveTrack(track))" />

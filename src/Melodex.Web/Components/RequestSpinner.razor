@@ -1,0 +1,69 @@
+@implements IDisposable
+@inject RequestTracker Tracker
+
+@*
+    A song, album or artist's play or Listen now button (its child content), then its menu. While something that takes
+    time is being done to it, a spinner takes the button's place, never a badge (#278): getting it, upgrading or
+    replacing it, or adding a song listened to to the library; or getting the album it's on, when that's given.
+    Pointing at the spinner says how it's going, and clicking it opens it in Activity. The menu stays, told it's being
+    fetched, so it offers only what fits meanwhile. As big as the button it stands for, so nothing beside it moves.
+*@
+@if (Going is { } request)
+{
+    var tip = Tip(request);
+    <a class="icon-button request-spinner @(Large ? "large primary" : "")" href="activity?open=@request.Id" title="@tip" aria-label="@tip"><span class="spinner"></span>@if (Large) { <span>@Format.RequestLabel(request)</span> }</a>
+}
+else
+{
+    @ChildContent
+}
+<CascadingValue Value="Going is not null" Name="Fetching">@Menu</CascadingValue>
+
+@code {
+    [Parameter, EditorRequired] public RequestKind Kind { get; set; }
+    [Parameter, EditorRequired] public Guid Id { get; set; }
+
+    /// <summary>What it's part of, such as a song's album: while that's being fetched, so is this.</summary>
+    [Parameter] public (RequestKind Kind, Guid Id)? Within { get; set; }
+
+    /// <summary>In a page head: as big as its play button, and saying how it's going beside the spinner.</summary>
+    [Parameter] public bool Large { get; set; }
+
+    /// <summary>The play or Listen now button, shown while nothing is being done to it.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>Its menu, which stays: an <see cref="ItemMenu"/> in it leaves out what doesn't fit while it's fetched.</summary>
+    [Parameter] public RenderFragment? Menu { get; set; }
+
+    // What was shown last, so a change to another request doesn't redraw it.
+    private RequestInfo? _shown;
+
+    /// <summary>What's being done to it, or to what it's part of; null while nothing is.</summary>
+    private RequestInfo? Going =>
+        Tracker.Find(Kind, Id) is { Active: true } request ? request
+        : Within is { } within && Tracker.Find(within.Kind, within.Id) is { Active: true } whole ? whole
+        : null;
+
+    // What its badge said, with what's happening now; and where clicking it goes.
+    private static string Tip(RequestInfo request) =>
+        Format.RequestLabel(request) + (request.Detail is { Length: > 0 } detail ? $": {detail.TrimEnd('.')}" : "") + ". Click to follow it in Activity";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Tracker.Changed += Refresh;
+        await Tracker.EnsureLoadedAsync();
+    }
+
+    protected override void OnParametersSet() => _shown = Going;
+
+    private void Refresh()
+    {
+        var going = Going;
+        if (Equals(going, _shown))
+            return;
+        _shown = going;
+        InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose() => Tracker.Changed -= Refresh;
+}
