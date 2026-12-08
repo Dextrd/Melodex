@@ -51,9 +51,9 @@
     // A song's play or Listen now button, told how it's doing.
     private bool Follows => Icon is "play" or "listen" && Lit is not null;
 
-    // The song playing's is the player's own button; a Listen now song's glyph is green once ready, paused or not.
-    private string? LitClass => !Follows ? null
-        : Lit switch { "playing" => "playing", "paused" when Icon == "listen" => "ready", "paused" => null, _ => Lit };
+    // The song playing's is the player's own button, lit whether it's playing or paused, so it's plain which it is; a
+    // Listen now song's glyph is green once ready.
+    private string? LitClass => !Follows ? null : Lit is "paused" ? "playing" : Lit;
 
     private string ShownTitle => !Follows ? Title : Lit switch { "playing" => "Pause", "paused" => "Carry on playing", _ => Title };
 
