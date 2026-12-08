@@ -136,23 +136,37 @@ else
                             <td class="num hide-narrow muted">@Format.Duration(song.DurationSeconds)</td>
                             <td class="num actions">
                                 <div class="row-actions">
-                                    @if (canPlay)
-                                    {
-                                        <IconButton Icon="play" Requires="@UserPermissions.Listen" Title="Play the playlist from here" OnClick="() => PlayFromAsync(song)" />
+                                    @{
+                                        RenderFragment button = @<text>
+                                            @if (canPlay)
+                                            {
+                                                <IconButton Icon="play" Requires="@UserPermissions.Listen" Title="Play the playlist from here" OnClick="() => PlayFromAsync(song)" />
+                                            }
+                                            else if (song.State is PlaylistSongState.Awaiting or PlaylistSongState.Coming && song.TrackId is { } listen)
+                                            {
+                                                <IconButton Icon="listen" Requires="@UserPermissions.Listen" Title="Listen: fetch it to play now, without adding it to your library"
+                                                            OnClick="() => Player.ListenAsync(listen)" />
+                                            }
+                                        </text>;
+                                        RenderFragment menu = @<ItemMenu Entry="@(canPlay ? PlaylistNames.Playable([song]).FirstOrDefault() : null)" Name="@song.Title"
+                                                                         Keep="@(song.State == PlaylistSongState.Library && song.TrackId is { } kept ? [new PlaylistItem(kept)] : null)"
+                                                                         UpgradeTrackId="@(song.State == PlaylistSongState.Library ? song.TrackId : null)" AlbumHref="@albumHref"
+                                                                         Get="@(song.State == PlaylistSongState.Awaiting && song.TrackId is { } awaited ? (RequestKind.Track, awaited) : null)"
+                                                                         ListenTrackId="@(song.State is PlaylistSongState.Awaiting or PlaylistSongState.Coming ? song.TrackId : null)"
+                                                                         ArtistHref="@(song.ArtistId is { } artistId ? $"{(song.State == PlaylistSongState.Local ? "local/artists" : "artists")}/{artistId}" : null)"
+                                                                         OnMove="by => MoveAsync(index, by)" MoveFirst="@(index == 0 || _busy)" MoveLast="@(index == _playlist.Songs.Count - 1 || _busy)"
+                                                                         OnTakeOut="() => RemoveAsync(index)" TakeOutLabel="Take it out of the playlist" />;
                                     }
-                                    else if (song.State is PlaylistSongState.Awaiting or PlaylistSongState.Coming && song.TrackId is { } listen)
+                                    @if (song.TrackId is { } songId && song.State is PlaylistSongState.Library or PlaylistSongState.Awaiting or PlaylistSongState.Coming)
                                     {
-                                        <IconButton Icon="listen" Requires="@UserPermissions.Listen" Title="Listen: fetch it to play now, without adding it to your library"
-                                                    OnClick="() => Player.ListenAsync(listen)" />
+                                        @* While it's being fetched, upgraded or replaced, a spinner takes its button's place (#278). *@
+                                        <RequestSpinner Kind="RequestKind.Track" Id="songId" Menu="menu">@button</RequestSpinner>
                                     }
-                                    <ItemMenu Entry="@(canPlay ? PlaylistNames.Playable([song]).FirstOrDefault() : null)" Name="@song.Title"
-                                              Keep="@(song.State == PlaylistSongState.Library && song.TrackId is { } kept ? [new PlaylistItem(kept)] : null)"
-                                              UpgradeTrackId="@(song.State == PlaylistSongState.Library ? song.TrackId : null)" AlbumHref="@albumHref"
-                                              Get="@(song.State == PlaylistSongState.Awaiting && song.TrackId is { } awaited ? (RequestKind.Track, awaited) : null)"
-                                              ListenTrackId="@(song.State is PlaylistSongState.Awaiting or PlaylistSongState.Coming ? song.TrackId : null)"
-                                              ArtistHref="@(song.ArtistId is { } artistId ? $"{(song.State == PlaylistSongState.Local ? "local/artists" : "artists")}/{artistId}" : null)"
-                                              OnMove="by => MoveAsync(index, by)" MoveFirst="@(index == 0 || _busy)" MoveLast="@(index == _playlist.Songs.Count - 1 || _busy)"
-                                              OnTakeOut="() => RemoveAsync(index)" TakeOutLabel="Take it out of the playlist" />
+                                    else
+                                    {
+                                        @button
+                                        @menu
+                                    }
                                 </div>
                             </td>
                         </tr>

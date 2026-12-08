@@ -1,0 +1,103 @@
+@implements IDisposable
+@inject RequestTracker Tracker
+@inject Player Player
+
+@*
+    A song, album or artist's play or Listen now button (its child content), then its menu. While something that takes
+    time is being done to it, a spinner takes the button's place, never a badge (#278): getting it, upgrading or
+    replacing it, or adding a song listened to to the library; or getting the album it's on, when that's given.
+    Pointing at the spinner says how it's going, and clicking it opens it in Activity. The menu stays, told it's being
+    fetched, so it offers only what fits meanwhile. As big as the button it stands for, so nothing beside it moves.
+    A song's button follows the player while it's the song playing: a pause button while it plays, lit, and a play button
+    that carries on from where it was while it's paused, still lit. Its Listen now glyph turns green once it's fetched and ready.
+*@
+@if (Going is { } request)
+{
+    var tip = Tip(request);
+    <a class="icon-button request-spinner @(Large ? "large primary" : "")" href="activity?open=@request.Id" title="@tip" aria-label="@tip"><span class="spinner"></span>@if (Large) { <span>@Format.RequestLabel(request)</span> }</a>
+}
+else if (Listening)
+{
+    <a class="icon-button request-spinner @(Large ? "large primary" : "")" href="activity/fetches" title="Fetching to listen…" aria-label="Fetching to listen…"><span class="spinner"></span>@if (Large) { <span>Fetching</span> }</a>
+}
+else
+{
+    <CascadingValue Value="Lit" Name="Lit">@ChildContent</CascadingValue>
+}
+<CascadingValue Value="Going is not null || Listening" Name="Fetching">@Menu</CascadingValue>
+
+@code {
+    [Parameter, EditorRequired] public RequestKind Kind { get; set; }
+    [Parameter, EditorRequired] public Guid Id { get; set; }
+
+    /// <summary>What it's part of, such as a song's album: while that's being fetched, so is this.</summary>
+    [Parameter] public (RequestKind Kind, Guid Id)? Within { get; set; }
+
+    /// <summary>In a page head: as big as its play button, and saying how it's going beside the spinner.</summary>
+    [Parameter] public bool Large { get; set; }
+
+    /// <summary>The play or Listen now button, shown while nothing is being done to it.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>Its menu, which stays: an <see cref="ItemMenu"/> in it leaves out what doesn't fit while it's fetched.</summary>
+    [Parameter] public RenderFragment? Menu { get; set; }
+
+    // What was shown last, so a change to another request doesn't redraw it.
+    private (RequestInfo? Going, bool Listening, string? Lit) _shown;
+
+    /// <summary>What's being done to it, or to what it's part of; null while nothing is.</summary>
+    private RequestInfo? Going =>
+        Tracker.Find(Kind, Id) is { Active: true } request ? request
+        : Within is { } within && Tracker.Find(within.Kind, within.Id) is { Active: true } whole ? whole
+        // A song being fetched to listen to: its Listen now button spins too, until it can be played. The player knows
+        // first when it's ready, so once it has the song ready to play, it stops even if the list of requests hasn't caught up.
+        : Kind == RequestKind.Track && !Player.Queue.Any(e => e.TrackId == Id && e.ListenId is not null && !e.Waiting) ? Tracker.FindListening(Id)
+        : null;
+
+    /// <summary>
+    /// The player is waiting for this song to be fetched to listen to: it spins from the moment it's asked for, before the
+    /// list of requests has heard of it.
+    /// </summary>
+    // Songs further on in an album that haven't been asked for yet don't spin: only the one you're waiting on, and those
+    // already being fetched.
+    private bool Listening => Kind == RequestKind.Track
+        && Player.Queue.Any(e => e.TrackId == Id && e.Waiting && !e.Unplayable && (e.ListenId is not null || ReferenceEquals(e, Player.Now)));
+
+    /// <summary>
+    /// For a song's play or Listen now button: "playing" while it plays, "paused" while it's the song playing but paused,
+    /// "ready" once a song fetched to listen to can be played; otherwise null. <see cref="IconButton"/> shows it.
+    /// </summary>
+    private string? Lit =>
+        Kind != RequestKind.Track ? null
+        : Player.Now is { Waiting: false, Unplayable: false } now && now.TrackId == Id ? Player.Playing ? "playing" : "paused"
+        : Player.Queue.Any(e => e.TrackId == Id && e.ListenId is not null && e.ListenState == ListenNowState.Playable && !e.Unplayable) ? "ready"
+        : null;
+
+    // What its badge said, with what's happening now; and where clicking it goes.
+    private static string Tip(RequestInfo request) =>
+        Format.RequestLabel(request) + (request.Detail is { Length: > 0 } detail ? $": {detail.TrimEnd('.')}" : "") + ". Click to follow it in Activity";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Tracker.Changed += Refresh;
+        Player.Changed += Refresh;
+        await Tracker.EnsureLoadedAsync();
+    }
+
+    protected override void OnParametersSet() => _shown = (Going, Listening, Lit);
+
+    private void Refresh()
+    {
+        var going = (Going, Listening, Lit);
+        if (Equals(going, _shown))
+            return;
+        _shown = going;
+        InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        Tracker.Changed -= Refresh;
+        Player.Changed -= Refresh;
+    }
+}

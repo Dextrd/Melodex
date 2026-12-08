@@ -4,6 +4,13 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+### Changed
+
+- While something that takes time is being done to a song (getting it, upgrading or replacing it, or adding a song you
+  listened to to your library), its play or **Listen now** button becomes a spinner in place of a badge: point at it
+  to see how it's going, or click it to open it in Activity. Its **⋯** menu stays, offering what fits meanwhile, such
+  as adding it to a playlist or going to its album or artist. Albums and artists being fetched get the same spinner on
+  their play button, and so do an album's songs while the album is fetched (#278).
 ### Fixed
 
 - A song on a playlist that you have on another album, as a different recording with the same ISRC, no longer shows

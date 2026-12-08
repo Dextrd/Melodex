@@ -60,15 +60,19 @@ else
                 var playable = Playing.Count > 0 && (PlayOwned || Wishlist.CanFetch);
             }
             <fieldset class="row album-actions fold-bar" disabled="@(_glimpsed || _artist.Fetching)" style="margin-top: .5rem;">
-                @if (playable || !getting)
+                @if (playable && getting)
+                {
+                    @* While they're being fetched, a spinner takes the play button's place (#278). *@
+                    <FetchButton Kind="RequestKind.Artist" Id="_artist.Id" Icon="get-all" Large="true" IconOnly="true" ButtonClass="fold-2" Label="Get everything missing"
+                                 Hint="Get everything missing: the missing albums shown here, and the missing tracks of albums you partly own">
+                        <IconButton Icon="@(PlayOwned ? "play" : "listen")" Requires="@UserPermissions.Listen" Primary="true" Large="true" Label="@(PlayOwned ? "Play" : "Listen now")"
+                                    Title="@PlayHint" OnClick="PlayAsync" />
+                    </FetchButton>
+                }
+                else if (!getting)
                 {
                     <IconButton Icon="@(PlayOwned ? "play" : "listen")" Requires="@UserPermissions.Listen" Primary="true" Large="true" Label="@(PlayOwned ? "Play" : "Listen now")"
                                 Disabled="@(!playable)" Title="@PlayHint" OnClick="PlayAsync" />
-                    @if (getting)
-                    {
-                        <FetchButton Kind="RequestKind.Artist" Id="_artist.Id" Icon="get-all" Large="true" IconOnly="true" ButtonClass="fold-2" Label="Get everything missing"
-                                     Hint="Get everything missing: the missing albums shown here, and the missing tracks of albums you partly own" />
-                    }
                 }
                 else
                 {

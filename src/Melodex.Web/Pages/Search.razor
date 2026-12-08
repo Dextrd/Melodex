@@ -202,12 +202,12 @@ else
                                             <IconButton Icon="play" Requires="@UserPermissions.Listen" Title="@(album.Status == AlbumStatus.Partial ? "Play, fetching the tracks you don't have to listen to" : "Play")"
                                                         OnClick="() => Player.PlayAlbumAsync(album.Id)" />
                                         }
-                                        <ItemMenu What="album" AlbumId="album.Id" AlbumStatus="album.Status" Name="@album.Title" Wish="@(missing || album.Status == AlbumStatus.Partial ? (RequestKind.Album, album.Id) : null)"
-                                                  Upgrade="@(!album.Local && album.Status is AlbumStatus.Complete or AlbumStatus.Partial ? new FormatScope(FormatScopeKind.Album, album.Id) : null)"
-                                                  ArtistHref="@(album.Local ? null : $"artists/{album.ArtistId}")"
-                                                  Get="@(!album.Local && album.Status is AlbumStatus.Missing or AlbumStatus.Partial ? (RequestKind.Album, album.Id) : null)"
-                                                  GetLabel="@(missing ? "Get it into your library" : "Get the tracks you're missing")" />
                                     </text>;
+                                    RenderFragment menu = @<ItemMenu What="album" AlbumId="album.Id" AlbumStatus="album.Status" Name="@album.Title" Wish="@(missing || album.Status == AlbumStatus.Partial ? (RequestKind.Album, album.Id) : null)"
+                                                                     Upgrade="@(!album.Local && album.Status is AlbumStatus.Complete or AlbumStatus.Partial ? new FormatScope(FormatScopeKind.Album, album.Id) : null)"
+                                                                     ArtistHref="@(album.Local ? null : $"artists/{album.ArtistId}")"
+                                                                     Get="@(!album.Local && album.Status is AlbumStatus.Missing or AlbumStatus.Partial ? (RequestKind.Album, album.Id) : null)"
+                                                                     GetLabel="@(missing ? "Get it into your library" : "Get the tracks you're missing")" />;
                                 }
                                 @if (album.Local)
                                 {
@@ -215,11 +215,11 @@ else
                                 }
                                 else if (album.Status is AlbumStatus.Missing or AlbumStatus.Partial)
                                 {
-                                    <FetchButton Kind="RequestKind.Album" Id="album.Id" Button="false">@play</FetchButton>
+                                    <FetchButton Kind="RequestKind.Album" Id="album.Id" Button="false" Menu="menu">@play</FetchButton>
                                 }
                                 else
                                 {
-                                    @play
+                                    @(play)@(menu)
                                 }
                             </td>
                         </tr>
@@ -234,16 +234,21 @@ else
         @TrackList(track => @<text>
             @if (track.Owned)
             {
-                <IconButton Icon="play" Requires="@UserPermissions.Listen" Title="Play" OnClick="() => Player.PlayAsync([PlayerEntry.Owned(track)])" />@* no space: buttons line up from row to row *@<ItemMenu Entry="PlayerEntry.Owned(track)" Keep="[new PlaylistItem(track.Id)]" Name="@track.Title" UpgradeTrackId="track.Id"
+                <RequestSpinner Kind="RequestKind.Track" Id="track.Id"><IconButton Icon="play" Requires="@UserPermissions.Listen" Title="Play" OnClick="() => Player.PlayAsync([PlayerEntry.Owned(track)])" /></RequestSpinner>@* no space: buttons line up from row to row *@<ItemMenu Entry="PlayerEntry.Owned(track)" Keep="[new PlaylistItem(track.Id)]" Name="@track.Title" UpgradeTrackId="track.Id"
                           AlbumHref="@(track.AlbumId is { } albumId ? $"albums/{albumId}" : null)" ArtistHref="@(track.ArtistId is { } artistId ? $"artists/{artistId}" : null)" />
             }
             else
             {
                 <FetchButton Kind="RequestKind.Track" Id="track.Id" Button="false">
-                    <WishButton Kind="RequestKind.Track" Id="track.Id">
-                        <IconButton Icon="listen" Requires="@UserPermissions.Listen" Title="Listen: fetch it to play now, without adding it to your library" OnClick="() => Player.ListenAsync(track.Id)" />
-                    </WishButton>@* no space: it lines up with an owned song's play button *@<ItemMenu ListenTrackId="track.Id" Name="@track.Title" Get="(RequestKind.Track, track.Id)" Wish="(RequestKind.Track, track.Id)"
-                              AlbumHref="@(track.AlbumId is { } albumId ? $"albums/{albumId}" : null)" ArtistHref="@(track.ArtistId is { } artistId ? $"artists/{artistId}" : null)" />
+                    <ChildContent>
+                        <WishButton Kind="RequestKind.Track" Id="track.Id">
+                            <IconButton Icon="listen" Requires="@UserPermissions.Listen" Title="Listen: fetch it to play now, without adding it to your library" OnClick="() => Player.ListenAsync(track.Id)" />
+                        </WishButton>
+                    </ChildContent>
+                    <Menu>
+                        <ItemMenu ListenTrackId="track.Id" Name="@track.Title" Get="(RequestKind.Track, track.Id)" Wish="(RequestKind.Track, track.Id)"
+                                  AlbumHref="@(track.AlbumId is { } albumId ? $"albums/{albumId}" : null)" ArtistHref="@(track.ArtistId is { } artistId ? $"artists/{artistId}" : null)" />
+                    </Menu>
                 </FetchButton>
             }
         </text>)

@@ -11,9 +11,12 @@
     [Parameter] public RequestKind Kind { get; set; } = RequestKind.Track;
     [Parameter, EditorRequired] public Guid Id { get; set; }
 
-    /// <summary>Its newest request, if that ended without a copy: nothing was found, or nothing right.</summary>
+    /// <summary>
+    /// Its newest request, if that ended without a copy: nothing was found, or nothing right. An upgrade or a
+    /// replacement that found nothing leaves the copy you have, so it isn't one.
+    /// </summary>
     public static RequestInfo? CouldntFetch(RequestTracker tracker, RequestKind kind, Guid id) =>
-        tracker.Find(kind, id) is { State: RequestState.NeedsReview or RequestState.Failed } request ? request : null;
+        tracker.Find(kind, id) is { State: RequestState.NeedsReview or RequestState.Failed, Upgrade: false, Replace: false } request ? request : null;
 
     protected override async Task OnInitializedAsync()
     {
