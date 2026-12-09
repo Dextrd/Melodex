@@ -48,11 +48,13 @@ public sealed class LocalMusic(MelodexDbContext db)
 
     public static Guid AlbumId(string artist, string album) => NameId("album", $"{artist.Trim().ToLowerInvariant()}\n{album.Trim().ToLowerInvariant()}");
 
-    public async Task<Snapshot> LoadAsync(CancellationToken ct)
+    /// <param name="only">Just these files, for a few songs, such as a playlist's: their albums then hold only them.</param>
+    public async Task<Snapshot> LoadAsync(CancellationToken ct, IReadOnlyCollection<Guid>? only = null)
     {
         var plain = !await db.PluginInstances.AnyAsync(p => p.Type == PluginType.Index && p.Enabled, ct);
-        var files = await db.LibraryFiles.AsNoTracking()
-            .Where(f => (f.ExcludedAt != null || f.TrackId == null && (f.DeferredAt != null || plain)) && f.HiddenAt == null).ToListAsync(ct);
+        var set = db.LibraryFiles.AsNoTracking()
+            .Where(f => (f.ExcludedAt != null || f.TrackId == null && (f.DeferredAt != null || plain)) && f.HiddenAt == null);
+        var files = await (only is null ? set : set.Where(f => only.Contains(f.Id))).ToListAsync(ct);
         // A deferred file waits for a match, so it shows only where its tags say clearly: with an album as well.
         var songs = files.Select(f => new Song(f, FileTags.Parse(f.TagsJson)))
             .Where(s => SetAsides.Usable(s.Tags) && (s.File.DeferredAt is null || s.File.ExcludedAt is not null || plain || !string.IsNullOrWhiteSpace(s.Tags.Album)))
