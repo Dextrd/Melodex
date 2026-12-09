@@ -14,7 +14,7 @@
     <div class="tiles tile-probe" aria-hidden="true"></div>
     @if (_columns > 0)
     {
-        <Virtualize Items="Rows" Context="row" ItemSize="_rowHeight" OverscanCount="3">
+        <Virtualize Items="Rows" Context="row" ItemSize="_rowHeight" OverscanCount="3" SpacerElement="melodex-slots">
             <div class="tiles tile-row" @key="row.Start">
                 @for (var i = row.Start; i < Math.Min(row.Start + _columns, Items.Count); i++)
                 {
