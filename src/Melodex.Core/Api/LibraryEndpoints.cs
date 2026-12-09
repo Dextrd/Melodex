@@ -11,6 +11,7 @@ using Melodex.Core.Artwork;
 using Melodex.Core.Catalogue;
 using Melodex.Core.Access;
 using Melodex.Core.Data;
+using Melodex.Core.Listening;
 using Melodex.Core.Library;
 using Melodex.Core.Requests;
 using Melodex.Core.Tasks;
@@ -159,6 +160,16 @@ public static class LibraryEndpoints
             .RequireScope(Scopes.Scan).WithName("FindLyrics")
             .WithSummary("Look for lyrics for songs without them, through the lyrics plugins, again for those the sources had none for a while ago. "
                          + "Returns the queued task.")
+            .Produces<TaskInfo>(StatusCodes.Status202Accepted);
+
+        library.MapPost("/similar-music", async (TaskQueue queue, CancellationToken ct) =>
+            {
+                var task = await queue.EnqueueAsync(SimilarMusicTask.TaskKind, null, ct);
+                return Results.Accepted(null, TaskQueue.ToInfo(task) with { Title = SimilarMusicTask.Title });
+            })
+            .RequireScope(Scopes.Scan).WithName("LookUpSimilarMusic")
+            .WithSummary("Look up similar artists and songs from the discovery plugins ahead of time, so pages needn't wait on them: those looked up "
+                         + "longest ago first, then those never looked up, a few hundred at a time. Returns the queued task.")
             .Produces<TaskInfo>(StatusCodes.Status202Accepted);
 
         library.MapPost("/bars", async (TaskQueue queue, SettingsService s, CancellationToken ct) =>
@@ -845,6 +856,7 @@ public static class LibraryEndpoints
                 LyricsTask.TaskKind => LyricsTask.Title,
                 SpectrumTask.TaskKind => SpectrumTask.Title,
                 GenresTask.TaskKind => GenresTask.Title,
+                SimilarMusicTask.TaskKind => SimilarMusicTask.Title,
                 BarsTask.TaskKind => BarsTask.Title(t.PayloadJson),
                 Tools.ImportTask.TaskKind => Tools.ImportTask.Title(t.PayloadJson is null ? null : imports.GetValueOrDefault(JsonSerializer.Deserialize<Guid>(t.PayloadJson))),
                 _ => t.Kind,

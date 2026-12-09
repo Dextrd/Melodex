@@ -112,3 +112,30 @@ public class ScrobbleSend
     public int Attempts { get; set; }
     public DateTime NextAttemptAt { get; set; } = DateTime.UtcNow;
 }
+
+/// <summary>
+/// A discovery plugin's answer about an artist or a song (#250): artists or songs like it, or its genres. Kept so pages
+/// show at once, after a restart too, and refreshed in the background once it's old.
+/// </summary>
+public class DiscoveryAnswer
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid PluginInstanceId { get; set; }
+
+    /// <summary>A hash of the plugin's settings when it answered: with other settings, such as another API key, it's asked afresh.</summary>
+    public required string SettingsHash { get; set; }
+
+    /// <summary>What it was asked for, one of <c>DiscoveryCapabilities</c>.</summary>
+    public required string Capability { get; set; }
+
+    /// <summary>What about, such as <c>artist|{id}</c> or <c>track|{id}</c>.</summary>
+    public required string Subject { get; set; }
+
+    /// <summary>How many it was asked for: an answer of fewer is all it has.</summary>
+    public int AskedFor { get; set; }
+
+    /// <summary>The answer, as JSON.</summary>
+    public required string Json { get; set; }
+
+    public DateTime AnsweredAt { get; set; } = DateTime.UtcNow;
+}

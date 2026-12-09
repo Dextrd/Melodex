@@ -98,6 +98,7 @@ public partial class MelodexDbContext(DbContextOptions<MelodexDbContext> options
     public DbSet<ScrobbleAccount> ScrobbleAccounts => Set<ScrobbleAccount>();
     public DbSet<ScrobbleSend> ScrobbleSends => Set<ScrobbleSend>();
     public DbSet<RadioSkip> RadioSkips => Set<RadioSkip>();
+    public DbSet<DiscoveryAnswer> DiscoveryAnswers => Set<DiscoveryAnswer>();
     public DbSet<Mix> Mixes => Set<Mix>();
     public DbSet<ListImport> Imports => Set<ListImport>();
     public DbSet<ImportLine> ImportLines => Set<ImportLine>();
@@ -265,6 +266,12 @@ public partial class MelodexDbContext(DbContextOptions<MelodexDbContext> options
             e.HasOne<User>().WithMany().HasForeignKey(a => a.UserId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<PluginInstance>().WithMany().HasForeignKey(a => a.PluginInstanceId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(a => new { a.UserId, a.PluginInstanceId }).IsUnique();
+        });
+
+        modelBuilder.Entity<DiscoveryAnswer>(e =>
+        {
+            e.HasOne<PluginInstance>().WithMany().HasForeignKey(a => a.PluginInstanceId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(a => new { a.PluginInstanceId, a.Capability, a.Subject }).IsUnique();
         });
 
         modelBuilder.Entity<ScrobbleSend>(e =>

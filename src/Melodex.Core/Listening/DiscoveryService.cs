@@ -18,16 +18,17 @@ namespace Melodex.Core.Listening;
 /// name when that's clear; an artist with a MusicBrainz ID the catalogue hasn't seen yet is added to it, as a search would.
 /// </summary>
 public sealed class DiscoveryService(MelodexDbContext db, DiscoveryPlugins plugins, CatalogueService catalogue, IServiceScopeFactory scopes,
-    ILogger<DiscoveryService> logger)
+    DiscoveryStore store, ILogger<DiscoveryService> logger)
 {
-    /// <summary>How long a plugin's similar artists and songs are kept; they change slowly.</summary>
+    /// <summary>
+    /// How long a plugin's similar artists and songs, and genres, are kept in memory, in front of those kept in the
+    /// database (<see cref="DiscoveryStore"/>).
+    /// </summary>
     public static readonly TimeSpan SimilarFor = TimeSpan.FromDays(1);
 
     /// <summary>How long a plugin's recommendations for someone are kept; services remake them about daily.</summary>
     public static readonly TimeSpan RecommendedFor = TimeSpan.FromHours(6);
 
-    /// <summary>How long a plugin's genres for an artist are kept; they hardly change.</summary>
-    public static readonly TimeSpan GenresFor = TimeSpan.FromDays(7);
 
     /// <summary>The most a list can be.</summary>
     public const int MaxTake = 100;
@@ -45,6 +46,9 @@ public sealed class DiscoveryService(MelodexDbContext db, DiscoveryPlugins plugi
     private static readonly ConcurrentDictionary<(Guid Instance, string Message), DateTime> FailuresLogged = new();
 
     private const int Seeds = 10;
+
+    // How many genres are asked for.
+    private const int GenresAsked = 10;
 
     // How many of an album's songs to look for songs like, and how much an album of an artist like its artist counts
     // against one songs like its songs come from.
@@ -67,8 +71,8 @@ public sealed class DiscoveryService(MelodexDbContext db, DiscoveryPlugins plugi
     public async Task<IReadOnlyList<(string Name, double Score)>> ArtistGenresAsync(Guid artistId, CancellationToken ct)
     {
         var query = await ArtistOfAsync(artistId, ct);
-        var answers = await AskAsync(DiscoveryCapabilities.ArtistGenres, $"genres|{artistId}", GenresFor,
-            (plugin, ct2) => plugin.ArtistGenresAsync(query, 10, ct2), ct);
+        var answers = await AskAsync(DiscoveryCapabilities.ArtistGenres, $"genres|{artistId}", SimilarFor, GenresAsked,
+            (plugin, count, ct2) => plugin.ArtistGenresAsync(query, count, ct2), ct);
         return Combine(answers, g => g.Score, g => [g.Name.ToLowerInvariant()]).Select(g => (g.Best.Name.ToLowerInvariant(), g.Score)).ToList();
     }
 
@@ -80,8 +84,8 @@ public sealed class DiscoveryService(MelodexDbContext db, DiscoveryPlugins plugi
         take = Math.Clamp(take, 1, MaxTake);
         var query = new DiscoveryArtist(artist.Name, await catalogue.ProviderIdsAsync(EntityKind.Artist, artistId, ct));
         // A few more than asked for, as the artist themselves, or one they're matched to, is left out.
-        var answers = await AskAsync(DiscoveryCapabilities.SimilarArtists, $"artist|{artistId}", SimilarFor,
-            (plugin, ct2) => plugin.SimilarArtistsAsync(query, take + 5, ct2), ct);
+        var answers = await AskAsync(DiscoveryCapabilities.SimilarArtists, $"artist|{artistId}", SimilarFor, take + 5,
+            (plugin, count, ct2) => plugin.SimilarArtistsAsync(query, count, ct2), ct);
         var combined = Combine(answers, a => a.Score, a => Keys(a.Ids, ArtistKey(a.Name)));
 
         var found = new List<SimilarArtist>();
@@ -106,8 +110,8 @@ public sealed class DiscoveryService(MelodexDbContext db, DiscoveryPlugins plugi
         take = Math.Clamp(take, 1, MaxTake);
         var query = new DiscoveryRecording(track.Title, track.ArtistCredit, await catalogue.ProviderIdsAsync(EntityKind.Track, trackId, ct),
             [await ArtistOfAsync(track.ArtistId, ct)], track.Duration);
-        var answers = await AskAsync(DiscoveryCapabilities.SimilarRecordings, $"track|{trackId}", SimilarFor,
-            (plugin, ct2) => plugin.SimilarRecordingsAsync(query, Ask(take), ct2), ct);
+        var answers = await AskAsync(DiscoveryCapabilities.SimilarRecordings, $"track|{trackId}", SimilarFor, Ask(take),
+            (plugin, count, ct2) => plugin.SimilarRecordingsAsync(query, count, ct2), ct);
         return await SongsAsync(answers, take, [trackId], ct);
     }
 
@@ -122,12 +126,7 @@ public sealed class DiscoveryService(MelodexDbContext db, DiscoveryPlugins plugi
         if (await db.Albums.AsNoTracking().FirstOrDefaultAsync(a => a.Id == albumId, ct) is not { } album)
             return null;
         take = Math.Clamp(take, 1, MaxTake);
-        // A few of its songs, those you have first, then in the order they come.
-        var tracks = await db.EditionTracks.AsNoTracking().Where(et => et.Edition.AlbumId == albumId)
-            .OrderBy(et => et.Disc).ThenBy(et => et.Position).Select(et => et.TrackId).Distinct().ToListAsync(ct);
-        var owned = (await db.LibraryFiles.Where(f => f.TrackId != null && tracks.Contains(f.TrackId.Value)).Select(f => f.TrackId!.Value).ToListAsync(ct))
-            .ToHashSet();
-        var seeds = tracks.OrderBy(t => owned.Contains(t) ? 0 : 1).Take(AlbumSeeds).ToList();
+        var seeds = await SeedsAsync(albumId, ct);
 
         // Each asked in a scope of its own, at once, so the plugins are waited on once rather than for each song in turn.
         async Task<TResult> InScopeAsync<TResult>(Func<DiscoveryService, Task<TResult>> ask)
@@ -170,6 +169,141 @@ public sealed class DiscoveryService(MelodexDbContext db, DiscoveryPlugins plugi
         return ranked.Select(f => (f.Key, f.Value.Score / best, (IReadOnlyList<string>)f.Value.From.ToList())).ToList();
     }
 
+    // A few of an album's songs to find songs like: those you have first, then in the order they come.
+    private async Task<List<Guid>> SeedsAsync(Guid albumId, CancellationToken ct)
+    {
+        var tracks = await db.EditionTracks.AsNoTracking().Where(et => et.Edition.AlbumId == albumId)
+            .OrderBy(et => et.Disc).ThenBy(et => et.Position).Select(et => et.TrackId).Distinct().ToListAsync(ct);
+        var owned = (await db.LibraryFiles.Where(f => f.TrackId != null && tracks.Contains(f.TrackId.Value)).Select(f => f.TrackId!.Value).ToListAsync(ct))
+            .ToHashSet();
+        return tracks.OrderBy(t => owned.Contains(t) ? 0 : 1).Take(AlbumSeeds).ToList();
+    }
+
+    // ---- Looking up ahead (#250) ----
+
+    /// <summary>The most artists and songs one run of <see cref="SimilarMusicTask"/> looks up, so a big library is worked through over several.</summary>
+    public const int AheadPerRun = 300;
+
+    /// <summary>Whether any discovery plugin is on.</summary>
+    public async Task<bool> HasPluginsAsync(CancellationToken ct) => (await plugins.GetAsync(ct)).Count > 0;
+
+    /// <summary>An artist or song to look up ahead: what's asked for (one of <see cref="DiscoveryCapabilities"/>), and about which.</summary>
+    public sealed record AheadSubject(string Capability, Guid Id);
+
+    /// <summary>
+    /// What to look up ahead, so pages needn't wait on the plugins: the library's artists, for artists like them and
+    /// their genres, and a few songs of each album you have, for songs like them, as an album's similar albums are found
+    /// from. Those whose answers are old come first, the oldest first, then those with none, up to <paramref name="limit"/>;
+    /// also how many in all want looking up.
+    /// </summary>
+    public async Task<(IReadOnlyList<AheadSubject> Due, int Wanting)> DueAheadAsync(int limit, CancellationToken ct)
+    {
+        var asking = await plugins.GetAsync(ct);
+        if (asking.Count == 0)
+            return ([], 0);
+        var artists = await db.Artists.AsNoTracking().Where(a => a.InLibrary).OrderBy(a => a.Name).Select(a => a.Id).ToListAsync(ct);
+        var subjects = artists.SelectMany(a => new[] { new AheadSubject(DiscoveryCapabilities.SimilarArtists, a), new AheadSubject(DiscoveryCapabilities.ArtistGenres, a) })
+            .ToList();
+        subjects.AddRange((await LibrarySeedsAsync(ct)).Select(t => new AheadSubject(DiscoveryCapabilities.SimilarRecordings, t)));
+
+        var answers = (await db.DiscoveryAnswers.AsNoTracking().Select(a => new { a.PluginInstanceId, a.Capability, a.Subject, a.SettingsHash, a.AnsweredAt })
+                .ToListAsync(ct))
+            .ToDictionary(a => (a.PluginInstanceId, a.Capability, a.Subject));
+        var stale = new List<(AheadSubject Subject, DateTime Oldest)>();
+        var missing = new List<AheadSubject>();
+        var now = DateTime.UtcNow;
+        foreach (var subject in subjects)
+        {
+            DateTime? oldest = null;
+            var none = false;
+            foreach (var (instance, _, manifest) in asking.Where(p => p.Manifest.Capabilities.Contains(subject.Capability)))
+            {
+                if (!answers.TryGetValue((instance.Id, subject.Capability, SubjectOf(subject)), out var answer)
+                    || answer.SettingsHash != DiscoveryStore.HashOf(instance.SettingsJson))
+                    none = true;
+                else if (now - answer.AnsweredAt >= DiscoveryStore.FreshFor && (oldest is null || answer.AnsweredAt < oldest))
+                    oldest = answer.AnsweredAt;
+            }
+            if (oldest is { } when)
+                stale.Add((subject, when));
+            else if (none)
+                missing.Add(subject);
+        }
+        var due = stale.OrderBy(s => s.Oldest).Select(s => s.Subject).Concat(missing).ToList();
+        return (due.Take(limit).ToList(), due.Count);
+    }
+
+    // The seeds of every album you have songs of, as SeedsAsync picks them, read at once rather than album by album.
+    private async Task<IReadOnlyCollection<Guid>> LibrarySeedsAsync(CancellationToken ct)
+    {
+        var owned = (await db.LibraryFiles.Where(f => f.TrackId != null && f.EditionId != null).Select(f => f.TrackId!.Value).Distinct().ToListAsync(ct)).ToHashSet();
+        var albums = db.LibraryFiles.Where(f => f.TrackId != null && f.EditionId != null).Select(f => f.Edition!.AlbumId).Distinct();
+        var tracks = await db.EditionTracks.AsNoTracking().Where(et => albums.Contains(et.Edition.AlbumId))
+            .Select(et => new { et.Edition.AlbumId, et.Disc, et.Position, et.TrackId }).ToListAsync(ct);
+        return tracks.GroupBy(t => t.AlbumId)
+            .SelectMany(g => g.OrderBy(t => t.Disc).ThenBy(t => t.Position).Select(t => t.TrackId).Distinct()
+                .OrderBy(t => owned.Contains(t) ? 0 : 1).Take(AlbumSeeds))
+            .ToHashSet();
+    }
+
+    /// <summary>
+    /// Asks each plugin about it afresh, behind what people are waiting on, and keeps what they say; one that fails keeps
+    /// what it said before. False when there's no such artist or song any more.
+    /// </summary>
+    public async Task<bool> LookUpAheadAsync(AheadSubject subject, CancellationToken ct)
+    {
+        var asking = (await plugins.GetAsync(ct)).Where(p => p.Manifest.Capabilities.Contains(subject.Capability)).ToList();
+        PluginHttp.Interactive.Value = false;
+        var key = SubjectOf(subject);
+        switch (subject.Capability)
+        {
+            case DiscoveryCapabilities.SimilarRecordings:
+                if (await db.Tracks.AsNoTracking().FirstOrDefaultAsync(t => t.Id == subject.Id, ct) is not { } track)
+                    return false;
+                var recording = new DiscoveryRecording(track.Title, track.ArtistCredit, await catalogue.ProviderIdsAsync(EntityKind.Track, track.Id, ct),
+                    [await ArtistOfAsync(track.ArtistId, ct)], track.Duration);
+                await AheadAsync(asking, subject.Capability, key, MaxTake, (p, count, c) => p.SimilarRecordingsAsync(recording, count, c), ct);
+                return true;
+            default:
+                if (!await db.Artists.AnyAsync(a => a.Id == subject.Id, ct))
+                    return false;
+                var artist = await ArtistOfAsync(subject.Id, ct);
+                if (subject.Capability == DiscoveryCapabilities.ArtistGenres)
+                    await AheadAsync(asking, subject.Capability, key, GenresAsked, (p, count, c) => p.ArtistGenresAsync(artist, count, c), ct);
+                else
+                    await AheadAsync(asking, subject.Capability, key, ArtistsAhead, (p, count, c) => p.SimilarArtistsAsync(artist, count, c), ct);
+                return true;
+        }
+    }
+
+    // As many artists as the most any page asks for, and the few more that are asked for with them.
+    private const int ArtistsAhead = 35;
+
+    private static string SubjectOf(AheadSubject subject) => subject.Capability switch
+    {
+        DiscoveryCapabilities.SimilarRecordings => $"track|{subject.Id}",
+        DiscoveryCapabilities.ArtistGenres => $"genres|{subject.Id}",
+        _ => $"artist|{subject.Id}",
+    };
+
+    private async Task AheadAsync<T>(IReadOnlyList<(PluginInstance Instance, IDiscoveryPlugin Plugin, PluginManifest Manifest)> asking, string capability,
+        string subject, int count, Func<IDiscoveryPlugin, int, CancellationToken, Task<IReadOnlyList<T>>> ask, CancellationToken ct)
+    {
+        foreach (var (instance, plugin, _) in asking)
+        {
+            using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            wait.CancelAfter(DiscoveryStore.RefreshWait);
+            try
+            {
+                await store.SaveAsync(instance, capability, subject, count, await ask(plugin, count, wait.Token), ct);
+            }
+            catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                LogFailure(instance, subject, e.Message);
+            }
+        }
+    }
+
     /// <summary>Songs recommended for someone, best first, from what the plugins know of them and what they've played lately.</summary>
     public async Task<IReadOnlyList<DiscoveredSong>> RecommendAsync(Guid userId, int take, CancellationToken ct)
     {
@@ -200,7 +334,7 @@ public sealed class DiscoveryService(MelodexDbContext db, DiscoveryPlugins plugi
         }
         var listener = new DiscoveryListener(accounts, topArtists, topSongs);
         var answers = await AskAsync(DiscoveryCapabilities.Recommendations, $"user|{userId}|{string.Join(',', accounts.OrderBy(a => a.Key))}", RecommendedFor,
-            (plugin, ct2) => plugin.RecommendAsync(listener, Ask(take), ct2), ct);
+            Ask(take), (plugin, count, ct2) => plugin.RecommendAsync(listener, count, ct2), ct);
         return await SongsAsync(answers, take, [], ct);
     }
 
@@ -208,11 +342,11 @@ public sealed class DiscoveryService(MelodexDbContext db, DiscoveryPlugins plugi
     private static int Ask(int take) => Math.Min(take * 3, MaxTake);
 
     /// <summary>
-    /// Asks every plugin that declares the capability, at once, keeping each one's answer a while. A plugin that fails is
-    /// left out, and asked again next time.
+    /// Asks every plugin that declares the capability, at once, keeping each one's answer a while: in memory, and those
+    /// about artists and songs in the database too. A plugin that fails is left out, and asked again next time.
     /// </summary>
-    private async Task<IReadOnlyList<(string Source, IReadOnlyList<T> Items)>> AskAsync<T>(string capability, string subject, TimeSpan keep,
-        Func<IDiscoveryPlugin, CancellationToken, Task<IReadOnlyList<T>>> ask, CancellationToken ct)
+    private async Task<IReadOnlyList<(string Source, IReadOnlyList<T> Items)>> AskAsync<T>(string capability, string subject, TimeSpan keep, int count,
+        Func<IDiscoveryPlugin, int, CancellationToken, Task<IReadOnlyList<T>>> ask, CancellationToken ct)
     {
         var asked = (await plugins.GetAsync(ct)).Where(p => p.Manifest.Capabilities.Contains(capability)).ToList();
         // Someone is waiting on this: it goes ahead of background work under the plugins' rate limits.
@@ -224,8 +358,10 @@ public sealed class DiscoveryService(MelodexDbContext db, DiscoveryPlugins plugi
             try
             {
                 // New settings, such as another API key, are asked afresh.
-                var items = await DiscoveryCache.GetOrAddAsync($"{p.Instance.Id}|{p.Instance.SettingsJson.GetHashCode()}|{capability}|{subject}", keep,
-                    () => ask(p.Plugin, wait.Token));
+                var items = await DiscoveryCache.GetOrAddAsync($"{p.Instance.Id}|{DiscoveryStore.HashOf(p.Instance.SettingsJson)}|{capability}|{subject}", keep,
+                    () => DiscoveryStore.Kept.Contains(capability)
+                        ? KeptAsync(p.Instance, capability, subject, count, c => ask(p.Plugin, count, c), wait.Token)
+                        : ask(p.Plugin, count, wait.Token));
                 return (Source: p.Instance.Name, Items: items);
             }
             catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
@@ -235,6 +371,21 @@ public sealed class DiscoveryService(MelodexDbContext db, DiscoveryPlugins plugi
             }
         }));
         return answers;
+    }
+
+    // The answer kept in the database, at once, refreshed behind when it's old; else asked for now, and kept.
+    private async Task<IReadOnlyList<T>> KeptAsync<T>(PluginInstance instance, string capability, string subject, int count,
+        Func<CancellationToken, Task<IReadOnlyList<T>>> ask, CancellationToken ct)
+    {
+        if (await store.GetAsync<T>(instance, capability, subject, count, ct) is { } kept)
+        {
+            if (!kept.Fresh)
+                store.RefreshInBackground(instance, capability, subject, count, ask);
+            return kept.Items;
+        }
+        var items = await ask(ct);
+        await store.SaveAsync(instance, capability, subject, count, items, ct);
+        return items;
     }
 
     /// <summary>

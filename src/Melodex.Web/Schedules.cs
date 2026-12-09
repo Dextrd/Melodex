@@ -35,6 +35,7 @@ public sealed class Schedules(MelodexClient api)
         ScheduledTask.Lyrics => "Look for missing lyrics",
         ScheduledTask.RetryFailed => "Retry failed fetches",
         ScheduledTask.Wishlist => "Get what's on wishlists",
+        ScheduledTask.SimilarMusic => "Look up similar music",
         _ => "Look for upgrades",
     };
 
@@ -45,6 +46,7 @@ public sealed class Schedules(MelodexClient api)
         ScheduledTask.Lyrics => "Asks the lyrics plugins again for songs without lyrics.",
         ScheduledTask.RetryFailed => "Asks again for fetches that failed, a few at a time. Any not started when the window closes wait for the next.",
         ScheduledTask.Wishlist => "Asks for what's on everyone's wishlist, in their name, a few at a time, if a retriever is on to fetch it. Any not started when the window closes are cancelled, and stay wished for.",
+        ScheduledTask.SimilarMusic => "Asks the discovery plugins for artists and songs like those in the library, so pages needn't wait on them. Those asked about longest ago go first, a few hundred a run.",
         _ => "Goes last, keeping Upgrades at a time going until every song below its cutoff has been tried or the window closes.",
     };
 
@@ -55,6 +57,7 @@ public sealed class Schedules(MelodexClient api)
         ScheduledTask.Lyrics => ("Tools → Look for missing lyrics", "tools"),
         ScheduledTask.RetryFailed => ("Activity → Fetches", "activity/fetches"),
         ScheduledTask.Wishlist => ("Wishlist", "wishlist"),
+        ScheduledTask.SimilarMusic => ("Tools → Look up similar music", "tools"),
         _ => ("Tools → Look for upgrades", "tools"),
     };
 

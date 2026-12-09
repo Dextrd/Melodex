@@ -4,6 +4,15 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+### Added
+
+- **Similar music is kept, and looked up ahead of time.** Similar artists and songs, and artists' genres, from the
+  discovery plugins are kept in the database rather than for a day in memory, so album, artist and song pages that
+  have been looked up show at once, after a restart too. After 30 days an answer is still shown, and asked for afresh
+  behind it. A new **Look up similar music** scheduled task, daily on new installs, asks ahead for the whole library,
+  300 artists and songs a run, oldest first; it can also be run from Tools. Changing a discovery plugin's settings, or
+  removing it, forgets what it said (#250).
+
 ### Changed
 
 - Removed the "Send plays to ListenBrainz or Last.fm" link from the History page. 

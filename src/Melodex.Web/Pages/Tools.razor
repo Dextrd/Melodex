@@ -113,6 +113,16 @@
                     </span>
                 </span>
             </button>
+            <button class="card tool-card" disabled="@_busy" @onclick="LookUpSimilarAsync">
+                <Icon Name="radio" />
+                <span>
+                    <strong>Look up similar music</strong>
+                    <span class="muted small">
+                        Ask the discovery plugins for artists and songs like those in the library now, rather than waiting for the scheduled task, so
+                        album, artist and song pages needn't wait on them. Those asked about longest ago go first, a few hundred at a time.
+                    </span>
+                </span>
+            </button>
         }
         @if (Auth.May(UserPermissions.Format))
         {
@@ -215,6 +225,15 @@
     </Dialog>
 }
 
+@if (_similarError is not null)
+{
+    <Dialog Title="Look up similar music" OnClose="() => _similarError = null">
+        <p class="error">@_similarError</p>
+        <div class="toolbar dialog-buttons">
+            <button @onclick="() => _similarError = null">Close</button>
+        </div>
+    </Dialog>
+}
 @if (_lyricsError is not null)
 {
     <Dialog Title="Look for missing lyrics" OnClose="() => _lyricsError = null">
@@ -288,6 +307,7 @@
     private SpectrumStatus? _spectra;
     private bool _upgradesOpen;
     private string? _lyricsError;
+    private string? _similarError;
     private UpgradeStatus? _upgrades;
     private UpgradeSearch? _searched;
     private string? _toolError;
@@ -325,6 +345,20 @@
         catch (Exception e) when (e is HttpRequestException or MelodexApiException)
         {
             _lyricsError = e.Message;
+        }
+        _busy = false;
+    }
+
+    private async Task LookUpSimilarAsync()
+    {
+        _busy = true;
+        try
+        {
+            Tasks.Started(await Api.LookUpSimilarMusicAsync());
+        }
+        catch (Exception e) when (e is HttpRequestException or MelodexApiException)
+        {
+            _similarError = e.Message;
         }
         _busy = false;
     }

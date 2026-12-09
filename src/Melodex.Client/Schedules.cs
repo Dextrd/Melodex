@@ -26,6 +26,9 @@ public enum ScheduledTask
 
     /// <summary>Look through the whole library for upgrades, until everything's been tried or the window closes.</summary>
     Upgrades,
+
+    /// <summary>Look up similar artists and songs from the discovery plugins ahead of time (#250), a few hundred a run.</summary>
+    SimilarMusic,
 }
 
 /// <summary>How often a schedule's window comes round.</summary>
@@ -79,7 +82,7 @@ public sealed record ScheduleSettings
 
     public DailySchedule Daily { get; init; } = new()
     {
-        Tasks = [ScheduledTask.Scan, ScheduledTask.CatalogueUpdate],
+        Tasks = [ScheduledTask.Scan, ScheduledTask.CatalogueUpdate, ScheduledTask.SimilarMusic],
     };
 
     public WeeklySchedule Weekly { get; init; } = new()

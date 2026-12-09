@@ -145,6 +145,9 @@ here:
   them again. Files are only read. It needs the **Scan** permission.
 - **Look for missing lyrics** asks the lyrics plugins for every song without lyrics (see
   [lyrics](library.md#lyrics)). It needs the **Scan** permission.
+- **Look up similar music** asks the discovery plugins about the library now, as the
+  [scheduled task](configuration.md#scheduled-tasks) does: those asked about longest ago first, 300 at a time (see
+  [discovery](plugins.md#discovery)). It needs the **Scan** permission.
 - **Even volume** works out how loud each song and album is and writes it into the files (see [even
   volume](library.md#even-volume)). It asks before it starts, and needs the **Format** permission.
 - **Look for upgrades** looks for better copies of every song below its cutoff now, as the schedule does (see
