@@ -46,18 +46,18 @@ public sealed class Schedules(MelodexClient api)
         ScheduledTask.Lyrics => "Asks the lyrics plugins again for songs without lyrics.",
         ScheduledTask.RetryFailed => "Asks again for fetches that failed, a few at a time. Any not started when the window closes wait for the next.",
         ScheduledTask.Wishlist => "Asks for what's on everyone's wishlist, in their name, a few at a time, if a retriever is on to fetch it. Any not started when the window closes are cancelled, and stay wished for.",
-        ScheduledTask.SimilarMusic => "Asks the discovery plugins for artists and songs like those in the library, so pages needn't wait on them. Those asked about longest ago go first, a few hundred a run.",
+        ScheduledTask.SimilarMusic => "Asks the discovery plugins for artists and songs like those in the library, so pages needn't wait on them. Those asked about longest ago go first, until all have been or the window closes. Pages still ask for any it hasn't reached yet.",
         _ => "Goes last, keeping Upgrades at a time going until every song below its cutoff has been tried or the window closes.",
     };
 
-    /// <summary>Where it can be run now, by hand.</summary>
-    public static (string Where, string Href) RunNow(ScheduledTask task) => task switch
+    /// <summary>Where it can be run now, by hand; none for one only run on a schedule.</summary>
+    public static (string Where, string Href)? RunNow(ScheduledTask task) => task switch
     {
         ScheduledTask.Scan or ScheduledTask.CatalogueUpdate => ("Scan menu", "library"),
         ScheduledTask.Lyrics => ("Tools → Look for missing lyrics", "tools"),
         ScheduledTask.RetryFailed => ("Activity → Fetches", "activity/fetches"),
         ScheduledTask.Wishlist => ("Wishlist", "wishlist"),
-        ScheduledTask.SimilarMusic => ("Tools → Look up similar music", "tools"),
+        ScheduledTask.SimilarMusic => null,
         _ => ("Tools → Look for upgrades", "tools"),
     };
 

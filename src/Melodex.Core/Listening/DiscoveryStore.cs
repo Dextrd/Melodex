@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Melodex.Client;
 using Melodex.Contracts.Plugins.Discovery;
 using Melodex.Core.Data;
 using Melodex.Core.Plugins;
@@ -11,15 +12,12 @@ namespace Melodex.Core.Listening;
 
 /// <summary>
 /// The discovery plugins' answers about artists and songs, kept in the database (#250): similar artists, similar songs
-/// and artists' genres. A page shows the one kept at once, after a restart too; one older than <see cref="FreshFor"/> is
-/// still shown, and asked for afresh in the background. Each plugin's are its own, and go when it's removed or its
+/// and artists' genres. A page shows the one kept at once, after a restart too; one older than the schedule's
+/// <see cref="ScheduleSettings.SimilarMusicDays"/> is still shown, and asked for afresh in the background. Each plugin's are its own, and go when it's removed or its
 /// settings change. Recommendations for someone change daily, so they're only kept in memory.
 /// </summary>
 public sealed class DiscoveryStore(IServiceScopeFactory scopes, ILogger<DiscoveryStore> logger)
 {
-    /// <summary>How long an answer is fresh; after that it's still shown, and refreshed.</summary>
-    public static readonly TimeSpan FreshFor = TimeSpan.FromDays(30);
-
     /// <summary>How long a refresh in the background waits on a plugin.</summary>
     public static readonly TimeSpan RefreshWait = TimeSpan.FromMinutes(2);
 
@@ -40,10 +38,7 @@ public sealed class DiscoveryStore(IServiceScopeFactory scopes, ILogger<Discover
     /// </summary>
     public static string HashOf(string settingsJson) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(settingsJson)))[..16];
 
-    public sealed record Answer<T>(IReadOnlyList<T> Items, DateTime AnsweredAt)
-    {
-        public bool Fresh => DateTime.UtcNow - AnsweredAt < FreshFor;
-    }
+    public sealed record Answer<T>(IReadOnlyList<T> Items, DateTime AnsweredAt);
 
     /// <summary>
     /// The plugin's answer kept, if there is one for its settings now that has as many as are asked for, or all it had.

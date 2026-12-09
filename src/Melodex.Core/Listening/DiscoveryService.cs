@@ -18,7 +18,7 @@ namespace Melodex.Core.Listening;
 /// name when that's clear; an artist with a MusicBrainz ID the catalogue hasn't seen yet is added to it, as a search would.
 /// </summary>
 public sealed class DiscoveryService(MelodexDbContext db, DiscoveryPlugins plugins, CatalogueService catalogue, IServiceScopeFactory scopes,
-    DiscoveryStore store, ILogger<DiscoveryService> logger)
+    DiscoveryStore store, SettingsService settings, ILogger<DiscoveryService> logger)
 {
     /// <summary>
     /// How long a plugin's similar artists and songs, and genres, are kept in memory, in front of those kept in the
@@ -181,8 +181,11 @@ public sealed class DiscoveryService(MelodexDbContext db, DiscoveryPlugins plugi
 
     // ---- Looking up ahead (#250) ----
 
-    /// <summary>The most artists and songs one run of <see cref="SimilarMusicTask"/> looks up, so a big library is worked through over several.</summary>
-    public const int AheadPerRun = 300;
+    private TimeSpan? _refreshAfter;
+
+    /// <summary>How old an answer is before it's looked up again, as the schedule's settings say.</summary>
+    public async Task<TimeSpan> RefreshAfterAsync(CancellationToken ct) =>
+        _refreshAfter ??= TimeSpan.FromDays(Math.Clamp((await settings.GetScheduleAsync(ct)).SimilarMusicDays, 1, ScheduleSettings.MostSimilarMusicDays));
 
     /// <summary>Whether any discovery plugin is on.</summary>
     public async Task<bool> HasPluginsAsync(CancellationToken ct) => (await plugins.GetAsync(ct)).Count > 0;
@@ -193,14 +196,14 @@ public sealed class DiscoveryService(MelodexDbContext db, DiscoveryPlugins plugi
     /// <summary>
     /// What to look up ahead, so pages needn't wait on the plugins: the library's artists, for artists like them and
     /// their genres, and a few songs of each album you have, for songs like them, as an album's similar albums are found
-    /// from. Those whose answers are old come first, the oldest first, then those with none, up to <paramref name="limit"/>;
-    /// also how many in all want looking up.
+    /// from. Those whose answers are old come first, the oldest first, then those with none.
     /// </summary>
-    public async Task<(IReadOnlyList<AheadSubject> Due, int Wanting)> DueAheadAsync(int limit, CancellationToken ct)
+    public async Task<IReadOnlyList<AheadSubject>> DueAheadAsync(CancellationToken ct)
     {
         var asking = await plugins.GetAsync(ct);
         if (asking.Count == 0)
-            return ([], 0);
+            return [];
+        var refreshAfter = await RefreshAfterAsync(ct);
         var artists = await db.Artists.AsNoTracking().Where(a => a.InLibrary).OrderBy(a => a.Name).Select(a => a.Id).ToListAsync(ct);
         var subjects = artists.SelectMany(a => new[] { new AheadSubject(DiscoveryCapabilities.SimilarArtists, a), new AheadSubject(DiscoveryCapabilities.ArtistGenres, a) })
             .ToList();
@@ -221,7 +224,7 @@ public sealed class DiscoveryService(MelodexDbContext db, DiscoveryPlugins plugi
                 if (!answers.TryGetValue((instance.Id, subject.Capability, SubjectOf(subject)), out var answer)
                     || answer.SettingsHash != DiscoveryStore.HashOf(instance.SettingsJson))
                     none = true;
-                else if (now - answer.AnsweredAt >= DiscoveryStore.FreshFor && (oldest is null || answer.AnsweredAt < oldest))
+                else if (now - answer.AnsweredAt >= refreshAfter && (oldest is null || answer.AnsweredAt < oldest))
                     oldest = answer.AnsweredAt;
             }
             if (oldest is { } when)
@@ -229,8 +232,7 @@ public sealed class DiscoveryService(MelodexDbContext db, DiscoveryPlugins plugi
             else if (none)
                 missing.Add(subject);
         }
-        var due = stale.OrderBy(s => s.Oldest).Select(s => s.Subject).Concat(missing).ToList();
-        return (due.Take(limit).ToList(), due.Count);
+        return stale.OrderBy(s => s.Oldest).Select(s => s.Subject).Concat(missing).ToList();
     }
 
     // The seeds of every album you have songs of, as SeedsAsync picks them, read at once rather than album by album.
@@ -379,7 +381,7 @@ public sealed class DiscoveryService(MelodexDbContext db, DiscoveryPlugins plugi
     {
         if (await store.GetAsync<T>(instance, capability, subject, count, ct) is { } kept)
         {
-            if (!kept.Fresh)
+            if (DateTime.UtcNow - kept.AnsweredAt >= await RefreshAfterAsync(ct))
                 store.RefreshInBackground(instance, capability, subject, count, ask);
             return kept.Items;
         }

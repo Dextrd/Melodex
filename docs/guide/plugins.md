@@ -30,8 +30,9 @@ order most, so drag the one you trust most to the top. A plugin that hasn't answ
 seconds is left out for that page, so one that's slow doesn't keep the others' answers from you.
 
 Similar artists and songs, and artists' genres, are kept in the database, so a page that's been looked up shows at
-once, after a restart too. After 30 days an answer is still shown, and asked for afresh behind it. The **Look up
-similar music** [scheduled task](configuration.md#scheduled-tasks) asks ahead of time, so pages needn't wait at all.
+once, after a restart too. Once an answer is older than **Settings → Scheduled tasks → Look up similar music again
+after** says (30 days to start with), it's still shown, and asked for afresh behind it. The **Look up similar music**
+[scheduled task](configuration.md#scheduled-tasks) asks ahead of time, so pages needn't wait at all.
 Changing a plugin's settings, or removing it, forgets what it said. Recommendations for you change daily, so they're
 kept only 6 hours.
 

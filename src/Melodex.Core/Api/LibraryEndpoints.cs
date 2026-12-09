@@ -162,16 +162,6 @@ public static class LibraryEndpoints
                          + "Returns the queued task.")
             .Produces<TaskInfo>(StatusCodes.Status202Accepted);
 
-        library.MapPost("/similar-music", async (TaskQueue queue, CancellationToken ct) =>
-            {
-                var task = await queue.EnqueueAsync(SimilarMusicTask.TaskKind, null, ct);
-                return Results.Accepted(null, TaskQueue.ToInfo(task) with { Title = SimilarMusicTask.Title });
-            })
-            .RequireScope(Scopes.Scan).WithName("LookUpSimilarMusic")
-            .WithSummary("Look up similar artists and songs from the discovery plugins ahead of time, so pages needn't wait on them: those looked up "
-                         + "longest ago first, then those never looked up, a few hundred at a time. Returns the queued task.")
-            .Produces<TaskInfo>(StatusCodes.Status202Accepted);
-
         library.MapPost("/bars", async (TaskQueue queue, SettingsService s, CancellationToken ct) =>
             {
                 if ((await s.GetPlaybackAsync(ct)).Visualiser != VisualiserBars.WhenMatching)

@@ -48,8 +48,10 @@ ticking it on one takes it off another; one on none only runs when you start it.
 - **Look for missing lyrics**: look again for songs without lyrics.
 - **Look up similar music**: ask the [discovery plugins](plugins.md#discovery) for artists like each library artist,
   their genres, and songs like a few songs of each album you have, so pages needn't wait on them. Those asked about
-  longest ago go first, then those never asked about, 300 a run, so a big library is worked through over several
-  nights.
+  longest ago go first, then those never asked about, one after another until all have been or the window closes;
+  the rest wait for the next window. Until it has reached them, pages ask for themselves, as they do on a new install.
+  Below the schedules, **Look up similar music again after** sets how many days what was found is used before it's
+  looked up again, 30 to start with.
 - **Retry failed fetches**: ask again for fetches that failed. Any not started when the window closes go back to
   failed, for the next window.
 - **Get what's on wishlists**: ask for what's on everyone's wishlist, each in the name of whoever wished for it, when a
@@ -80,8 +82,9 @@ To start with, the daily window is 01:00 to 06:00 and scans, updates the catalog
 
 Below each schedule are when it next runs, and how its last run went, a line for each task, with a link to its task on
 Activity. Every task can still be run straight away from its own place, which says which schedule it's on and links
-here: **Scan** and **Update catalogue** in the Library page's Scan menu, **Look for missing lyrics**, **Look up similar music** and **Look for upgrades** on Tools, **Retry
+here: **Scan** and **Update catalogue** in the Library page's Scan menu, **Look for missing lyrics** and **Look for upgrades** on Tools, **Retry
 failed** on **Activity → Fetches**, and **Get them all** on the wishlist. Those last two ask for everything at once.
+**Look up similar music** only runs on its schedule.
 
 **Sync playlists every** sets how often playlists sync with the media server for changes made there, from 1 minute to
 a day (10 minutes to start with).

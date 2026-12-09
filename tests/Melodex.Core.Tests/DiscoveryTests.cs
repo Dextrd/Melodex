@@ -13,6 +13,7 @@ using Melodex.Core.Data;
 using Melodex.Core.Library;
 using Melodex.Core.Listening;
 using Melodex.Core.Plugins;
+using Melodex.Core.Tasks;
 using Melodex.Core.Tests.Support;
 using Melodex.Plugins.LastFm;
 using Melodex.Plugins.ListenBrainz;
@@ -353,7 +354,7 @@ public sealed class DiscoveryTests : IDisposable
         var (portishead, _, _, _) = await SeedAsync();
 
         // Looked up ahead: each library artist's similar artists and genres.
-        var task = await _api.LookUpSimilarMusicAsync();
+        var task = await LookUpAheadAsync();
         var deadline = DateTime.UtcNow.AddMinutes(1);
         while (task.Active && DateTime.UtcNow < deadline)
         {
@@ -371,8 +372,10 @@ public sealed class DiscoveryTests : IDisposable
         Assert.Equal(["Massive Attack", "Tricky"], (await _api.ListSimilarArtistsAsync(portishead)).Select(a => a.Name));
         Assert.DoesNotContain(_services.Asked, u => u.Contains("similar-artists"));
 
-        // Once it's old it's still answered at once, and asked for afresh behind.
-        var old = DateTime.UtcNow - DiscoveryStore.FreshFor - TimeSpan.FromDays(1);
+        // Once it's older than the schedule's settings say, it's still answered at once, and asked for afresh behind.
+        var schedules = await _api.GetSchedulesAsync();
+        await _api.SaveSchedulesAsync(schedules.Settings with { SimilarMusicDays = 7 });
+        var old = DateTime.UtcNow - TimeSpan.FromDays(8);
         using (var scope = _factory.Services.CreateScope())
             await scope.ServiceProvider.GetRequiredService<MelodexDbContext>().DiscoveryAnswers.Where(a => a.Subject == subject)
                 .ExecuteUpdateAsync(a => a.SetProperty(x => x.AnsweredAt, old));
@@ -385,7 +388,7 @@ public sealed class DiscoveryTests : IDisposable
         Assert.Contains(_services.Asked, u => u.Contains("similar-artists"));
 
         // Nothing's left to look up now.
-        task = await _api.LookUpSimilarMusicAsync();
+        task = await LookUpAheadAsync();
         while (task.Active && DateTime.UtcNow < deadline)
         {
             await Task.Delay(50);
@@ -405,6 +408,13 @@ public sealed class DiscoveryTests : IDisposable
         Assert.Equal(1, await AnswersOfAsync(lastFm.Id));
         await _api.RemovePluginAsync(lastFm.Id);
         Assert.Equal(0, await AnswersOfAsync(lastFm.Id));
+    }
+
+    // As its schedule would start it: it's only run on one.
+    private async Task<TaskInfo> LookUpAheadAsync()
+    {
+        using var scope = _factory.Services.CreateScope();
+        return TaskQueue.ToInfo(await scope.ServiceProvider.GetRequiredService<TaskQueue>().EnqueueAsync(SimilarMusicTask.TaskKind, null, default));
     }
 
     private async Task<DiscoveryAnswer?> AnswerAsync(string subject)

@@ -90,7 +90,7 @@ else
                 {
                     var here = window.Tasks.Contains(task);
                     var elsewhere = _settings.WhenRuns(task) is { } other && other != repeat ? other : (ScheduleRepeat?)null;
-                    var (where, href) = Schedules.RunNow(task);
+                    var runNow = Schedules.RunNow(task);
                     var why = _status.Unavailable.GetValueOrDefault(task);
                     <li class="@(why is null ? null : "unavailable")">
                         <label class="dialog-choice">
@@ -102,12 +102,12 @@ else
                                 @if (why is not null)
                                 {
                                     <span class="muted small">
-                                        @why @(here ? "It's left out of runs until" : "It can be ticked once") the bars sit beside songs, under <a href="@href">@where</a>.
+                                        @why @(here ? "It's left out of runs until" : "It can be ticked once") the bars sit beside songs@(runNow is { } at ? ", under " : "")@if (runNow is { } under) {<a href="@under.Href">@under.Where</a>}.
                                     </span>
                                 }
                                 else
                                 {
-                                    <span class="muted small">@Schedules.Hint(task) Run it now from <a href="@href">@where</a>.</span>
+                                    <span class="muted small">@Schedules.Hint(task) @if (runNow is { } now) {<text>Run it now from <a href="@now.Href">@now.Where</a>.</text>}</span>
                                 }
                             </span>
                         </label>
@@ -162,6 +162,20 @@ else
         <div class="muted small">
             All day, rather than in a window: changes you make in Melodex go across a few seconds later anyway. Only while playlists sync, as the
             media server plugin's settings say; <a href="playlists">Playlists</a> can sync now.
+        </div>
+    </div>
+
+    <h2>Similar music</h2>
+    <div class="card settings-card">
+        <div class="setting-line">
+            Look up similar music again after
+            <NumberField Value="_settings.SimilarMusicDays" Min="1" Max="ScheduleSettings.MostSimilarMusicDays" Label="Days before similar music is looked up again"
+                         ValueChanged="d => Set(_settings with { SimilarMusicDays = d })" />
+            @(_settings.SimilarMusicDays == 1 ? "day" : "days")
+        </div>
+        <div class="muted small">
+            What the discovery plugins say is like each artist and song is kept until it's looked up again. Once it's this old, the
+            <strong>@Schedules.Name(ScheduledTask.SimilarMusic)</strong> task looks it up again, and so does a page that shows it, while showing what was kept.
         </div>
     </div>
 

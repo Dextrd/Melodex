@@ -87,13 +87,6 @@ public sealed class MelodexClient(HttpClient http)
     }
 
     /// <summary>Looks for lyrics for songs without them, through the lyrics plugins.</summary>
-    public async Task<TaskInfo> LookUpSimilarMusicAsync(CancellationToken ct = default)
-    {
-        using var response = await http.PostAsync($"{Api}/library/similar-music", null, ct);
-        await EnsureAsync(response, ct);
-        return (await response.Content.ReadFromJsonAsync<TaskInfo>(MelodexJson.Options, ct))!;
-    }
-
     public async Task<TaskInfo> FindLyricsAsync(CancellationToken ct = default)
     {
         using var response = await http.PostAsync($"{Api}/library/lyrics", null, ct);
