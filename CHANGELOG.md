@@ -4,6 +4,8 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+## [2.0.6] - 2026-12-09
+
 ### Added
 
 - **Similar music is kept, and looked up ahead of time.** Similar artists and songs, and artists' genres, from the
@@ -19,7 +21,6 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 - **Long grids and song lists stay smooth while their slots shimmer.** The shapes of the tiles and rows not drawn yet
   stay still, and the shine sweeps under them on a layer of its own, only as tall as the screen, rather than the whole
   grid or list being redrawn on every frame (#254).
-- Removed the "Send plays to ListenBrainz or Last.fm" link from the History page. 
 - **Big playlists open quicker.** Their first 100 songs show as soon as they arrive, with the rest shimmering in
   place until they come, and a playlist opened before shows at once while it's checked behind. The web app reads
   playlists a third quicker, and the API's answers are sent compressed, so a 3,500-song playlist is about a third of
@@ -36,6 +37,7 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
   is shown for new songs only, the albums you don't have are counted in the database rather than every song of every
   one read, the artist list skips the editions of albums it can tell are missing without them, and albums and
   editions are read straight from the database (#332).
+- Removed the "Send plays to ListenBrainz or Last.fm" link from the History page.
 
 ## [2.0.5] - 2026-12-08
 
