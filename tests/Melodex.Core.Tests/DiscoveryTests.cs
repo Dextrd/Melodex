@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Web;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Melodex.Client;
 using Melodex.Contracts.Catalogue;
@@ -12,6 +13,7 @@ using Melodex.Core.Data;
 using Melodex.Core.Library;
 using Melodex.Core.Listening;
 using Melodex.Core.Plugins;
+using Melodex.Core.Tasks;
 using Melodex.Core.Tests.Support;
 using Melodex.Plugins.LastFm;
 using Melodex.Plugins.ListenBrainz;
@@ -344,6 +346,88 @@ public sealed class DiscoveryTests : IDisposable
         Assert.Equal([("Teardrop", teardrop)], recommended.Select(r => (r.Title, r.TrackId)));
         Assert.Equal(1, recommended[0].Score);
         Assert.Contains(_services.Asked, u => u.Contains("cf/recommendation/user/someone/recording"));
+    }
+
+    [Fact]
+    public async Task Similar_music_is_kept_in_the_database_looked_up_ahead_and_refreshed_when_old()
+    {
+        var (portishead, _, _, _) = await SeedAsync();
+
+        // Looked up ahead: each library artist's similar artists and genres.
+        var task = await LookUpAheadAsync();
+        var deadline = DateTime.UtcNow.AddMinutes(1);
+        while (task.Active && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(50);
+            task = (await _api.GetTaskAsync(task.Id))!;
+        }
+        Assert.Equal(TaskState.Succeeded, task.State);
+        var subject = $"artist|{portishead}";
+        Assert.NotNull(await AnswerAsync(subject));
+
+        // After a restart, as the memory's forgotten, the page is answered from the database without asking again.
+        DiscoveryCache.Clear();
+        lock (_services.Asked)
+            _services.Asked.Clear();
+        Assert.Equal(["Massive Attack", "Tricky"], (await _api.ListSimilarArtistsAsync(portishead)).Select(a => a.Name));
+        Assert.DoesNotContain(_services.Asked, u => u.Contains("similar-artists"));
+
+        // Once it's older than the schedule's settings say, it's still answered at once, and asked for afresh behind.
+        var schedules = await _api.GetSchedulesAsync();
+        await _api.SaveSchedulesAsync(schedules.Settings with { SimilarMusicDays = 7 });
+        var old = DateTime.UtcNow - TimeSpan.FromDays(8);
+        using (var scope = _factory.Services.CreateScope())
+            await scope.ServiceProvider.GetRequiredService<MelodexDbContext>().DiscoveryAnswers.Where(a => a.Subject == subject)
+                .ExecuteUpdateAsync(a => a.SetProperty(x => x.AnsweredAt, old));
+        DiscoveryCache.Clear();
+        Assert.Equal(["Massive Attack", "Tricky"], (await _api.ListSimilarArtistsAsync(portishead)).Select(a => a.Name));
+        deadline = DateTime.UtcNow.AddSeconds(30);
+        while ((await AnswerAsync(subject))!.AnsweredAt <= old && DateTime.UtcNow < deadline)
+            await Task.Delay(50);
+        Assert.True((await AnswerAsync(subject))!.AnsweredAt > old);
+        Assert.Contains(_services.Asked, u => u.Contains("similar-artists"));
+
+        // Nothing's left to look up now.
+        task = await LookUpAheadAsync();
+        while (task.Active && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(50);
+            task = (await _api.GetTaskAsync(task.Id))!;
+        }
+        Assert.Equal("Everything's been looked up lately", task.Progress);
+
+        // A plugin's answers go when its settings change, or it's removed.
+        var lastFm = await _api.AddPluginAsync(new AddPlugin(LastFmFactory.PluginId, Settings: JsonDocument.Parse("""{ "apiKey": "test-key" }""").RootElement));
+        DiscoveryCache.Clear();
+        await _api.ListSimilarArtistsAsync(portishead);
+        Assert.Equal(1, await AnswersOfAsync(lastFm.Id));
+        await _api.UpdatePluginAsync(lastFm.Id, new UpdatePlugin(Settings: JsonDocument.Parse("""{ "apiKey": "another-key" }""").RootElement));
+        Assert.Equal(0, await AnswersOfAsync(lastFm.Id));
+        DiscoveryCache.Clear();
+        await _api.ListSimilarArtistsAsync(portishead);
+        Assert.Equal(1, await AnswersOfAsync(lastFm.Id));
+        await _api.RemovePluginAsync(lastFm.Id);
+        Assert.Equal(0, await AnswersOfAsync(lastFm.Id));
+    }
+
+    // As its schedule would start it: it's only run on one.
+    private async Task<TaskInfo> LookUpAheadAsync()
+    {
+        using var scope = _factory.Services.CreateScope();
+        return TaskQueue.ToInfo(await scope.ServiceProvider.GetRequiredService<TaskQueue>().EnqueueAsync(SimilarMusicTask.TaskKind, null, default));
+    }
+
+    private async Task<DiscoveryAnswer?> AnswerAsync(string subject)
+    {
+        using var scope = _factory.Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<MelodexDbContext>().DiscoveryAnswers.AsNoTracking()
+            .FirstOrDefaultAsync(a => a.Subject == subject && a.Capability == DiscoveryCapabilities.SimilarArtists);
+    }
+
+    private async Task<int> AnswersOfAsync(Guid plugin)
+    {
+        using var scope = _factory.Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<MelodexDbContext>().DiscoveryAnswers.CountAsync(a => a.PluginInstanceId == plugin);
     }
 
     /// <summary>Portishead and Massive Attack in the catalogue, one song of each, and Teardrop in the library.</summary>

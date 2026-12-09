@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Melodex.Client;
 using Melodex.Core.Data;
+using Melodex.Core.Listening;
 using Melodex.Core.Requests;
 using Melodex.Core.Tasks;
 using Melodex.Core.Wishlists;
@@ -36,6 +37,7 @@ public sealed class ScheduledTasks(
         ScheduledTask.Scan => LibraryScanTask.TaskKind,
         ScheduledTask.CatalogueUpdate => CatalogueUpdateTask.TaskKind,
         ScheduledTask.Lyrics => LyricsTask.TaskKind,
+        ScheduledTask.SimilarMusic => SimilarMusicTask.TaskKind,
         _ => null,
     };
 

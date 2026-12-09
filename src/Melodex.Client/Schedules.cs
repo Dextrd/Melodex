@@ -26,6 +26,9 @@ public enum ScheduledTask
 
     /// <summary>Look through the whole library for upgrades, until everything's been tried or the window closes.</summary>
     Upgrades,
+
+    /// <summary>Look up similar artists and songs from the discovery plugins ahead of time (#250), until all are or the window closes.</summary>
+    SimilarMusic,
 }
 
 /// <summary>How often a schedule's window comes round.</summary>
@@ -79,7 +82,7 @@ public sealed record ScheduleSettings
 
     public DailySchedule Daily { get; init; } = new()
     {
-        Tasks = [ScheduledTask.Scan, ScheduledTask.CatalogueUpdate],
+        Tasks = [ScheduledTask.Scan, ScheduledTask.CatalogueUpdate, ScheduledTask.SimilarMusic],
     };
 
     public WeeklySchedule Weekly { get; init; } = new()
@@ -103,6 +106,15 @@ public sealed record ScheduleSettings
 
     /// <summary>The most <see cref="DownloadsAtATime"/> may be.</summary>
     public const int MostDownloadsAtATime = 20;
+
+    /// <summary>
+    /// How many days the discovery plugins' similar music is used before it's looked up again (#250), from 1 to 365: it's
+    /// kept until then, and after, until it's replaced.
+    /// </summary>
+    public int SimilarMusicDays { get; init; } = 30;
+
+    /// <summary>The most <see cref="SimilarMusicDays"/> may be.</summary>
+    public const int MostSimilarMusicDays = 365;
 
     /// <summary>The schedule a repeat names.</summary>
     public ScheduleWindow Of(ScheduleRepeat repeat) => repeat switch

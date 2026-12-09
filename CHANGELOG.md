@@ -4,6 +4,16 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+### Added
+
+- **Similar music is kept, and looked up ahead of time.** Similar artists and songs, and artists' genres, from the
+  discovery plugins are kept in the database rather than for a day in memory, so album, artist and song pages that
+  have been looked up show at once, after a restart too. Once an answer is older than **Settings → Scheduled tasks →
+  Look up similar music again after** says, 30 days to start with, it's still shown, and asked for afresh behind it.
+  A new **Look up similar music** scheduled task, daily on new installs, asks ahead for the whole library, oldest
+  first, until it's done or its window closes. Changing a discovery plugin's settings, or removing it, forgets what it
+  said (#250).
+
 ### Changed
 
 - **Long grids and song lists stay smooth while their slots shimmer.** The shapes of the tiles and rows not drawn yet

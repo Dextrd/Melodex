@@ -9,6 +9,7 @@ using Melodex.Core.Artwork;
 using Melodex.Core.Access;
 using Melodex.Core.Data;
 using Melodex.Core.Import;
+using Melodex.Core.Listening;
 using Melodex.Core.Plugins;
 
 namespace Melodex.Core.Api;
@@ -110,6 +111,9 @@ public static class PluginEndpoints
                     var errors = SettingsSchema.Validate(manifest?.SettingsSchema, merged);
                     if (errors.Count > 0)
                         return Results.ValidationProblem(errors.ToDictionary(e => $"settings.{e.Key}", e => e.Value));
+                    // A discovery plugin's answers kept with the settings before aren't its answers now (#250).
+                    if (merged.ToJsonString() != instance.SettingsJson)
+                        await DiscoveryStore.ForgetAsync(db, instance.Id, ct);
                     instance.SettingsJson = merged.ToJsonString();
                 }
                 if (body.Name is { } name && !string.IsNullOrWhiteSpace(name))

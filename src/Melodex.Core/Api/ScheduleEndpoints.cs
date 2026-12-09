@@ -29,6 +29,8 @@ public static class ScheduleEndpoints
                     errors["playlistSyncMinutes"] = [$"Must be between 1 and {ScheduleSettings.MostPlaylistSyncMinutes}."];
                 if (value.DownloadsAtATime is < 1 or > ScheduleSettings.MostDownloadsAtATime)
                     errors["downloadsAtATime"] = [$"Must be between 1 and {ScheduleSettings.MostDownloadsAtATime}."];
+                if (value.SimilarMusicDays is < 1 or > ScheduleSettings.MostSimilarMusicDays)
+                    errors["similarMusicDays"] = [$"Must be between 1 and {ScheduleSettings.MostSimilarMusicDays}."];
                 var twice = Enum.GetValues<ScheduleRepeat>().SelectMany(r => value.Of(r).Tasks.Distinct()).GroupBy(t => t).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
                 if (twice.Count > 0)
                     errors["tasks"] = [$"A task can be on one schedule at most: {string.Join(", ", twice)} is on more than one."];

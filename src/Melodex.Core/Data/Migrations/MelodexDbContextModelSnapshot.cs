@@ -239,6 +239,45 @@ namespace Melodex.Core.Data.Migrations
                     b.ToTable("BackgroundTasks");
                 });
 
+            modelBuilder.Entity("Melodex.Core.Data.DiscoveryAnswer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("AnsweredAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("AskedFor")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Capability")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Json")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("PluginInstanceId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SettingsHash")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PluginInstanceId", "Capability", "Subject")
+                        .IsUnique();
+
+                    b.ToTable("DiscoveryAnswers");
+                });
+
             modelBuilder.Entity("Melodex.Core.Data.Edition", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1632,6 +1671,15 @@ namespace Melodex.Core.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade);
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Melodex.Core.Data.DiscoveryAnswer", b =>
+                {
+                    b.HasOne("Melodex.Core.Data.PluginInstance", null)
+                        .WithMany()
+                        .HasForeignKey("PluginInstanceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Melodex.Core.Data.Edition", b =>

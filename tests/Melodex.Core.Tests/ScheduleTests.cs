@@ -36,7 +36,7 @@ public sealed class ScheduleTests : IDisposable
     public async Task A_new_install_scans_daily_and_upgrades_weekly_and_upgrades_say_so()
     {
         var status = await _api.GetSchedulesAsync();
-        Assert.Equal([ScheduledTask.Scan, ScheduledTask.CatalogueUpdate], status.Settings.Daily.Tasks);
+        Assert.Equal([ScheduledTask.Scan, ScheduledTask.CatalogueUpdate, ScheduledTask.SimilarMusic], status.Settings.Daily.Tasks);
         Assert.Equal(5, status.Settings.DownloadsAtATime);
         Assert.Equal([ScheduledTask.Lyrics, ScheduledTask.RetryFailed, ScheduledTask.Wishlist, ScheduledTask.Upgrades], status.Settings.Weekly.Tasks);
         Assert.Empty(status.Settings.Monthly.Tasks);

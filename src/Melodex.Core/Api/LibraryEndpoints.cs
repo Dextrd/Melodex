@@ -11,6 +11,7 @@ using Melodex.Core.Artwork;
 using Melodex.Core.Catalogue;
 using Melodex.Core.Access;
 using Melodex.Core.Data;
+using Melodex.Core.Listening;
 using Melodex.Core.Library;
 using Melodex.Core.Requests;
 using Melodex.Core.Tasks;
@@ -845,6 +846,7 @@ public static class LibraryEndpoints
                 LyricsTask.TaskKind => LyricsTask.Title,
                 SpectrumTask.TaskKind => SpectrumTask.Title,
                 GenresTask.TaskKind => GenresTask.Title,
+                SimilarMusicTask.TaskKind => SimilarMusicTask.Title,
                 BarsTask.TaskKind => BarsTask.Title(t.PayloadJson),
                 Tools.ImportTask.TaskKind => Tools.ImportTask.Title(t.PayloadJson is null ? null : imports.GetValueOrDefault(JsonSerializer.Deserialize<Guid>(t.PayloadJson))),
                 _ => t.Kind,
