@@ -79,6 +79,7 @@ else
     else
     {
         <div class="card" style="@Format.NumberColumn(_playlist.Songs.Count)">
+            <melodex-slots class="song-slots" aria-hidden="true"></melodex-slots>
             <table class="table track-list playlist-songs slots" data-reorder>
                 @* Fixed widths, so the columns stay put as more rows are drawn. *@
                 <colgroup><col class="num-col" /><col class="cover-col" /><col /><col class="album-col hide-narrow" /><col class="length-col hide-narrow" /><col class="icons-4-col" /></colgroup>

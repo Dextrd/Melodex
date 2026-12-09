@@ -6,6 +6,9 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ### Changed
 
+- **Long grids and song lists stay smooth while their slots shimmer.** The shapes of the tiles and rows not drawn yet
+  stay still, and the shine sweeps under them on a layer of its own, only as tall as the screen, rather than the whole
+  grid or list being redrawn on every frame (#254).
 - Removed the "Send plays to ListenBrainz or Last.fm" link from the History page. 
 - **Big playlists open quicker.** Their first 100 songs show as soon as they arrive, with the rest shimmering in
   place until they come, and a playlist opened before shows at once while it's checked behind. The web app reads

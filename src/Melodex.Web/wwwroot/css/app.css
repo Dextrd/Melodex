@@ -451,21 +451,21 @@ p.error { max-width: none; white-space: normal; }
 .tile-row { margin-bottom: 1rem; }
 @media (max-width: 640px) { .tile-row { margin-bottom: .75rem; } }
 /* Each row not drawn is a row of slots shaped like the tiles drawn: their background, and their cover and lines of text
-   shimmering, so a grid scrolled quickly fills in rather than flashing blank. A slot's shapes are measured from a tile
-   drawn (grid.js), and until one is there's nothing to draw. They're masks of the slot's two layers, which have nothing
-   in them: a mask over something with things in it is drawn whole, and one thousands of rows tall isn't drawn at all.
+   shimmering, so a grid scrolled quickly fills in rather than flashing blank. The rows not drawn are slots elements
+   (slots.js) in place of plain spacers. A slot's shapes are measured from a tile drawn (grid.js), and until one is
+   there's nothing to draw. They're masks: the tiles' of the spacer's ::before, and the covers' and lines' of its shapes,
+   under which the shine sweeps on a layer of its own. A mask over something with things in it is drawn whole, and one
+   thousands of rows tall isn't drawn at all, so the masked layers hold nothing but the shine.
    Above the rows drawn, the slots line up with the first of them. */
-.tile-grid > div:not([class]) { position: relative; }
-.tile-grid[style*="--slot-tile"] > div:not([class])::before, .tile-grid[style*="--slot-tile"] > div:not([class])::after {
-    content: ""; position: absolute; inset: 0; pointer-events: none; mask-repeat: repeat;
+.tile-grid > melodex-slots { position: relative; }
+.tile-grid[style*="--slot-tile"] > melodex-slots::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: var(--surface); mask-image: var(--slot-tile); mask-size: var(--slot-cell); mask-repeat: repeat;
 }
-.tile-grid > div:not([class])::before { background: var(--surface); mask-image: var(--slot-tile); mask-size: var(--slot-cell); }
-.tile-grid > div:not([class])::after {
-    background: linear-gradient(100deg, var(--bg) 30%, var(--border) 50%, var(--bg) 70%) 0 0 / 300% 100%;
-    animation: shimmer 1.4s linear infinite;
-    mask-image: var(--slot-parts); mask-size: var(--slot-cell);
+.tile-grid[style*="--slot-tile"] > melodex-slots::part(shapes) {
+    display: block; background: var(--bg); mask-image: var(--slot-parts); mask-size: var(--slot-cell); mask-repeat: repeat;
 }
-.tile-probe + div:not([class])::before, .tile-probe + div:not([class])::after { mask-position: 0 100%; }
+.tile-probe + melodex-slots::before, .tile-probe + melodex-slots::part(shapes) { mask-position: 0 100%; }
 
 /* "Only missing" stands out from the other filters: it changes what the library and artist pages are for. */
 .toggle {
@@ -1188,8 +1188,6 @@ td.actions > :is(.icon-button, .queue-menu, .song-menu) + .badge, td.actions > .
 .loading-card { display: flex; flex-direction: column; gap: .7rem; }
 .shimmer-line { position: relative; overflow: hidden; display: block; height: .9rem; border-radius: 4px; background: var(--bg); }
 @media (prefers-reduced-motion: reduce) { .cover.pending::after, .shimmer-line::after, .placeholder::after { animation: none; transform: none; } }
-/* Still used by the slots of long grids and song lists, which draw theirs through masks. */
-@keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 /* Something on its way: a blank where it'll go, shimmering like a cover does, with the shine swept over it. */
 .placeholder {
@@ -1974,8 +1972,8 @@ button.icon.mode.on::after {
 
 /* A long list draws only the rows near the screen. Each row it hasn't drawn is a slot shaped like a song's row: its
    number, cover, title and artist, album, length and buttons, shimmering, so a list scrolled quickly fills in rather
-   than flashing blank. A table's body paints nothing where it has no cells, so the slots are drawn behind the table,
-   by its card, with the table's own background only the lines between rows. Lines vary in length over every three
+   than flashing blank. A table's body paints nothing where it has no cells, so the slots are drawn behind the table, by
+   a slots element in its card (slots.js), with the table's own background only the lines between rows. Lines vary in length over every three
    rows. The columns' widths are those of .track-list's cols; drawn rows cover the slots behind them. */
 .card:has(> table.slots) {
     position: relative;
@@ -2000,10 +1998,10 @@ button.icon.mode.on::after {
     }
     .card:has(> table.playlist-songs) { --slot-actions: 7.75rem; --slot-buttons: 3; --slot-button-row: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 6.6 2'><rect x='0.0' width='2' height='2' rx='0.4'/><rect x='2.3' width='2' height='2' rx='0.4'/><rect x='4.6' width='2' height='2' rx='0.4'/></svg>"); }
 }
-.card:has(> table.slots)::before {
-    content: ""; position: absolute; inset: var(--slot-head) 0 0; pointer-events: none;
-    background: linear-gradient(100deg, var(--bg) 30%, var(--border) 50%, var(--bg) 70%) 0 0 / 300% 100%;
-    animation: shimmer 1.4s linear infinite;
+.card > melodex-slots.song-slots { position: absolute; inset: var(--slot-head) 0 0; pointer-events: none; }
+/* The shapes are still; the shine sweeps under them on a layer of its own (slots.js). */
+.card > melodex-slots.song-slots::part(shapes) {
+    display: block; background: var(--bg);
     mask-repeat: repeat-y;
     mask-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'><rect x='0' y='23' width='100%25' height='10' rx='4'/></svg>"), var(--slot-cover), url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'><rect x='0' y='13' width='100%25' height='11' rx='4'/><rect x='0' y='69' width='72%25' height='11' rx='4'/><rect x='0' y='125' width='86%25' height='11' rx='4'/></svg>"), url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'><rect x='0' y='34' width='58%25' height='9' rx='4'/><rect x='0' y='90' width='80%25' height='9' rx='4'/><rect x='0' y='146' width='44%25' height='9' rx='4'/></svg>"), url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'><rect x='0' y='23' width='70%25' height='10' rx='4'/><rect x='0' y='79' width='100%25' height='10' rx='4'/><rect x='0' y='135' width='52%25' height='10' rx='4'/></svg>"), url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'><rect x='0' y='23' width='100%25' height='10' rx='4'/></svg>"), var(--slot-button-row);
     /* The number, the cover, the title and artist, the album, the length, the buttons. */
