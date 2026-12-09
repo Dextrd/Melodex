@@ -250,6 +250,54 @@ public sealed class PlaylistTests : IDisposable
     }
 
     [Fact]
+    public async Task A_playlists_mosaic_finds_its_covers_past_its_first_songs()
+    {
+        // 22 songs on one album, then one on each of three others: the list looks at only the first songs of each
+        // playlist for its mosaic, and further when those don't have four covers.
+        Guid userId;
+        var songs = new List<ImportedSong>();
+        var albums = new List<Guid>();
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MelodexDbContext>();
+            userId = (await db.Users.SingleAsync()).Id;
+            var artist = new Artist { Name = "Band", InLibrary = true };
+            foreach (var (title, count) in new[] { ("First", 22), ("Second", 1), ("Third", 1), ("Fourth", 1) })
+            {
+                var album = new Album { Artist = artist, Title = title, ArtistCredit = "Band", Type = AlbumType.Album };
+                var edition = new Edition { Album = album, Title = title, Status = "Official", TrackCount = count };
+                for (var i = 1; i <= count; i++)
+                {
+                    var track = new Track { Artist = artist, Title = $"{title} {i}", ArtistCredit = "Band" };
+                    edition.Tracks.Add(new EditionTrack { Edition = edition, Track = track, Disc = 1, Position = i, Number = $"{i}", Title = track.Title });
+                }
+                album.Editions.Add(edition);
+                artist.Albums.Add(album);
+            }
+            db.Artists.Add(artist);
+            await db.SaveChangesAsync();
+            foreach (var album in artist.Albums)
+            {
+                albums.Add(album.Id);
+                songs.AddRange(album.Editions.Single().Tracks.OrderBy(t => t.Position).Select(t => new ImportedSong(t.TrackId, null, t.Title, "Band", album.Title, null)));
+            }
+            var service = scope.ServiceProvider.GetRequiredService<PlaylistService>();
+            await service.ImportAsync(userId, null, "Long", songs, default);
+            await service.ImportAsync(userId, null, "Short", songs.Skip(22).ToList(), default);
+            await service.CreateAsync(userId, new CreatePlaylist("Empty"), default);
+        }
+
+        var listed = (await _api.ListPlaylistsAsync()).ToDictionary(p => p.Name);
+        var covers = albums.Select(a => LibraryView.CoverUrl(a, null)).ToList();
+        Assert.Equal(covers, listed["Long"].Covers);
+        Assert.Equal(covers.Skip(1), listed["Short"].Covers);
+        Assert.Empty(listed["Empty"].Covers);
+        Assert.Equal((25, 3, 0), (listed["Long"].Count, listed["Short"].Count, listed["Empty"].Count));
+        // The same as the playlist's own page shows.
+        Assert.Equal(covers, (await _api.GetPlaylistAsync(listed["Long"].Id))!.Playlist.Covers);
+    }
+
+    [Fact]
     public async Task A_song_owned_through_its_ISRC_is_in_the_library_on_a_playlist()
     {
         // As on a compilation: a recording of its own with the original's ISRC, and only the original's file (#295).

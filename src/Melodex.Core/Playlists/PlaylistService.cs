@@ -26,26 +26,59 @@ public sealed class PlaylistService(MelodexDbContext db, SettingsService setting
 {
     public const int MaxName = 200;
 
+    // How many songs of each playlist are looked at first for its cover mosaic: usually enough for four covers.
+    private const int MosaicSongs = 20;
+
     public async Task<IReadOnlyList<PlaylistSummary>> ListAsync(Guid userId, CancellationToken ct)
     {
-        var playlists = await db.Playlists.AsNoTracking().Include(p => p.Entries)
-            .Where(p => p.UserId == userId && p.DeletedAt == null).ToListAsync(ct);
+        var playlists = await db.Playlists.AsNoTracking().Where(p => p.UserId == userId && p.DeletedAt == null).ToListAsync(ct);
+        var ids = playlists.Select(p => p.Id).ToList();
+        var lengths = await LengthsAsync(ids, ct);
         var syncing = await SyncingAsync(userId, ct);
-        var albumCovers = await CoversAsync(playlists.SelectMany(p => p.Entries.OrderBy(e => e.Position)).ToList(), ct);
+        // Each mosaic is the first four covers among its songs, so only the first songs of each are looked at, and all of
+        // them only for a playlist whose first songs don't have four. Every song of every playlist took a while on a big one.
+        var first = (await db.Playlists.AsNoTracking().Where(p => ids.Contains(p.Id))
+                .SelectMany(p => p.Entries.OrderBy(e => e.Position).Take(MosaicSongs)).ToListAsync(ct))
+            .ToLookup(e => e.PlaylistId);
+        var covers = await MosaicsAsync(first, ct);
+        var more = ids.Where(id => covers.GetValueOrDefault(id) is not { Count: >= 4 } && lengths.GetValueOrDefault(id)?.Count > MosaicSongs).ToList();
+        if (more.Count > 0)
+            foreach (var (id, mosaic) in await MosaicsAsync((await db.PlaylistEntries.AsNoTracking().Where(e => more.Contains(e.PlaylistId)).ToListAsync(ct))
+                         .ToLookup(e => e.PlaylistId), ct))
+                covers[id] = mosaic;
         return playlists
             .OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)
-            .Select(p => Summary(p, syncing, p.Entries.OrderBy(e => e.Position).Select(e => albumCovers.GetValueOrDefault(e.Id)).OfType<string>().Distinct().Take(4).ToList()))
+            .Select(p => Summary(p, lengths.GetValueOrDefault(p.Id), syncing, covers.GetValueOrDefault(p.Id) ?? []))
             .ToList();
     }
+
+    // The first four covers among each playlist's songs, in order.
+    private async Task<Dictionary<Guid, IReadOnlyList<string>>> MosaicsAsync(ILookup<Guid, PlaylistEntry> entries, CancellationToken ct)
+    {
+        var covers = await CoversAsync(entries.SelectMany(g => g).ToList(), ct);
+        return entries.ToDictionary(g => g.Key, IReadOnlyList<string> (g) =>
+            g.OrderBy(e => e.Position).Select(e => covers.GetValueOrDefault(e.Id)).OfType<string>().Distinct().Take(4).ToList());
+    }
+
+    private sealed record Length(int Count, double Seconds);
+
+    // How many songs each playlist has and how long it is, counted in the database.
+    private async Task<Dictionary<Guid, Length>> LengthsAsync(IReadOnlyList<Guid> ids, CancellationToken ct) =>
+        await db.PlaylistEntries.Where(e => ids.Contains(e.PlaylistId)).GroupBy(e => e.PlaylistId)
+            .Select(g => new { g.Key, Count = g.Count(), Seconds = g.Sum(e => e.DurationSeconds ?? 0) })
+            .ToDictionaryAsync(x => x.Key, x => new Length(x.Count, x.Seconds), ct);
 
     /// <param name="take">Only the first this many songs, to show while the rest come; the count and length are still the whole playlist's.</param>
     public async Task<PlaylistDetail?> GetAsync(Guid userId, Guid id, CancellationToken ct, int? take = null)
     {
-        if (await FindAsync(userId, id, ct) is not { } playlist)
+        // Read on their own and untracked: a playlist read with its songs, to change it, takes several times as long.
+        if (await db.Playlists.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id && p.UserId == userId && p.DeletedAt == null, ct) is not { } playlist)
             return null;
-        var songs = await SongsAsync(playlist.Entries.OrderBy(e => e.Position).Take(take ?? int.MaxValue).ToList(), ct);
+        var entries = db.PlaylistEntries.AsNoTracking().Where(e => e.PlaylistId == id).OrderBy(e => e.Position);
+        var songs = await SongsAsync(await (take is { } first ? entries.Take(first) : entries).ToListAsync(ct), ct);
         return new PlaylistDetail(
-            Summary(playlist, await SyncingAsync(userId, ct), songs.Select(s => s.CoverUrl).OfType<string>().Distinct().Take(4).ToList()),
+            Summary(playlist, (await LengthsAsync([id], ct)).GetValueOrDefault(id), await SyncingAsync(userId, ct),
+                songs.Select(s => s.CoverUrl).OfType<string>().Distinct().Take(4).ToList()),
             songs);
     }
 
@@ -390,7 +423,7 @@ public sealed class PlaylistService(MelodexDbContext db, SettingsService setting
     }
 
     private Task<Playlist?> FindAsync(Guid userId, Guid id, CancellationToken ct) =>
-        db.Playlists.Include(p => p.Entries).FirstOrDefaultAsync(p => p.Id == id && p.UserId == userId && p.DeletedAt == null, ct);
+        db.Playlists.Include(p => p.Entries).AsSplitQuery().FirstOrDefaultAsync(p => p.Id == id && p.UserId == userId && p.DeletedAt == null, ct);
 
     /// <summary>How many of these songs each of the user's playlists holds.</summary>
     public async Task<IReadOnlyList<PlaylistHolding>> HoldingAsync(Guid userId, IReadOnlyList<PlaylistItem> items, CancellationToken ct)
@@ -467,8 +500,8 @@ public sealed class PlaylistService(MelodexDbContext db, SettingsService setting
         await db.MediaServerLogins.AnyAsync(l => l.UserId == userId && l.PluginInstance.Enabled && l.PluginInstance.Type == PluginType.Connector, ct);
 
     // Its own picture stands for it when it has one; otherwise its albums' covers do.
-    private static PlaylistSummary Summary(Playlist p, bool syncing, IReadOnlyList<string> albumCovers) => new(
-        p.Id, p.Name, p.Comment, p.Entries.Count, p.Entries.Sum(e => e.DurationSeconds ?? 0),
+    private static PlaylistSummary Summary(Playlist p, Length? length, bool syncing, IReadOnlyList<string> albumCovers) => new(
+        p.Id, p.Name, p.Comment, length?.Count ?? 0, length?.Seconds ?? 0,
         p.CoverHash is { } hash ? [$"api/v1/playlists/{p.Id}/cover?v={hash[..12]}"] : albumCovers, p.UpdatedAt,
         !syncing ? PlaylistSyncState.Off
         : p.SyncedAt is { } synced && synced >= p.UpdatedAt && !p.NeedsPush && !p.CoverNeedsPush && p.ServerId is not null ? PlaylistSyncState.Synced
@@ -559,8 +592,9 @@ public sealed class PlaylistService(MelodexDbContext db, SettingsService setting
         var tracks = await db.Tracks.AsNoTracking().Where(t => trackIds.Contains(t.Id))
             .Select(t => new { t.Id, t.Title, t.ArtistCredit, t.ArtistId }).ToDictionaryAsync(t => t.Id, ct);
         Dictionary<Guid, (LocalMusic.Album Album, LocalMusic.Song Song)>? own = null;
-        if (entries.Any(e => e.TrackId is null && e.FileId is not null))
-            own = (await local.LoadAsync(ct)).Albums.SelectMany(a => a.Songs.Select(s => (a, s))).ToDictionary(x => x.s.File.Id);
+        // Only the playlist's own files, not every one set aside.
+        if (entries.Where(e => e.TrackId is null).Select(e => e.FileId).OfType<Guid>().Distinct().ToList() is { Count: > 0 } ownFiles)
+            own = (await local.LoadAsync(ct, ownFiles)).Albums.SelectMany(a => a.Songs.Select(s => (a, s))).ToDictionary(x => x.s.File.Id);
 
         var inReview = await InReviewAsync(entries, ct);
         var waiting = entries.Where(e => e.AwaitingFile && e.TrackId is not null && !found.ContainsKey(e.Id)).ToList();
