@@ -4,6 +4,8 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+## [2.0.7] - 2026-12-10
+
 ### Security
 
 - The ASP.NET Core packages are up to 10.0.16, which fixes a denial-of-service flaw in validation
