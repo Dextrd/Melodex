@@ -4,6 +4,11 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+### Fixed
+
+- The list of sections down the left of Settings scrolls without a plain grey scrollbar when it doesn't fit, and stays
+  where it is at the bottom of a long page rather than being pushed up (#297).
+
 ## [2.0.7] - 2026-12-10
 
 ### Security
