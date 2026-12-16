@@ -4,6 +4,12 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+### Fixed
+
+- A song you fetch or listen to is filed under its artist's own release rather than a Various Artists compilation
+  it's also on, so it shows on the artist's page. When only a compilation with the song is known, the artist's own
+  albums are looked up first, and searching for a song shows the artist's own release before a compilation (#345).
+
 ## [2.0.7] - 2026-12-10
 
 ### Security
