@@ -4,6 +4,12 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+### Fixed
+
+- A song's page shows its file's own cover art when **Use your files' cover art** is on, as the song list and
+  playlists do; a cover chosen for the song itself still comes first. With it off, a song on no album, or whose album
+  has no cover, shows its file's art rather than nothing (#328).
+
 ## [2.0.7] - 2026-12-10
 
 ### Security
