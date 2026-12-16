@@ -6,7 +6,8 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ### Fixed
 
-- In the full-screen player, the visualiser sits as far below the cover as the song's title sits below it (#306).
+- In the full-screen player, the visualiser has more room between it and the cover, rather than its bars reaching up
+  close to the art (#306).
 
 ## [2.0.7] - 2026-12-10
 
