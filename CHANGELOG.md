@@ -4,6 +4,12 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+### Fixed
+
+- A song on a compilation Melodex hasn't loaded yet is no longer called albumless. Before saying a song can't be
+  replaced, Melodex looks up the albums it's on, so it can be replaced from Review → Seems lossy and from its song
+  page, and new files that seem lossy have theirs looked up when they're checked (#327).
+
 ## [2.0.7] - 2026-12-10
 
 ### Security
