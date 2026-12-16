@@ -4,6 +4,11 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+### Fixed
+
+- Listen now's "Fetching to listen…" and "Ready to listen" notifications show the album art once it's in, and the
+  usual placeholder for a song with none, rather than a missing image (#322).
+
 ## [2.0.7] - 2026-12-10
 
 ### Security
