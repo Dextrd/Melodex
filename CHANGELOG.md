@@ -4,6 +4,10 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+### Fixed
+
+- In the full-screen player, the visualiser sits as far below the cover as the song's title sits below it (#306).
+
 ## [2.0.7] - 2026-12-10
 
 ### Security
