@@ -4,6 +4,11 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+### Fixed
+
+- The notice after adding something to your wishlist opens the Wishlist again, rather than a page that isn't found
+  (#299).
+
 ## [2.0.7] - 2026-12-10
 
 ### Security
