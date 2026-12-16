@@ -221,6 +221,69 @@ public sealed class ListenNowTests(RequestFixture fixture, ITestOutputHelper out
         }
     }
 
+    [TestLibraryFact]
+    public async Task An_added_copy_below_its_cutoff_is_kept_only_if_nothing_better_is_found()
+    {
+        var source = new FakeSource("addbetter") { Candidates = 1, BitrateKbps = null, FileName = "better.wav" };
+        await fixture.AddSourceAsync(source);
+        var album = await fixture.TakeMissingAlbumAsync();
+        var edition = (await Api.GetAlbumAsync(album.Id))!.ShownEditionId;
+        var tracks = (await Api.GetAlbumAsync(album.Id, edition))!.Tracks.Where(t => t.Status == TrackStatus.Missing).Take(3).Select(t => t.TrackId).ToList();
+        var items = new List<ListenNowInfo>();
+        foreach (var track in tracks)
+            items.AddRange(await Api.StartListeningAsync(new StartListen(RequestKind.Track, track, edition)));
+        var (reaching, low, unbeaten) = ((await WaitAsync(items, ListenNowState.Playable))[0], items[1], items[2]);
+        // The fake source's copies are WAV, which the main profile's FLAC cutoff ranks below: these songs' own cutoff takes them.
+        var pcm = new QualityOverride(QualityOverrideKind.Cutoff, new QualityStep(CodecFamily.Uncompressed, QualityLevel.Lossless).Key);
+        await Api.SaveQualityOverrideAsync("tracks", reaching.TrackId, pcm);
+        await Api.SaveQualityOverrideAsync("tracks", low.TrackId, pcm);
+        try
+        {
+            // At its cutoff: kept as it is, without searching again.
+            var searches = source.Searches;
+            await WaitAsync([await Api.AddListeningAsync(reaching.Id)], ListenNowState.InLibrary);
+            Assert.Equal(searches, source.Searches);
+            Assert.Null(Assert.Single(await JobsAsync(reaching)).Plugin);
+
+            // Below it, as an MP3 is: a better copy is fetched and filed instead, and the listen-now copy goes (#270).
+            var mp3 = Directory.EnumerateFiles(fixture.Music, "*.mp3", SearchOption.AllDirectories).First();
+            using (var scope = fixture.Factory.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<MelodexDbContext>();
+                var item = await db.ListenNowItems.SingleAsync(i => i.Id == low.Id);
+                File.Delete(Path.Combine(fixture.ListenNow, item.FilePath!));
+                item.FilePath = low.Id.ToString("N") + ".mp3";
+                (item.Codec, item.Container) = ("mp3", "mp3");
+                File.Copy(mp3, Path.Combine(fixture.ListenNow, item.FilePath));
+                await db.SaveChangesAsync();
+            }
+            var fetches = source.Fetches;
+            await WaitAsync([await Api.AddListeningAsync(low.Id)], ListenNowState.InLibrary);
+            Assert.Equal(fetches + 1, source.Fetches);
+            Assert.Equal("addbetter", (await JobsAsync(low)).Single(j => j.State == JobState.Succeeded).Plugin);
+            Assert.Equal("pcm", (await Api.GetPlayInfoAsync(low.TrackId))!.Codec);
+            Assert.Empty(Directory.GetFiles(fixture.ListenNow, low.Id.ToString("N") + ".*"));
+
+            // Below the main profile's FLAC cutoff, with nothing better to be found: the sources are searched, and the
+            // listen-now copy is filed after all.
+            searches = source.Searches;
+            fetches = source.Fetches;
+            await WaitAsync([await Api.AddListeningAsync(unbeaten.Id)], ListenNowState.InLibrary);
+            Assert.Equal(searches + 1, source.Searches);
+            Assert.Equal(fetches, source.Fetches);
+            Assert.Null(Assert.Single(await JobsAsync(unbeaten), j => j.State == JobState.Succeeded).Plugin);
+        }
+        finally
+        {
+            await Api.SaveQualityOverrideAsync("tracks", reaching.TrackId, new QualityOverride(QualityOverrideKind.Inherit));
+            await Api.SaveQualityOverrideAsync("tracks", low.TrackId, new QualityOverride(QualityOverrideKind.Inherit));
+        }
+    }
+
+    // The attempts since it was added: fetching it to listen to was one before them.
+    private async Task<IReadOnlyList<JobInfo>> JobsAsync(ListenNowInfo item) =>
+        (await Api.GetRequestAsync(item.RequestId))!.Jobs!.Skip(1).ToList();
+
     private async Task<TrackLyrics> LyricsOfAsync(Guid item)
     {
         var deadline = DateTime.UtcNow.AddSeconds(30);

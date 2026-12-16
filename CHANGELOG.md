@@ -4,6 +4,12 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+### Fixed
+
+- Adding a Listen now song whose copy is below its quality cutoff looks for a better copy first, as an upgrade would,
+  and files that if it finds one; otherwise it keeps the Listen now copy as before. The song plays meanwhile, and a copy
+  that already reaches the cutoff is still kept straight away (#270).
+
 ## [2.0.7] - 2026-12-10
 
 ### Security

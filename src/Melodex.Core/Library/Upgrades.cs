@@ -72,7 +72,7 @@ public sealed class Upgrades(
         foreach (var row in rows)
         {
             var artist = (row.AlbumArtist ?? row.TrackArtist) is { } id ? artists.GetValueOrDefault(id) : null;
-            var setting = new[] { row.Track, row.Album, artist }.FirstOrDefault(s => s == QualitySettings.Never || QualityStep.Parse(s) is not null);
+            var setting = Setting(row.Track, row.Album, artist);
             if (setting == QualitySettings.Never)
                 continue;
             var fileQuality = LibraryFile.QualityOf(row.Codec, row.BitrateKbps, row.BitDepth, row.SampleRate, row.CutoffHz);
@@ -82,6 +82,25 @@ public sealed class Upgrades(
         }
         return upgradable;
     }
+
+    /// <summary>
+    /// The quality setting a song on an edition has of its own, from the song, its album or its artist, in that order: a
+    /// cutoff, <see cref="QualitySettings.Never"/>, or null for the main profile's cutoff.
+    /// </summary>
+    public async Task<string?> SettingAsync(Guid trackId, Guid? editionId, CancellationToken ct)
+    {
+        var track = await db.Tracks.Where(t => t.Id == trackId).Select(t => new { t.QualityOverride, t.ArtistId }).FirstOrDefaultAsync(ct);
+        var album = editionId is { } edition
+            ? await db.Editions.Where(e => e.Id == edition).Select(e => new { e.Album.QualityOverride, ArtistId = (Guid?)e.Album.ArtistId }).FirstOrDefaultAsync(ct)
+            : null;
+        var artist = (album?.ArtistId ?? track?.ArtistId) is { } id
+            ? await db.Artists.Where(a => a.Id == id).Select(a => a.QualityOverride).FirstOrDefaultAsync(ct)
+            : null;
+        return Setting(track?.QualityOverride, album?.QualityOverride, artist);
+    }
+
+    private static string? Setting(params string?[] settings) =>
+        settings.FirstOrDefault(s => s == QualitySettings.Never || QualityStep.Parse(s) is not null);
 
     /// <summary>
     /// Asks for an upgrade of each upgradable file in a set that isn't being upgraded or fetched already: those looked
