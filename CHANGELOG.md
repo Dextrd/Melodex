@@ -4,6 +4,11 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+### Fixed
+
+- The Play or Listen now button at the top of a song, album or artist page keeps its icon and label while its song
+  plays, lit by a ring inside its edge rather than going blank (#344).
+
 ## [2.0.7] - 2026-12-10
 
 ### Security
