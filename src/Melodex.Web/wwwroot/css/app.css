@@ -413,6 +413,8 @@ p.error { max-width: none; white-space: normal; }
 .log-entry.warning { border-left-color: var(--partial); background: var(--partial-bg); }
 .log-entry.warning .log-message { color: var(--partial); }
 .log-entry.error { border-left-color: var(--missing); background: var(--missing-bg); }
+/* An error row also matches the short-error style above; undo it so the row spans the width and wraps like the others. */
+.log-entry.error { max-width: none; overflow: visible; white-space: normal; color: inherit; }
 .log-entry.error .log-message { color: var(--missing); }
 .log-entry.success { border-left-color: var(--owned); background: var(--owned-bg); }
 .log-entry.success .log-message { color: var(--owned); }
