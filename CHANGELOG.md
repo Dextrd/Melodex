@@ -4,6 +4,12 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+### Fixed
+
+- A song's page catches up once the song reaches the library, even if the app was in the background meanwhile: it
+  shows Play instead of Listen now, and Listen now on a song you turn out to have plays your file rather than saying
+  the fetch failed (#346).
+
 ## [2.0.7] - 2026-12-10
 
 ### Security
