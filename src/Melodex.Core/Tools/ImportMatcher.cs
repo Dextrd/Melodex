@@ -75,18 +75,21 @@ public sealed class ImportMatcher(MelodexDbContext db, CatalogueService catalogu
         var indexes = await catalogue.IndexesAsync(ct);
         for (var i = 0; i < indexes.Count && !hits.Any(h => h.Score >= Sure); i++)
         {
-            IndexSearchResults results;
+            IReadOnlyList<IndexTrack> found;
             try
             {
-                results = await indexes[i].Plugin.SearchAsync(new IndexSearchQuery($"{line.Title} {line.Artist}".Trim(), new HashSet<SearchKind> { SearchKind.Track }, SearchSize,
-                    new IndexSearchFields(line.Title, line.Artist, line.Album)), ct);
+                found = await SearchTracksAsync(indexes[i].Plugin, line, line.Artist, ct);
+                // An artist named another way than the catalogue's, as in romaji for 神山羊, finds none of their songs, or
+                // another artist's with the same title: the title alone finds theirs, and their other names tell it apart.
+                if (line.Artist is not null && !found.Any(hit => ArtistScore(line, hit) >= 0.5))
+                    found = [.. found, .. (await SearchTracksAsync(indexes[i].Plugin, line, null, ct)).Where(hit => !found.Any(f => f.Id == hit.Id))];
             }
             catch (Exception e) when (i > 0 && LibraryMatcher.IsUnavailable(e, ct))
             {
                 logger.LogDebug(e, "{Catalogue} didn't answer for {Title}", indexes[i].Instance.Name, line.Title);
                 continue;
             }
-            foreach (var hit in results.Tracks)
+            foreach (var hit in found)
             {
                 // A MusicBrainz ID the catalogue hadn't seen picks its recording out of the results.
                 var score = line.MusicBrainzId is { } mbid && hit.Id.Provider == Providers.MusicBrainz && string.Equals(hit.Id.Value, mbid, StringComparison.OrdinalIgnoreCase)
@@ -120,6 +123,10 @@ public sealed class ImportMatcher(MelodexDbContext db, CatalogueService catalogu
         }
         await SetAsync(line, first!.Value.Id, first.Value.Score, ct);
     }
+
+    private static async Task<IReadOnlyList<IndexTrack>> SearchTracksAsync(IIndexPlugin plugin, ImportLine line, string? artist, CancellationToken ct) =>
+        (await plugin.SearchAsync(new IndexSearchQuery($"{line.Title} {artist}".Trim(), new HashSet<SearchKind> { SearchKind.Track }, SearchSize,
+            new IndexSearchFields(line.Title, artist, line.Album)), ct)).Tracks;
 
     /// <summary>
     /// Matches a saved album: one you have some of, by its title and artist, or else the closest the catalogues have.
@@ -191,12 +198,13 @@ public sealed class ImportMatcher(MelodexDbContext db, CatalogueService catalogu
 
     /// <summary>
     /// How alike a song and a search hit are, from 0 to 1: the title counts most, then the artist, then the album. A
-    /// length well out, a title that isn't close, or another artist keeps it below sure.
+    /// length well out or a title that isn't close keeps it below sure; another artist keeps it well below, as a song
+    /// sharing only its title isn't the song.
     /// </summary>
     public static double Score(ImportLine line, IndexTrack hit)
     {
         var title = TextMatch.Similarity(TextMatch.NormaliseTitle(line.Title), TextMatch.NormaliseTitle(hit.Title));
-        var artist = line.Artist is null ? 0.5 : TextMatch.ArtistSimilarity(line.Artist, hit.ArtistCredit);
+        var artist = ArtistScore(line, hit);
         var album = line.Album is null || hit.Album is null ? 0.5 : TextMatch.Similarity(TextMatch.NormaliseAlbum(line.Album), TextMatch.NormaliseAlbum(hit.Album.Title));
         var score = 0.6 * title + 0.3 * artist + 0.1 * album;
         if (line.DurationSeconds is { } length && hit.Duration is { } duration)
@@ -210,9 +218,13 @@ public sealed class ImportMatcher(MelodexDbContext db, CatalogueService catalogu
         if (title < 0.8)
             score = Math.Min(score, 0.6);
         if (artist < 0.5)
-            score = Math.Min(score, 0.6);
+            score = Math.Min(score, 0.4);
         return Math.Round(score, 3);
     }
+
+    // The artist by their credit or any other name the catalogue gave; a song with no artist is half way.
+    private static double ArtistScore(ImportLine line, IndexTrack hit) =>
+        line.Artist is null ? 0.5 : TextMatch.ArtistSimilarity(line.Artist, hit.ArtistCredit, hit.Artist.OtherNames);
 
     private static IEnumerable<ProviderId> Ids(ImportLine line)
     {

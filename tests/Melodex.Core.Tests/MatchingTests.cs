@@ -70,6 +70,17 @@ public class TextMatchTests
     public void An_artist_in_a_tag_of_several_fits_a_credit(string tag, string credit) =>
         Assert.Equal(1, TextMatch.ArtistSimilarity(tag, credit), 3);
 
+    [Theory]
+    [InlineData("Yoh kamiyama", "神山羊", "Kamiyama, Yoh")]
+    [InlineData("Yoh kamiyama", "神山羊", "Yoh Kamiyama")]
+    [InlineData("Fujifabric", "フジファブリック", "Fujifabric")]
+    [InlineData("Beatles; Someone Else", "ビートルズ", "Beatles, The")]
+    public void An_artist_named_another_way_fits_by_their_other_names(string named, string credit, string other)
+    {
+        Assert.True(TextMatch.ArtistSimilarity(named, credit) < 0.5);
+        Assert.Equal(1, TextMatch.ArtistSimilarity(named, credit, [other]), 3);
+    }
+
     [Fact]
     public void Different_artists_stay_apart() =>
         Assert.True(TextMatch.ArtistSimilarity("The Covering Music; Jake Spencer", "Grant Gustin") < 0.5);
