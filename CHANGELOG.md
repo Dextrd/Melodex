@@ -28,6 +28,9 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 - A song on a compilation Melodex hasn't loaded yet is no longer called albumless. Before saying a song can't be
   replaced, Melodex looks up the albums it's on, so it can be replaced from Review → Seems lossy and from its song
   page, and new files that seem lossy have theirs looked up when they're checked (#327).
+- Adding a Listen now song whose copy is below its quality cutoff looks for a better copy first, as an upgrade would,
+  and files that if it finds one; otherwise it keeps the Listen now copy as before. The song plays meanwhile, and a copy
+  that already reaches the cutoff is still kept straight away (#270).
 
 ## [2.0.7] - 2026-12-10
 
