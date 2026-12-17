@@ -8,6 +8,23 @@ public static class Format
     public static string Duration(double? seconds) =>
         seconds is { } s ? TimeSpan.FromSeconds(s).ToString(s >= 3600 ? @"h\:mm\:ss" : @"m\:ss") : "";
 
+    /// <summary>
+    /// A total length in words, in two parts, larger first: "42 mins, 7 seconds", "37 hours, 49 mins", "5 days, 4 hours".
+    /// For a playlist's or the queue's length, not a song's own.
+    /// </summary>
+    public static string Total(double seconds)
+    {
+        var total = (long)Math.Round(Math.Max(0, seconds));
+        long days = total / 86400, hours = total / 3600, mins = total / 60;
+        return total switch
+        {
+            < 60 => Plural(total, "second"),
+            < 3600 => $"{Plural(mins, "min")}, {Plural(total % 60, "second")}",
+            <= 3 * 86400 => $"{Plural(hours, "hour")}, {Plural(mins % 60, "min")}",
+            _ => $"{Plural(days, "day")}, {Plural(hours % 24, "hour")}",
+        };
+    }
+
     /// <summary>A list's items with their places in it, for a <c>Virtualize</c>, which draws only some of them.</summary>
     public static List<(T Item, int Index)> Indexed<T>(IReadOnlyList<T> items) => items.Select((item, i) => (item, i)).ToList();
 
@@ -151,5 +168,5 @@ public static class Format
         : minutes % 60 == 0 ? Plural(minutes / 60, "hour")
         : Plural(minutes, "minute");
 
-    private static string Plural(int n, string unit) => n == 1 ? $"1 {unit}" : $"{n} {unit}s";
+    private static string Plural(long n, string unit) => n == 1 ? $"1 {unit}" : $"{n} {unit}s";
 }

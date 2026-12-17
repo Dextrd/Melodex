@@ -23,7 +23,7 @@ else
     var keepable = Keepable();
     <div class="toolbar">
         <span class="muted">
-            @Player.Left @(Player.Left == 1 ? "song" : "songs") to go · @Format.Duration(left)@if (Player.Played > 0) { <span> · @Player.Played played</span> }
+            @Player.Left @(Player.Left == 1 ? "song" : "songs") to go · @Format.Total(left)@if (Player.Played > 0) { <span> · @Player.Played played</span> }
         </span>
         <span class="spacer"></span>
         <IconButton Icon="shuffle" On="Player.Shuffle" Title="@(Player.Shuffle ? "Shuffled: click to put it back in order" : "Shuffle what's still to play")"
