@@ -11,6 +11,8 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
   (#299).
 - The list of sections down the left of Settings scrolls without a plain grey scrollbar when it doesn't fit, and stays
   where it is at the bottom of a long page rather than being pushed up (#297).
+- Playlists over a day long show their whole length again, rather than leaving out the days. Playlist and queue
+  lengths now read in words, larger part first: "42 mins, 7 seconds", "37 hours, 49 mins" or "5 days, 4 hours" (#334).
 
 ## [2.0.7] - 2026-12-10
 
