@@ -6,6 +6,22 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ### Fixed
 
+- Errors on Settings → Log show in full again, across the whole width, rather than cut off after a few words (#296).
+- The notice after adding something to your wishlist opens the Wishlist again, rather than a page that isn't found
+  (#299).
+- The list of sections down the left of Settings scrolls without a plain grey scrollbar when it doesn't fit, and stays
+  where it is at the bottom of a long page rather than being pushed up (#297).
+- Playlists over a day long show their whole length again, rather than leaving out the days. Playlist and queue
+  lengths now read in words, larger part first: "42 mins, 7 seconds", "37 hours, 49 mins" or "5 days, 4 hours" (#334).
+- In the full-screen player, the visualiser has more room between it and the cover, rather than its bars reaching up
+  close to the art (#306).
+- Listen now's "Fetching to listen…" and "Ready to listen" notifications show the album art once it's in, and the
+  usual placeholder for a song with none, rather than a missing image (#322).
+- The Play or Listen now button at the top of a song, album or artist page keeps its icon and label while its song
+  plays, lit by a ring inside its edge rather than going blank (#344).
+- A song's page catches up once the song reaches the library, even if the app was in the background meanwhile: it
+  shows Play instead of Listen now, and Listen now on a song you turn out to have plays your file rather than saying
+  the fetch failed (#346).
 - A song you fetch or listen to is filed under its artist's own release rather than a Various Artists compilation
   it's also on, so it shows on the artist's page. When only a compilation with the song is known, the artist's own
   albums are looked up first, and searching for a song shows the artist's own release before a compilation (#345).
