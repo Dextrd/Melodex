@@ -18,7 +18,8 @@ namespace Melodex.Core.Tests;
 
 /// <summary>
 /// A song found by searching is saved with its album but not the album's editions (#301): fetching or listening to it
-/// loads the albums it's on first, the artist's own before a compilation, rather than failing at once.
+/// loads the albums it's on first, the artist's own before a compilation, rather than failing at once. A song known only
+/// on a compilation has the artist's own albums looked for first, too (#345).
 /// </summary>
 public sealed class TrackPlacementTests : IDisposable
 {
@@ -98,6 +99,35 @@ public sealed class TrackPlacementTests : IDisposable
     }
 
     [Fact]
+    public async Task A_song_known_only_on_a_compilation_is_placed_on_the_artists_own_album()
+    {
+        var (song, album) = await SeedAsync(YouAndMeSong);
+        var soundtrack = await SeedSoundtrackAsync(song);
+
+        using var scope = _factory.Services.CreateScope();
+        var planner = scope.ServiceProvider.GetRequiredService<RequestPlanner>();
+        Assert.Equal(soundtrack, await planner.ChooseEditionForTrackAsync(song, default));
+
+        var edition = await planner.PlaceTrackAsync(song, default);
+
+        var db = scope.ServiceProvider.GetRequiredService<MelodexDbContext>();
+        Assert.Equal(album, (await db.Editions.FindAsync(edition))!.AlbumId);
+        // Once both are known, the band's own album wins over the earlier soundtrack without asking again.
+        Assert.Equal(edition, await planner.ChooseEditionForTrackAsync(song, default));
+        Assert.DoesNotContain(_musicBrainz.Asked, r => r.Contains(NinetiesHits));
+    }
+
+    [Fact]
+    public async Task A_song_only_on_a_compilation_stays_on_it()
+    {
+        var (song, _) = await SeedAsync(Lonely);
+        var soundtrack = await SeedSoundtrackAsync(song);
+
+        using var scope = _factory.Services.CreateScope();
+        Assert.Equal(soundtrack, await scope.ServiceProvider.GetRequiredService<RequestPlanner>().PlaceTrackAsync(song, default));
+    }
+
+    [Fact]
     public async Task Cancelling_stops_loading_the_songs_albums()
     {
         var (song, _) = await SeedAsync(YouAndMeSong);
@@ -127,6 +157,23 @@ public sealed class TrackPlacementTests : IDisposable
             new ProviderIdMapping { EntityKind = EntityKind.Album, EntityId = album.Id, Provider = Providers.MusicBrainz, Value = BeAGirl });
         await db.SaveChangesAsync();
         return (song.Id, album.Id);
+    }
+
+    /// <summary>
+    /// A Various Artists soundtrack with the song on it, already in the catalogue, as a search or another song brings it
+    /// in: released before the band's own album, and with no "Compilation" type to give it away.
+    /// </summary>
+    private async Task<Guid> SeedSoundtrackAsync(Guid song)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<MelodexDbContext>();
+        var various = new Artist { Name = "Various Artists" };
+        var album = new Album { Artist = various, Title = "Film Songs", ArtistCredit = "Various Artists", Type = AlbumType.Album };
+        var edition = new Edition { Album = album, Title = "Film Songs", Status = "Official", ReleaseDate = "1990-01-01", TrackCount = 1 };
+        edition.Tracks.Add(new EditionTrack { TrackId = song, Disc = 1, Position = 1, Number = "1", Title = "You & Me Song" });
+        db.AddRange(various, album, edition);
+        await db.SaveChangesAsync();
+        return edition.Id;
     }
 
     /// <summary>
@@ -201,5 +248,63 @@ public sealed class TrackPlacementTests : IDisposable
                     },
                 },
         };
+    }
+}
+
+/// <summary>A song found by searching MusicBrainz shows the album it's best known from (#345).</summary>
+public sealed class BestKnownAlbumTests
+{
+    private const string AmericanAuthors = "1f6b5c0a-6a35-4e0b-9a63-6a1d0a0a0a01";
+    private const string VariousArtists = "89ad4ac3-39f7-470e-963a-56509c546377";
+    private const string OwnSingle = "1f6b5c0a-6a35-4e0b-9a63-6a1d0a0a0b01";
+
+    [Fact]
+    public async Task The_artists_own_single_beats_a_various_artists_album()
+    {
+        using var http = new HttpClient(new SearchStandIn());
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("MelodexTests/1.0");
+        var index = new Melodex.Plugins.MusicBrainz.MusicBrainzIndex(new Melodex.Contracts.Plugins.PluginContext
+        {
+            Settings = JsonDocument.Parse("{}").RootElement,
+            HttpClient = http,
+            LoggerFactory = Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance,
+            DataDirectory = Path.GetTempPath(),
+        });
+
+        var found = await index.SearchAsync(new Melodex.Contracts.Plugins.Index.IndexSearchQuery("Best Day of My Life", new HashSet<Melodex.Contracts.Plugins.Index.SearchKind> { Melodex.Contracts.Plugins.Index.SearchKind.Track }), default);
+
+        var album = Assert.Single(found.Tracks).Album;
+        Assert.Equal(OwnSingle, album?.Id.Value);
+        Assert.Equal("American Authors", album?.ArtistCredit);
+    }
+
+    /// <summary>
+    /// MusicBrainz's search, finding the song on an earlier Various Artists album with no "Compilation" type, and on the
+    /// band's own single. Search leaves out a release's artist when it's the recording's.
+    /// </summary>
+    private sealed class SearchStandIn : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            const string band = $$$"""[{"name": "American Authors", "joinphrase": "", "artist": {"id": "{{{AmericanAuthors}}}", "name": "American Authors", "sort-name": "American Authors"}}]""";
+            const string various = $$$"""[{"name": "Various Artists", "joinphrase": "", "artist": {"id": "{{{VariousArtists}}}", "name": "Various Artists", "sort-name": "Various Artists"}}]""";
+            var body = request.RequestUri!.AbsolutePath == "/ws/2/recording/" || request.RequestUri.AbsolutePath == "/ws/2/recording"
+                ? $$$"""
+                    {"created": "2026-12-16T00:00:00.000Z", "count": 1, "offset": 0, "recordings": [{
+                      "id": "1f6b5c0a-6a35-4e0b-9a63-6a1d0a0a0c01", "score": 100, "title": "Best Day of My Life", "length": 194000,
+                      "artist-credit": {{{band}}},
+                      "releases": [
+                        {"id": "1f6b5c0a-6a35-4e0b-9a63-6a1d0a0a0d01", "title": "Summer Hits", "status": "Official", "date": "2013-01-01",
+                         "artist-credit": {{{various}}},
+                         "release-group": {"id": "1f6b5c0a-6a35-4e0b-9a63-6a1d0a0a0b02", "title": "Summer Hits", "primary-type": "Album", "secondary-types": []}},
+                        {"id": "1f6b5c0a-6a35-4e0b-9a63-6a1d0a0a0d02", "title": "Best Day of My Life", "status": "Official", "date": "2013-03-19",
+                         "release-group": {"id": "{{{OwnSingle}}}", "title": "Best Day of My Life", "primary-type": "Single"}}
+                      ]}]}
+                    """
+                : null;
+            return Task.FromResult(body is null
+                ? new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("""{"error": "Not Found"}""") }
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") });
+        }
     }
 }

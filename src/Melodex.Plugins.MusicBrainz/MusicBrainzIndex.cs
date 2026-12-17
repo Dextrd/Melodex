@@ -271,10 +271,20 @@ public sealed class MusicBrainzIndex : IIndexPlugin, IIsrcLookup, IRecordingAlbu
         string.IsNullOrEmpty(artist.Disambiguation) ? null : artist.Disambiguation,
         artist.Country);
 
-    private static ArtistRef PrimaryArtist(IReadOnlyList<INameCredit>? credits) =>
-        credits is [{ Artist: { } artist } first, ..]
-            ? new ArtistRef(Mbid(artist.Id), first.Name ?? artist.Name ?? "")
-            : new ArtistRef(new ProviderId(Providers.MusicBrainz, ""), "");
+    private static ArtistRef PrimaryArtist(IReadOnlyList<INameCredit>? credits)
+    {
+        if (credits is not [{ Artist: { } artist } first, ..])
+            return new ArtistRef(new ProviderId(Providers.MusicBrainz, ""), "");
+        var name = first.Name ?? artist.Name ?? "";
+        // Searches give the artist's sort name and aliases, so a song listed under one, as in another script, matches.
+        var others = new[] { artist.Name, artist.SortName }
+            .Concat(artist.Aliases?.SelectMany(a => new[] { a.Name, a.SortName }) ?? [])
+            .OfType<string>()
+            .Where(n => n.Trim().Length > 0 && n != name)
+            .Distinct()
+            .ToList();
+        return new ArtistRef(Mbid(artist.Id), name, others.Count > 0 ? others : null);
+    }
 
     private static string Credit(IReadOnlyList<INameCredit>? credits) =>
         credits is null ? "" : string.Concat(credits.Select(c => (c.Name ?? c.Artist?.Name) + c.JoinPhrase));
@@ -322,15 +332,22 @@ public sealed class MusicBrainzIndex : IIndexPlugin, IIsrcLookup, IRecordingAlbu
 
     /// <summary>
     /// Of the releases a search lists for a recording, the album it's best known from: an official release before
-    /// others, an album before EPs and singles, a studio album before compilations and live albums, then the earliest.
+    /// others, the recording's own artist's before Various Artists' or anyone else's, a studio release before
+    /// compilations and live albums, an album before EPs and singles, then the earliest.
     /// </summary>
     private static IndexAlbum? BestKnownAlbum(IRecording recording)
     {
         var releases = recording.Releases?.Where(r => r.ReleaseGroup is not null).ToList() ?? [];
+        // Search results leave out a release's artist when it's the recording's.
+        IReadOnlyList<INameCredit>? CreditOf(IRelease r) =>
+            new[] { r.ArtistCredit, r.ReleaseGroup!.ArtistCredit, recording.ArtistCredit }.FirstOrDefault(c => c is { Count: > 0 });
+        var artist = PrimaryArtist(recording.ArtistCredit).Id;
+        bool Own(IRelease r) => PrimaryArtist(CreditOf(r)).Id == artist;
         var best = releases
             .OrderBy(r => string.Equals(r.Status, "Official", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
-            .ThenBy(r => MapType(r.ReleaseGroup!.PrimaryType) switch { AlbumType.Album => 0, AlbumType.Ep => 1, AlbumType.Single => 2, _ => 3 })
+            .ThenBy(r => Own(r) ? 0 : 1)
             .ThenBy(r => r.ReleaseGroup!.SecondaryTypes?.Count ?? 0)
+            .ThenBy(r => MapType(r.ReleaseGroup!.PrimaryType) switch { AlbumType.Album => 0, AlbumType.Ep => 1, AlbumType.Single => 2, _ => 3 })
             .ThenBy(r => Date(r.Date) ?? "9999", StringComparer.Ordinal)
             .FirstOrDefault();
         if (best is null)
@@ -338,8 +355,7 @@ public sealed class MusicBrainzIndex : IIndexPlugin, IIsrcLookup, IRecordingAlbu
 
         var group = best.ReleaseGroup!;
         var sameGroup = releases.Where(r => r.ReleaseGroup!.Id == group.Id).ToList();
-        // Search results leave out a release's artist when it's the recording's.
-        var credit = best.ArtistCredit ?? group.ArtistCredit ?? recording.ArtistCredit;
+        var credit = CreditOf(best);
         return MapAlbum(group, sameGroup.Any(r => string.Equals(r.Status, "Official", StringComparison.OrdinalIgnoreCase)) ? true : null) with
         {
             Artist = PrimaryArtist(credit),

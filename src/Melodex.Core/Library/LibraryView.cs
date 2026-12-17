@@ -591,12 +591,18 @@ public sealed partial class LibraryView(MelodexDbContext db, SettingsService set
                 albums.GetValueOrDefault(et.Edition.AlbumId)?.Status ?? AlbumStatus.Missing, albums.GetValueOrDefault(et.Edition.AlbumId)?.PartlyCovered == true,
                 albums.GetValueOrDefault(et.Edition.AlbumId)?.CoverUrl ?? CoverUrl(et.Edition.AlbumId, null)))
             .ToList();
-        // A cover chosen for the song itself, else its edition's.
+        // A cover chosen for the song itself; else its file's own art when the settings prefer it, as the song list shows;
+        // else its edition's, or its file's when it's on no album or no artwork plugin had a cover for it (#328).
+        var fileCover = files.FirstOrDefault() is { } own ? LocalMusic.CoverUrl(own.Id) : null;
+        var albumCover = files.FirstOrDefault(f => f.Edition is not null) is { Edition: { } edition }
+            ? (Url: CoverUrl(edition.AlbumId, edition.Id), Kind: EntityKind.Edition, Id: edition.Id)
+            : appearances.FirstOrDefault() is { } first ? (Url: CoverUrl(first.AlbumId, null), Kind: EntityKind.Album, Id: first.AlbumId) : default;
         var cover = await db.Artwork.AnyAsync(a => a.EntityKind == EntityKind.Track && a.EntityId == id && a.Chosen, ct)
             ? $"api/v1/artwork/track/{id}"
-            : files.FirstOrDefault(f => f.Edition is not null) is { Edition: { } edition }
-            ? CoverUrl(edition.AlbumId, edition.Id)
-            : appearances.FirstOrDefault() is { } first ? CoverUrl(first.AlbumId, null) : null;
+            : fileCover is not null && (await settingsService.GetLibraryAsync(ct)).PreferFileCovers ? fileCover
+            : albumCover.Url is null ? fileCover
+            : fileCover is not null && await db.Artwork.AnyAsync(a => a.EntityKind == albumCover.Kind && a.EntityId == albumCover.Id && a.File == null, ct) ? fileCover
+            : albumCover.Url;
         return new TrackDetail(track.Id, track.Title, track.ArtistCredit, track.ArtistId, track.Artist.Name, track.Duration?.TotalSeconds, track.Ignored,
             ids, cover, appearances,
             files.Select(f => new TrackFile(f.Id, f.Path, f.Format, f.Duration?.TotalSeconds, f.Size, f.Edition?.AlbumId, f.EditionId,
