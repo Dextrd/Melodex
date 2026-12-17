@@ -25,6 +25,9 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 - A song you fetch or listen to is filed under its artist's own release rather than a Various Artists compilation
   it's also on, so it shows on the artist's page. When only a compilation with the song is known, the artist's own
   albums are looked up first, and searching for a song shows the artist's own release before a compilation (#345).
+- A song on a compilation Melodex hasn't loaded yet is no longer called albumless. Before saying a song can't be
+  replaced, Melodex looks up the albums it's on, so it can be replaced from Review → Seems lossy and from its song
+  page, and new files that seem lossy have theirs looked up when they're checked (#327).
 
 ## [2.0.7] - 2026-12-10
 

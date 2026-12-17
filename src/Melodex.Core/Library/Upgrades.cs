@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Melodex.Client;
 using Melodex.Contracts.Plugins.Connectors;
+using Melodex.Core.Catalogue;
 using Melodex.Core.Data;
 using Melodex.Core.Import;
 using Melodex.Core.Plugins;
@@ -16,6 +17,7 @@ namespace Melodex.Core.Library;
 /// </summary>
 public sealed class Upgrades(
     MelodexDbContext db,
+    CatalogueService catalogue,
     SettingsService settings,
     RequestSignal signal,
     ConnectorPlugins connectors,
@@ -43,6 +45,28 @@ public sealed class Upgrades(
     /// </summary>
     public static IQueryable<Guid> Unplaced(MelodexDbContext db, IQueryable<LibraryFile> files) =>
         files.Where(f => f.EditionId == null && f.TrackId != null && !db.EditionTracks.Any(et => et.TrackId == f.TrackId)).Select(f => f.Id);
+
+    /// <summary>
+    /// Before the files among these are called <see cref="Unplaced"/>, loads the albums their songs are on, as a song found
+    /// by searching has them loaded before it's fetched (#301): a compilation track matched by its recording is on an
+    /// album the catalogue just hasn't loaded yet (#327). A catalogue that isn't answering leaves them as they are.
+    /// </summary>
+    public static async Task LoadAlbumsOfUnplacedAsync(MelodexDbContext db, CatalogueService catalogue, IQueryable<LibraryFile> files, CancellationToken ct)
+    {
+        var unplaced = Unplaced(db, files);
+        var tracks = await db.LibraryFiles.Where(f => unplaced.Contains(f.Id)).Select(f => f.TrackId!.Value).Distinct().ToListAsync(ct);
+        foreach (var track in tracks)
+        {
+            try
+            {
+                await catalogue.LoadAlbumsOfTrackAsync(track, ct);
+            }
+            catch (Exception e) when (LibraryMatcher.IsUnavailable(e, ct))
+            {
+                return;
+            }
+        }
+    }
 
     /// <summary>A matched file that's below its cutoff, and where its quality stands in the profile (higher is worse).</summary>
     /// <param name="Cutoff">The cutoff that applies to it: its song's, album's or artist's own, or null for the main profile's.</param>
@@ -97,6 +121,9 @@ public sealed class Upgrades(
                                                  && (r.UpgradesFileId != null && ids.Contains(r.UpgradesFileId.Value)
                                                      || r.TargetKind == EntityKind.Track && tracks.Contains(r.TargetId)))
             .Select(r => new { r.UpgradesFileId, r.TargetId }).ToListAsync(ct));
+        // One song asked for by hand has its albums looked for; a whole run doesn't ask the catalogue again and again.
+        if (scope.Kind == FormatScopeKind.Track)
+            await LoadAlbumsOfUnplacedAsync(db, catalogue, db.LibraryFiles.Where(f => ids.Contains(f.Id)), ct);
         var unplaced = (await Unplaced(db, db.LibraryFiles.Where(f => ids.Contains(f.Id))).ToListAsync(ct)).ToHashSet();
         var looked = await db.Requests.Where(r => r.UpgradesFileId != null && ids.Contains(r.UpgradesFileId.Value))
             .GroupBy(r => r.UpgradesFileId!.Value).Select(g => new { g.Key, Last = g.Max(r => r.CreatedAt) })
@@ -148,6 +175,7 @@ public sealed class Upgrades(
         if (await db.Requests.FirstOrDefaultAsync(r => r.Mode == RequestMode.Permanent && !RequestService.Finished.Contains(r.Status)
                                                        && (r.UpgradesFileId == fileId || r.TargetKind == EntityKind.Track && r.TargetId == trackId), ct) is { } going)
             return going;
+        await LoadAlbumsOfUnplacedAsync(db, catalogue, db.LibraryFiles.Where(f => f.Id == fileId), ct);
         if (await Unplaced(db, db.LibraryFiles.Where(f => f.Id == fileId)).AnyAsync(ct))
             throw new CantReplaceException(NowhereToGo);
         var title = await db.Tracks.Where(t => t.Id == trackId).Select(t => t.Title + " · " + t.ArtistCredit).FirstOrDefaultAsync(ct);

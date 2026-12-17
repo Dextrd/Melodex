@@ -355,7 +355,7 @@ else
                     <div class="label">Seems to be</div>
                     <div class="small"><QualityBadge Quality="file.Quality" Dot="true" /> @file.Quality.Label</div>
                     <div class="muted small">@file.Quality.Details</div>
-                    @if (file.Unplaced) { <div class="muted small">It's on no album in the catalogue, so a better copy has nowhere to go.</div> }
+                    @if (file.Unplaced) { <div class="muted small">It's on no album in the catalogue yet. Replace looks for the albums it's on first.</div> }
                 </div>
                 <div class="review-actions">
                     @if (Auth.May(UserPermissions.Review))
@@ -372,7 +372,7 @@ else
                         }
                         else
                         {
-                            <IconButton Icon="quality" Title="@(file.TrackId is null ? "It can't be replaced until it's matched" : file.Unplaced ? "It can't be replaced: it's on no album in the catalogue" : "Replace: look for a better copy, as an upgrade")"
+                            <IconButton Icon="quality" Title="@(file.TrackId is null ? "It can't be replaced until it's matched" : file.Unplaced ? "Replace: look for the albums it's on, then for a better copy" : "Replace: look for a better copy, as an upgrade")"
                                         Disabled="@(_busy || !Replaceable(file))" OnClick="() => ReplaceAsync([file], all: false)" />
                         }
                     }
@@ -700,8 +700,8 @@ else
 
     private Task ReplaceShownAsync() => ReplaceAsync(VisibleSuspects.ToList(), all: true);
 
-    // Matched, not being replaced already, and on an album a better copy can go to.
-    private bool Replaceable(SuspectFile file) => file.TrackId is not null && !file.Unplaced && Replacing(file) is null;
+    // Matched and not being replaced already. One on no album the catalogue has yet has the albums it's on looked for first (#327).
+    private bool Replaceable(SuspectFile file) => file.TrackId is not null && Replacing(file) is null;
 
     // Where a file's Replace button goes while a better copy is being looked for: that fetch in Activity. Null when none is.
     private string? Replacing(SuspectFile file)
@@ -723,18 +723,21 @@ else
             // Only the upgrades this starts get the notification when they're finished.
             var (error, asked) = await Tracker.WatchNewAsync(async () =>
             {
+                string? nowhere = null;
                 foreach (var file in wanted)
                 {
                     try
                     {
-                        await Api.SearchUpgradesAsync(new FormatScope(FormatScopeKind.Track, file.TrackId));
+                        if ((await Api.SearchUpgradesAsync(new FormatScope(FormatScopeKind.Track, file.TrackId))).Unplaced > 0)
+                            nowhere = all ? "Some are on no album in the catalogue, so a better copy has nowhere to go"
+                                : "It's on no album in the catalogue, so a better copy has nowhere to go";
                     }
                     catch (Exception e) when (e is HttpRequestException or MelodexApiException)
                     {
                         return e.Message;
                     }
                 }
-                return null;
+                return nowhere;
             }, r => r.Upgrade && wanted.Any(f => f.TrackId == r.TargetId));
             var key = all ? "replace:shown" : $"replace:{wanted[0].Id}";
             if (asked.Count > 0)
