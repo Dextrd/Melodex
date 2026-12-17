@@ -1482,15 +1482,17 @@ svg.flip { transform: scaleY(-1); }
 .settings-page { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: 1.5rem; align-items: start; }
 .settings-nav {
     display: flex; flex-direction: column; gap: .15rem; position: sticky; top: 4.5rem;
-    /* No taller than the window has room for below the top bar, and above the player when it's showing, so a list that
-       doesn't fit scrolls by itself rather than having its last tabs cut off until the page's end (#279). */
-    max-height: calc(100dvh - 5.5rem - var(--player-room, 0rem)); overflow-y: auto; overscroll-behavior: contain;
-    scrollbar-width: thin;
+    /* No taller than the window has room for below the top bar, and above the page's bottom padding and the player when
+       it's showing, so a list that doesn't fit scrolls by itself rather than having its last tabs cut off until the
+       page's end (#279), and the page's end doesn't push it up (#297). It scrolls without a scrollbar, as tabs do. */
+    max-height: calc(100dvh - 8.5rem - var(--player-room, 0rem)); overflow-y: auto; overscroll-behavior: contain;
+    scrollbar-width: none;
 }
+.settings-nav::-webkit-scrollbar { display: none; }
 body:has(.player-space) { --player-room: 5.75rem; }
 /* On a computer the page scrolls in its own box below the top bar, so the top bar's height comes off as well. */
 @media (hover: hover) and (pointer: fine) {
-    .settings-nav { max-height: calc(100dvh - 9rem - var(--player-room, 0rem)); }
+    .settings-nav { max-height: calc(100dvh - 12rem - var(--player-room, 0rem)); }
 }
 .settings-nav a { padding: .45rem .75rem; border-radius: 6px; color: var(--muted); text-decoration: none; }
 .settings-nav a:hover { background: var(--surface); color: var(--text); }

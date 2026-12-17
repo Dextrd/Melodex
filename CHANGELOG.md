@@ -9,6 +9,8 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 - Errors on Settings → Log show in full again, across the whole width, rather than cut off after a few words (#296).
 - The notice after adding something to your wishlist opens the Wishlist again, rather than a page that isn't found
   (#299).
+- The list of sections down the left of Settings scrolls without a plain grey scrollbar when it doesn't fit, and stays
+  where it is at the bottom of a long page rather than being pushed up (#297).
 
 ## [2.0.7] - 2026-12-10
 
