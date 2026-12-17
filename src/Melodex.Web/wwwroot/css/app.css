@@ -413,6 +413,8 @@ p.error { max-width: none; white-space: normal; }
 .log-entry.warning { border-left-color: var(--partial); background: var(--partial-bg); }
 .log-entry.warning .log-message { color: var(--partial); }
 .log-entry.error { border-left-color: var(--missing); background: var(--missing-bg); }
+/* An error row also matches the short-error style above; undo it so the row spans the width and wraps like the others. */
+.log-entry.error { max-width: none; overflow: visible; white-space: normal; color: inherit; }
 .log-entry.error .log-message { color: var(--missing); }
 .log-entry.success { border-left-color: var(--owned); background: var(--owned-bg); }
 .log-entry.success .log-message { color: var(--owned); }
@@ -970,7 +972,8 @@ button.icon.play .spinner { margin: 0; vertical-align: middle; }
 .np-main { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .9rem; min-height: 0; }
 .np-art { width: min(28rem, 100%, 48vh); }
 .np-art .cover { border: none; border-radius: 10px; box-shadow: 0 24px 60px rgb(0 0 0 / .45); }
-.np-visualiser { display: block; width: min(30rem, 100%); height: 3.5rem; margin-top: -.4rem; color: var(--accent); opacity: .85; }
+/* More room above than the column's gap: the cover's shadow and the tallest bars make an even gap look tight (#306). */
+.np-visualiser { display: block; width: min(30rem, 100%); height: 3.5rem; margin-top: .6rem; color: var(--accent); opacity: .85; }
 .np-info { width: min(30rem, 100%); min-width: 0; }
 .np-title { font-size: 1.6rem; font-weight: 700; line-height: 1.25; }
 .np-seek { width: min(30rem, 100%); }
@@ -1485,15 +1488,17 @@ svg.flip { transform: scaleY(-1); }
 .settings-page { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: 1.5rem; align-items: start; }
 .settings-nav {
     display: flex; flex-direction: column; gap: .15rem; position: sticky; top: 4.5rem;
-    /* No taller than the window has room for below the top bar, and above the player when it's showing, so a list that
-       doesn't fit scrolls by itself rather than having its last tabs cut off until the page's end (#279). */
-    max-height: calc(100dvh - 5.5rem - var(--player-room, 0rem)); overflow-y: auto; overscroll-behavior: contain;
-    scrollbar-width: thin;
+    /* No taller than the window has room for below the top bar, and above the page's bottom padding and the player when
+       it's showing, so a list that doesn't fit scrolls by itself rather than having its last tabs cut off until the
+       page's end (#279), and the page's end doesn't push it up (#297). It scrolls without a scrollbar, as tabs do. */
+    max-height: calc(100dvh - 8.5rem - var(--player-room, 0rem)); overflow-y: auto; overscroll-behavior: contain;
+    scrollbar-width: none;
 }
+.settings-nav::-webkit-scrollbar { display: none; }
 body:has(.player-space) { --player-room: 5.75rem; }
 /* On a computer the page scrolls in its own box below the top bar, so the top bar's height comes off as well. */
 @media (hover: hover) and (pointer: fine) {
-    .settings-nav { max-height: calc(100dvh - 9rem - var(--player-room, 0rem)); }
+    .settings-nav { max-height: calc(100dvh - 12rem - var(--player-room, 0rem)); }
 }
 .settings-nav a { padding: .45rem .75rem; border-radius: 6px; color: var(--muted); text-decoration: none; }
 .settings-nav a:hover { background: var(--surface); color: var(--text); }
@@ -2132,7 +2137,7 @@ body:has(.player) .toasts { bottom: 6.5rem; }
     color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .toast-glyph svg { width: 1.25rem; height: 1.25rem; }
 .toast.failed .toast-glyph { background: color-mix(in srgb, var(--missing) 14%, transparent); }
-.toast-art { width: 2.5rem; height: 2.5rem; border-radius: 6px; object-fit: cover; flex: none; }
+.toast-art { width: 2.5rem; flex: none; }
 .toast-body { display: flex; flex-direction: column; min-width: 0; flex: 1; color: var(--text); text-decoration: none; }
 a.toast-body:hover .toast-title { text-decoration: underline; }
 .toast-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
