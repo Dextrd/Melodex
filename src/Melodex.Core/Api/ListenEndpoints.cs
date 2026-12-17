@@ -25,13 +25,15 @@ public static class ListenEndpoints
                 }
                 catch (ListenNowException e)
                 {
-                    return Results.Problem(e.Message, statusCode: StatusCodes.Status409Conflict, title: "Nothing to listen to");
+                    // Code "owned": you have it, so play it from the library instead.
+                    return Results.Problem(e.Message, statusCode: StatusCodes.Status409Conflict, title: "Nothing to listen to",
+                        extensions: e.Code is { } code ? new Dictionary<string, object?> { ["code"] = code } : null);
                 }
             })
             .RequireScope(Scopes.Listen)
             .WithName("StartListening")
             .WithSummary("Fetch a track to listen to without adding it to the library, or an album's missing tracks in order. "
-                         + "A track already on its way or playable is returned as it is. Refused (409) for tracks you have.")
+                         + "A track already on its way or playable is returned as it is. Refused (409, with code \"owned\") for tracks you have.")
             .Produces<IReadOnlyList<ListenNowInfo>>(StatusCodes.Status202Accepted).Produces(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
 
         listen.MapGet("", (ListenNowService service, bool? all, CancellationToken ct) => service.ListAsync(all == true, ct))

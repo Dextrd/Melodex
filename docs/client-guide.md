@@ -153,8 +153,8 @@ POST /api/v1/listen
 ```
 
 This returns a list of listen-now items: one for a track, or one per missing track, in order, for
-`"kind": "album"`. A track you already have is refused with `409`: play it with `GET /tracks/{id}/play`, which gives a
-signed `streamUrl` for its file.
+`"kind": "album"`. A track you already have, or an album you have every track of, is refused with `409` and
+`"code": "owned"`: play it with `GET /tracks/{id}/play`, which gives a signed `streamUrl` for its file.
 
 Each item's `state`:
 

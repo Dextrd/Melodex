@@ -97,11 +97,13 @@ public sealed class ListenNowTests(RequestFixture fixture, ITestOutputHelper out
     }
 
     [TestLibraryFact]
-    public async Task Tracks_you_have_play_from_the_library_and_cant_be_listened_to()
+    public async Task Tracks_you_have_play_from_the_library_and_listening_says_you_have_them()
     {
         var owned = (await Api.GetLibraryTracksAsync()).First();
         var refused = await Assert.ThrowsAsync<MelodexApiException>(() => Api.StartListeningAsync(new StartListen(RequestKind.Track, owned.TrackId)));
         Assert.Equal(HttpStatusCode.Conflict, refused.Status);
+        // Said so a player can play the file instead, without reading the message (#346).
+        Assert.Equal(MelodexApiException.Owned, refused.Code);
 
         var play = (await Api.GetPlayInfoAsync(owned.TrackId))!;
         Assert.Equal(owned.FileId, play.FileId);

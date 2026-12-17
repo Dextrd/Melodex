@@ -19,6 +19,9 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
   usual placeholder for a song with none, rather than a missing image (#322).
 - The Play or Listen now button at the top of a song, album or artist page keeps its icon and label while its song
   plays, lit by a ring inside its edge rather than going blank (#344).
+- A song's page catches up once the song reaches the library, even if the app was in the background meanwhile: it
+  shows Play instead of Listen now, and Listen now on a song you turn out to have plays your file rather than saying
+  the fetch failed (#346).
 
 ## [2.0.7] - 2026-12-10
 

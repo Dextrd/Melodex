@@ -1297,10 +1297,12 @@ public sealed class MelodexClient(HttpClient http)
     {
         if (response.IsSuccessStatusCode)
             return;
-        string? message = null;
+        string? message = null, code = null;
         try
         {
             var problem = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(MelodexJson.Options, ct);
+            if (problem.TryGetProperty("code", out var given) && given.ValueKind == System.Text.Json.JsonValueKind.String)
+                code = given.GetString();
             if (problem.TryGetProperty("errors", out var errors) && errors.ValueKind == System.Text.Json.JsonValueKind.Object)
                 message = string.Join(" ", errors.EnumerateObject().SelectMany(e => e.Value.EnumerateArray().Select(v => v.GetString())));
             else if (problem.TryGetProperty("detail", out var detail))
@@ -1311,7 +1313,7 @@ public sealed class MelodexClient(HttpClient http)
         catch (System.Text.Json.JsonException)
         {
         }
-        throw new MelodexApiException(response.StatusCode, string.IsNullOrWhiteSpace(message) ? $"{(int)response.StatusCode} {response.ReasonPhrase}" : message);
+        throw new MelodexApiException(response.StatusCode, string.IsNullOrWhiteSpace(message) ? $"{(int)response.StatusCode} {response.ReasonPhrase}" : message, code);
     }
 
     private async Task<T?> GetOrNullAsync<T>(string url, CancellationToken ct)
@@ -1325,7 +1327,13 @@ public sealed class MelodexClient(HttpClient http)
 }
 
 /// <summary>The server refused a request, with its reason.</summary>
-public sealed class MelodexApiException(HttpStatusCode status, string message) : Exception(message)
+public sealed class MelodexApiException(HttpStatusCode status, string message, string? code = null) : Exception(message)
 {
+    /// <summary>The <see cref="Code"/> when Listen now is asked for something you already have.</summary>
+    public const string Owned = "owned";
+
     public HttpStatusCode Status { get; } = status;
+
+    /// <summary>The problem's <c>code</c>, where the server gives one, so programs needn't read the message.</summary>
+    public string? Code { get; } = code;
 }
