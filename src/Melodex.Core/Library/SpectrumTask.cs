@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Melodex.Client;
+using Melodex.Core.Catalogue;
 using Melodex.Core.Data;
 using Melodex.Core.Import;
 using Melodex.Core.Requests;
@@ -12,7 +13,7 @@ namespace Melodex.Core.Library;
 /// one's highs stop, and one that stops where a lossy encoder's do is suspect, so it counts as the quality it seems to
 /// be. Files are only read. Each is checked once, and again when it changes; a scan queues the new ones.
 /// </summary>
-public sealed class SpectrumTask(MelodexDbContext db, IImportWorker worker) : ITaskHandler
+public sealed class SpectrumTask(MelodexDbContext db, IImportWorker worker, CatalogueService catalogue) : ITaskHandler
 {
     public const string TaskKind = "library-spectrum";
     public const string Title = "Checking lossless files";
@@ -34,6 +35,7 @@ public sealed class SpectrumTask(MelodexDbContext db, IImportWorker worker) : IT
     {
         var todo = await Unchecked(db).OrderBy(f => f.Path).Select(f => f.Id).ToListAsync(ct);
         int done = 0, suspect = 0, unreadable = 0;
+        var suspects = new List<Guid>();
         progress.Report($"Checking lossless files: 0 of {todo.Count}");
         foreach (var batch in todo.Chunk(BatchSize))
         {
@@ -63,12 +65,22 @@ public sealed class SpectrumTask(MelodexDbContext db, IImportWorker worker) : IT
                 if (result.Error is not null)
                     unreadable++;
                 else if (file.Quality.Suspect)
+                {
                     suspect++;
+                    suspects.Add(file.Id);
+                }
             }
             // Saved even if it's cancelled now: they've been checked.
             await db.SaveChangesAsync(CancellationToken.None);
             done += batch.Length;
             progress.Report($"Checking lossless files: {done} of {todo.Count}, {suspect} seem lossy");
+        }
+        // Those that seem lossy and whose song is on no album the catalogue has loaded have its albums looked for, so
+        // Review doesn't say they can't be replaced when they can.
+        if (suspects.Count > 0)
+        {
+            db.ChangeTracker.Clear();
+            await Upgrades.LoadAlbumsOfUnplacedAsync(db, catalogue, db.LibraryFiles.Where(f => suspects.Contains(f.Id)), ct);
         }
         progress.Report($"Checked {LibraryMatcher.Plural(done, "lossless file", "lossless files")}: "
                         + (suspect == 0 ? "none seem lossy" : $"{suspect} seem lossy")

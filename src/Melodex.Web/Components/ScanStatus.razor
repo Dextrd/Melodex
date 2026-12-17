@@ -2,6 +2,7 @@
 @inject MelodexClient Api
 @inject AuthState Auth
 @inject TaskNotices Tasks
+@inject ServerEvents Events
 
 @*
     Shows the scan button, or what the running task is doing, with a menu of the other things done to the whole library:
@@ -104,7 +105,8 @@
 
     /// <summary>
     /// Raised every 15 seconds while a task runs and once when it finishes, so pages can reload: artists show up as
-    /// their files are matched, not only at the end of a long scan.
+    /// their files are matched, not only at the end of a long scan. Also raised when the server says the library changed,
+    /// once a burst of changes is over, and on reconnecting, to catch up on what was missed (#346).
     /// </summary>
     public static event Action? LibraryChanged;
 
@@ -121,10 +123,67 @@
     public static event Action? PreparingChanged;
 
     /// <summary>For other things that change the library, such as a request being filed.</summary>
-    public static void RaiseLibraryChanged() => LibraryChanged?.Invoke();
+    public static void RaiseLibraryChanged() => Raise();
+
+    private static DateTime _raisedAt;
+
+    private static void Raise()
+    {
+        _raisedAt = DateTime.UtcNow;
+        LibraryChanged?.Invoke();
+    }
+
+    // The server's library events come at most four times a second while it files a lot. Pages reload once they pause
+    // this long, or at least this often while they don't.
+    private static readonly TimeSpan Quiet = TimeSpan.FromSeconds(1.5), AtMost = TimeSpan.FromSeconds(10);
+    private Timer? _soon;
+    private DateTime? _pendingSince;
+    private DateTime _lastEvent;
+    private bool _connectedBefore;
+
+    private void OnEvent(string kind)
+    {
+        if (kind == "connected")
+        {
+            // The first time is the app opening, with every page loading anyway.
+            if (!_connectedBefore)
+            {
+                _connectedBefore = true;
+                return;
+            }
+            _ = InvokeAsync(RefreshAsync);
+            Soon(TimeSpan.Zero);
+        }
+        // While a task runs, the polls below reload pages as it goes.
+        else if (kind == "library" && _status?.CurrentTask is null)
+            Soon(Quiet);
+    }
+
+    private void Soon(TimeSpan wait)
+    {
+        var now = _lastEvent = DateTime.UtcNow;
+        _pendingSince ??= now;
+        if (now - _pendingSince >= AtMost)
+            wait = TimeSpan.Zero;
+        _soon ??= new Timer(_ => InvokeAsync(Pending));
+        _soon.Change(wait, Timeout.InfiniteTimeSpan);
+    }
+
+    private void Pending()
+    {
+        if (_pendingSince is null)
+            return;
+        _pendingSince = null;
+        // Unless something else, such as a request landing, had pages reload since the last change.
+        if (_raisedAt < _lastEvent)
+            Raise();
+    }
 
     protected override async Task OnInitializedAsync()
     {
+        Events.Received += OnEvent;
+        _connectedBefore = Events.Connected;
+        Events.EnsureStarted();
         await RefreshAsync();
         _timer = new Timer(_ => InvokeAsync(RefreshAsync), null, TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(3));
     }
@@ -149,11 +208,11 @@
             Preparing = _status.Preparing;
             PreparingChanged?.Invoke();
             if (!Preparing)
-                LibraryChanged?.Invoke();
+                Raise();
         }
         var running = _status?.CurrentTask is not null;
         if (_wasRunning && !running || running && ++_polls % 5 == 0)
-            LibraryChanged?.Invoke();
+            Raise();
         _wasRunning = running;
         StateHasChanged();
     }
@@ -174,5 +233,10 @@
         await RefreshAsync();
     }
 
-    public void Dispose() => _timer?.Dispose();
+    public void Dispose()
+    {
+        Events.Received -= OnEvent;
+        _timer?.Dispose();
+        _soon?.Dispose();
+    }
 }
