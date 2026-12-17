@@ -83,6 +83,31 @@ public static partial class TextMatch
         return best;
     }
 
+    /// <summary>
+    /// How alike an artist named and a catalogue's credit are, counting the artist's other names too: its sort name and
+    /// aliases, so "Yoh Kamiyama" fits 神山羊 and "Fujifabric" fits フジファブリック.
+    /// </summary>
+    public static double ArtistSimilarity(string named, string credit, IEnumerable<string>? otherNames)
+    {
+        var best = ArtistSimilarity(named, credit);
+        if (otherNames is null)
+            return best;
+        var whole = NormaliseArtist(named);
+        var parts = ArtistParts(named).ToList();
+        foreach (var other in otherNames)
+        {
+            // A sort name reads "Kamiyama, Yoh"; an alias with a comma in it may be a name all the same.
+            var names = other.Contains(',') ? new[] { NormaliseArtist(other), SortNameAsName(other) } : [NormaliseArtist(other)];
+            foreach (var name in names.Where(n => n.Length > 0))
+            {
+                best = Math.Max(best, Similarity(whole, name));
+                foreach (var part in parts)
+                    best = Math.Max(best, Similarity(part, name));
+            }
+        }
+        return best;
+    }
+
     private static IEnumerable<string> ArtistParts(string credit) =>
         ArtistSeparator().Split(credit).Select(p => Normalise(LeadingThe().Replace(p, ""))).Where(p => p.Length > 0);
 

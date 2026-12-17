@@ -34,6 +34,10 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 - A song's page shows its file's own cover art when **Use your files' cover art** is on, as the song list and
   playlists do; a cover chosen for the song itself still comes first. With it off, a song on no album, or whose album
   has no cover, shows its file's art rather than nothing (#328).
+- Imported songs match when the list names their artist another way from the catalogue, such as in romaji for an
+  artist the catalogue has in Japanese ("Yoh Kamiyama" for 神山羊, "Fujifabric" for フジファブリック): the artist's
+  other names count too. A song by a different artist that only shares the title is now suggested at no more than 40%,
+  rather than 60% (#326).
 
 ## [2.0.7] - 2026-12-10
 

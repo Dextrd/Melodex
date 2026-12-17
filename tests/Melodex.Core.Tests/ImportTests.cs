@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Melodex.Client;
+using Melodex.Contracts.Catalogue;
 using Melodex.Core.Plugins;
 using Melodex.Core.Tests.Support;
 using Melodex.Core.Tools;
@@ -181,6 +182,25 @@ public sealed class ImportTests : IDisposable
         var waiting = Assert.Single(await _api.GetUnmatchedImportSongsAsync());
         Assert.Equal(unsure.Match!.TrackId, waiting.Suggestion!.TrackId);
         Assert.Equal(unsure.Confidence, waiting.Confidence);
+    }
+
+    [Fact]
+    public void A_song_by_an_artist_named_another_way_is_sure_and_another_artist_with_its_title_is_far_off()
+    {
+        var line = new Melodex.Core.Data.ImportLine { Title = "色香水", Artist = "Yoh kamiyama", Album = "色香水" };
+        var theirs = Track("神山羊", "色香水", ["Kamiyama, Yoh", "Yoh Kamiyama"]);
+        var another = Track("明透", "サンライトLIVE 3", ["asu", "ASU"]);
+
+        Assert.True(ImportMatcher.Score(line, theirs) >= ImportMatcher.Sure);
+        Assert.True(ImportMatcher.Score(line, another) <= 0.4);
+        Assert.True(ImportMatcher.Score(line, another) < ImportMatcher.Close);
+
+        static IndexTrack Track(string artist, string album, string[] otherNames)
+        {
+            var credit = new ArtistRef(new ProviderId(Providers.MusicBrainz, artist), artist, otherNames);
+            return new IndexTrack(new ProviderId(Providers.MusicBrainz, Guid.NewGuid().ToString()), "色香水", credit, artist, null, [],
+                Album: new IndexAlbum(new ProviderId(Providers.MusicBrainz, album), album, credit, artist, AlbumType.Album, []));
+        }
     }
 
     // ---- Services' exports ----

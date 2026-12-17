@@ -271,10 +271,20 @@ public sealed class MusicBrainzIndex : IIndexPlugin, IIsrcLookup, IRecordingAlbu
         string.IsNullOrEmpty(artist.Disambiguation) ? null : artist.Disambiguation,
         artist.Country);
 
-    private static ArtistRef PrimaryArtist(IReadOnlyList<INameCredit>? credits) =>
-        credits is [{ Artist: { } artist } first, ..]
-            ? new ArtistRef(Mbid(artist.Id), first.Name ?? artist.Name ?? "")
-            : new ArtistRef(new ProviderId(Providers.MusicBrainz, ""), "");
+    private static ArtistRef PrimaryArtist(IReadOnlyList<INameCredit>? credits)
+    {
+        if (credits is not [{ Artist: { } artist } first, ..])
+            return new ArtistRef(new ProviderId(Providers.MusicBrainz, ""), "");
+        var name = first.Name ?? artist.Name ?? "";
+        // Searches give the artist's sort name and aliases, so a song listed under one, as in another script, matches.
+        var others = new[] { artist.Name, artist.SortName }
+            .Concat(artist.Aliases?.SelectMany(a => new[] { a.Name, a.SortName }) ?? [])
+            .OfType<string>()
+            .Where(n => n.Trim().Length > 0 && n != name)
+            .Distinct()
+            .ToList();
+        return new ArtistRef(Mbid(artist.Id), name, others.Count > 0 ? others : null);
+    }
 
     private static string Credit(IReadOnlyList<INameCredit>? credits) =>
         credits is null ? "" : string.Concat(credits.Select(c => (c.Name ?? c.Artist?.Name) + c.JoinPhrase));

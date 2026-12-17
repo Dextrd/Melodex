@@ -84,7 +84,11 @@ public sealed record IndexArtist(
 /// <summary>A reference to an artist inside another entity.</summary>
 /// <param name="Id">The artist's ID in the plugin's own scheme.</param>
 /// <param name="Name">The name as credited.</param>
-public sealed record ArtistRef(ProviderId Id, string Name);
+/// <param name="OtherNames">
+/// The artist's other names, when the plugin has them to hand: its own name where it's credited by another, its sort
+/// name and its aliases, such as <c>Yoh Kamiyama</c> for <c>神山羊</c>. A song listed under one of them still matches.
+/// </param>
+public sealed record ArtistRef(ProviderId Id, string Name, IReadOnlyList<string>? OtherNames = null);
 
 /// <summary>An album as people think of it, across all its editions (a MusicBrainz release group).</summary>
 /// <param name="Id">The album's ID in the plugin's own scheme.</param>
