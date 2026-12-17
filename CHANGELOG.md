@@ -15,6 +15,8 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
   lengths now read in words, larger part first: "42 mins, 7 seconds", "37 hours, 49 mins" or "5 days, 4 hours" (#334).
 - In the full-screen player, the visualiser has more room between it and the cover, rather than its bars reaching up
   close to the art (#306).
+- Listen now's "Fetching to listen…" and "Ready to listen" notifications show the album art once it's in, and the
+  usual placeholder for a song with none, rather than a missing image (#322).
 
 ## [2.0.7] - 2026-12-10
 
