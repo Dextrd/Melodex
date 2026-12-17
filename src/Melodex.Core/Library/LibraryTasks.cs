@@ -160,6 +160,7 @@ public sealed class CatalogueRefresher(
     CatalogueService catalogue,
     SettingsService settings,
     IOptions<PluginHttpOptions> httpOptions,
+    LibraryCache cache,
     ILogger<CatalogueRefresher> logger)
 {
     private enum Outcome { Done, Busy, Failed }
@@ -167,6 +168,8 @@ public sealed class CatalogueRefresher(
     /// <param name="rows">Where a task shows what happened to each artist, if it does.</param>
     public async Task<int> RefreshArtistsAsync(IReadOnlyList<Guid> artistIds, IProgress<string> progress, CancellationToken ct, TaskRows? rows = null)
     {
+        // Each album checked is a small write; the library's lists catch up once a minute rather than after every one.
+        using var holding = cache.Hold();
         var library = await settings.GetLibraryAsync(ct);
         var backoff = new SourceBackoff(httpOptions.Value, logger);
         var artists = new Queue<(Guid Id, int Attempt)>(artistIds.Select(id => (id, 1)));

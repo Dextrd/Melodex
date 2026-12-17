@@ -44,6 +44,7 @@ var activity = new ActivityLog();
 builder.Services.AddSingleton(activity);
 builder.Logging.AddProvider(new ActivityLogProvider(activity));
 builder.Services.AddHostedService<LogArchive>();
+builder.Services.AddHostedService<ServerHealth>();
 
 // Who may call the API: users' sessions and apps' keys. The keys that sign
 // sessions are kept with the data, so a restart doesn't sign everyone out.

@@ -18,7 +18,9 @@ namespace Melodex.Core.Library;
 /// otherwise gets the last answer, so pages load at once even during a scan and catch up on their next refresh.
 /// After a view that was slow to work out, they all rest for twice as long before they're worked out again, so while an
 /// import, a scan or a run of fetches keeps writing, working them out takes at most about a third of the time, rather than
-/// starting again at every pause (#287). Meanwhile the last answer is sent at once.
+/// starting again at every pause (#287). Meanwhile the last answer is sent at once. Long work in the background that
+/// writes a little at a time, such as the catalogue update, holds the views while it runs, so they're worked out again at
+/// most once a minute however quick they are, and once more when it's done.
 /// Each answer is saved under <c>data/cache</c> too, so after a restart the last one is served at once while it's
 /// worked out again, and carries an ETag, so a client that has it already isn't sent it again. When the app stops, the
 /// work in the background stops too, and a save under way is finished first.
@@ -42,6 +44,13 @@ public sealed class LibraryCache(IServiceScopeFactory scopes, IOptions<MelodexOp
     /// <summary>The longest the views rest after slow ones, however slow.</summary>
     public static readonly TimeSpan LongestRest = TimeSpan.FromMinutes(2);
 
+    /// <summary>How long the views rest after being worked out while they're held.</summary>
+    public static readonly TimeSpan HeldRest = TimeSpan.FromMinutes(1);
+
+    // How long the views must be left alone before their memory is handed back: longer than a held rest, so a long
+    // update doesn't stop everything for a collection once a minute.
+    private static readonly TimeSpan CollectAfter = TimeSpan.FromSeconds(90);
+
     public const string Artists = "artists";
     public const string Albums = "albums";
     public const string Tracks = "tracks";
@@ -61,6 +70,8 @@ public sealed class LibraryCache(IServiceScopeFactory scopes, IOptions<MelodexOp
     private long _restUntil;
     private int _warming;
     private int _refreshing;
+    private int _holds;
+    private long _collections;
     private Task _warmingStale = Task.CompletedTask;
     private readonly CancellationTokenSource _stopping = new();
 
@@ -187,6 +198,55 @@ public sealed class LibraryCache(IServiceScopeFactory scopes, IOptions<MelodexOp
 
     private bool Resting => Environment.TickCount64 < Interlocked.Read(ref _restUntil);
 
+    /// <summary>
+    /// Holds the views while long work in the background writes a little at a time: until it's released, they're worked
+    /// out again at most once a minute, rather than at every pause in its writes. Once the last hold is released, stale
+    /// views are worked out straight away.
+    /// </summary>
+    public IDisposable Hold()
+    {
+        Interlocked.Increment(ref _holds);
+        return new Holding(this);
+    }
+
+    private sealed class Holding(LibraryCache cache) : IDisposable
+    {
+        private int _released;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _released, 1) == 0)
+                cache.Release();
+        }
+    }
+
+    private void Release()
+    {
+        if (Interlocked.Decrement(ref _holds) > 0 || _stopping.IsCancellationRequested)
+            return;
+        Interlocked.Exchange(ref _restUntil, Environment.TickCount64);
+        var generation = Interlocked.Read(ref _generation);
+        var stale = _entries.Values.Any(e =>
+        {
+            lock (e.Gate)
+                return e.Value is not null && e.Generation != generation;
+        });
+        if (stale && Interlocked.Exchange(ref _warming, 1) == 0)
+            _warmingStale = WarmStaleAsync();
+    }
+
+    // Rests the views for at least this long from now.
+    private void RestAtLeast(TimeSpan rest)
+    {
+        while (true)
+        {
+            var current = Interlocked.Read(ref _restUntil);
+            var until = Math.Max(current, Environment.TickCount64 + (long)rest.TotalMilliseconds);
+            if (until == current || Interlocked.CompareExchange(ref _restUntil, until, current) == current)
+                return;
+        }
+    }
+
     // Once writes pause, and the views have rested after slow ones, recomputes the stale views.
     private async Task WarmStaleAsync()
     {
@@ -306,6 +366,8 @@ public sealed class LibraryCache(IServiceScopeFactory scopes, IOptions<MelodexOp
                 else
                     logger.LogInformation("Working out the library's {View} took {Seconds:0.0} s", entry.Name, took.TotalSeconds);
             }
+            if (Volatile.Read(ref _holds) > 0)
+                RestAtLeast(HeldRest);
             bool changed;
             lock (entry.Gate)
             {
@@ -332,9 +394,11 @@ public sealed class LibraryCache(IServiceScopeFactory scopes, IOptions<MelodexOp
         {
             lock (entry.Gate)
                 entry.Refresh = null;
-            // What was read to work the views out is let go and its memory handed back, rather than kept for the next time.
+            // What was read to work the views out is let go, and its memory handed back rather than kept for the next time,
+            // once they've been left alone for a while: handing it back stops everything for a moment, so not after each
+            // one while writes keep coming.
             if (Interlocked.Decrement(ref _refreshing) == 0)
-                GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+                _ = CollectWhenLeftAloneAsync(Interlocked.Increment(ref _collections));
         }
     }
 
@@ -350,6 +414,20 @@ public sealed class LibraryCache(IServiceScopeFactory scopes, IOptions<MelodexOp
             if (Interlocked.CompareExchange(ref _restUntil, until, current) == current)
                 return TimeSpan.FromMilliseconds(until - now);
         }
+    }
+
+    private async Task CollectWhenLeftAloneAsync(long collection)
+    {
+        try
+        {
+            await Task.Delay(CollectAfter, _stopping.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        if (Interlocked.Read(ref _collections) == collection && Volatile.Read(ref _refreshing) == 0)
+            GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
     }
 
     /// <summary>Stops working views out in the background, once a save under way is finished.</summary>
