@@ -4,6 +4,20 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+### Added
+
+- The log notes how the server is doing every ten minutes: memory, busy threads, time paused for garbage collection
+  and the database's size. If the server falls behind, it says so at once, so a stall leaves its cause in the log
+  (#367).
+
+### Fixed
+
+- Melodex stays responsive while the nightly catalogue update works through an artist with hundreds of albums, such as
+  a classical composer. Each album it checked made the library's lists be worked out again, every few seconds, and
+  after each the server stopped everything for a moment to hand memory back. While the update runs, the lists now
+  catch up once a minute and once more when it's done, and memory is handed back once they've been left alone for a
+  while (#367).
+
 ## [2.0.8] - 2026-12-17
 
 ### Changed
