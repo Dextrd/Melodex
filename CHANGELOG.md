@@ -31,6 +31,9 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 - Adding a Listen now song whose copy is below its quality cutoff looks for a better copy first, as an upgrade would,
   and files that if it finds one; otherwise it keeps the Listen now copy as before. The song plays meanwhile, and a copy
   that already reaches the cutoff is still kept straight away (#270).
+- A song's page shows its file's own cover art when **Use your files' cover art** is on, as the song list and
+  playlists do; a cover chosen for the song itself still comes first. With it off, a song on no album, or whose album
+  has no cover, shows its file's art rather than nothing (#328).
 
 ## [2.0.7] - 2026-12-10
 
