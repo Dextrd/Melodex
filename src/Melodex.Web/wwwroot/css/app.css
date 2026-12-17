@@ -972,7 +972,8 @@ button.icon.play .spinner { margin: 0; vertical-align: middle; }
 .np-main { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .9rem; min-height: 0; }
 .np-art { width: min(28rem, 100%, 48vh); }
 .np-art .cover { border: none; border-radius: 10px; box-shadow: 0 24px 60px rgb(0 0 0 / .45); }
-.np-visualiser { display: block; width: min(30rem, 100%); height: 3.5rem; margin-top: -.4rem; color: var(--accent); opacity: .85; }
+/* More room above than the column's gap: the cover's shadow and the tallest bars make an even gap look tight (#306). */
+.np-visualiser { display: block; width: min(30rem, 100%); height: 3.5rem; margin-top: .6rem; color: var(--accent); opacity: .85; }
 .np-info { width: min(30rem, 100%); min-width: 0; }
 .np-title { font-size: 1.6rem; font-weight: 700; line-height: 1.25; }
 .np-seek { width: min(30rem, 100%); }

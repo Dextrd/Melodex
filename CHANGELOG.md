@@ -13,6 +13,8 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
   where it is at the bottom of a long page rather than being pushed up (#297).
 - Playlists over a day long show their whole length again, rather than leaving out the days. Playlist and queue
   lengths now read in words, larger part first: "42 mins, 7 seconds", "37 hours, 49 mins" or "5 days, 4 hours" (#334).
+- In the full-screen player, the visualiser has more room between it and the cover, rather than its bars reaching up
+  close to the art (#306).
 
 ## [2.0.7] - 2026-12-10
 
