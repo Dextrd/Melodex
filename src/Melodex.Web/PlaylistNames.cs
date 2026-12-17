@@ -20,9 +20,9 @@ public static class PlaylistNames
         return leaf.Length > 0 ? leaf : name;
     }
 
-    /// <summary>"12 songs · 48:10".</summary>
+    /// <summary>"12 songs · 48 mins, 10 seconds".</summary>
     public static string Length(int count, double seconds) =>
-        $"{count} {(count == 1 ? "song" : "songs")}{(seconds > 0 ? $" · {Format.Duration(seconds)}" : "")}";
+        $"{count} {(count == 1 ? "song" : "songs")}{(seconds > 0 ? $" · {Format.Total(seconds)}" : "")}";
 
     /// <summary>The song as something to add to a playlist, or null for one fetched only to listen to.</summary>
     public static PlaylistItem? ItemOf(PlayerEntry entry) =>

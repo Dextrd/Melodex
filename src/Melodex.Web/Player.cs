@@ -1322,7 +1322,7 @@ public sealed class Player : IAsyncDisposable
         foreach (var item in items.Where(i => i.State is ListenNowState.Requested or ListenNowState.Fetching))
         {
             _announcing[item.Id] = item;
-            _notices.Show(new Notice(NoticeKey(item), NoticeKind.Download, item.Title, "Fetching to listen…", NoticeHref(item), "listen", item.CoverUrl));
+            _notices.Show(new Notice(NoticeKey(item), NoticeKind.Download, item.Title, "Fetching to listen…", NoticeHref(item), "listen", item.CoverUrl, Blank: true));
         }
         if (_announcing.Count > 0)
             Poll();
@@ -1336,7 +1336,7 @@ public sealed class Player : IAsyncDisposable
         _announcing.Remove(item.Id);
         _notices.Show(item.State is ListenNowState.Failed or ListenNowState.Expired
             ? FailedNotice(NoticeKey(item), item.Title, item.Detail, NoticeHref(item), item.CoverUrl)
-            : new Notice(NoticeKey(item), NoticeKind.Download, item.Title, "Ready to listen", NoticeHref(item), "listen", item.CoverUrl));
+            : new Notice(NoticeKey(item), NoticeKind.Download, item.Title, "Ready to listen", NoticeHref(item), "listen", item.CoverUrl, Blank: true));
     }
 
     private static Notice FailedNotice(string key, string title, string? why, string? href, string? cover) =>
