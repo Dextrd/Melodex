@@ -73,8 +73,12 @@ public sealed partial class LibraryView(MelodexDbContext db, SettingsService set
     /// For the artist list, which needs only each album's status, not which edition it's shown as or how many songs it
     /// has. See <c>counted</c> below.
     /// </param>
+    /// <param name="summaries">
+    /// For a list of albums' summaries, which doesn't show their songs: only which songs each edition has is read, as for
+    /// the whole library's lists, not their numbers, credits and lengths.
+    /// </param>
     private async Task<Snapshot> LoadAsync(IReadOnlyCollection<Guid> artistIds, CancellationToken ct, IReadOnlyCollection<Guid>? onlyAlbums = null,
-        bool scoped = false, bool statusOnly = false)
+        bool scoped = false, bool statusOnly = false, bool summaries = false)
     {
         var settings = await settingsService.GetLibraryAsync(ct);
         // Various Artists' albums are the compilations you have, not every one the catalogue has seen. They're found from
@@ -112,12 +116,22 @@ public sealed partial class LibraryView(MelodexDbContext db, SettingsService set
         // artist list needs none of an album with no songs you have or ignore, as it's missing whichever edition it is.
         var editions = counted ? [] : await CatalogueRows.EditionsAsync(db, nameof(Edition.AlbumId), albumIds, ct);
         var editionIds = editions.Select(e => e.Id).ToList();
-        var listings = scoped
+        // An album with a file of yours on one of its editions is shown as one of those, so for summaries the songs of its
+        // other editions aren't read: most albums you have come in several editions.
+        var listedEditions = editionIds;
+        if (summaries)
+        {
+            var filedOn = (await db.LibraryFiles.Where(f => f.TrackId != null && f.EditionId != null && editionIds.Contains(f.EditionId.Value))
+                .Select(f => f.EditionId!.Value).Distinct().ToListAsync(ct)).ToHashSet();
+            var filedAlbums = editions.Where(e => filedOn.Contains(e.Id)).Select(e => e.AlbumId).ToHashSet();
+            listedEditions = editions.Where(e => filedOn.Contains(e.Id) || !filedAlbums.Contains(e.AlbumId)).Select(e => e.Id).ToList();
+        }
+        var listings = scoped && !summaries
             ? await db.EditionTracks.Where(et => editionIds.Contains(et.EditionId))
                 .Select(et => new Listing(et.EditionId, et.Disc, et.Position, et.Number, et.Title, et.TrackId, et.Track.ArtistCredit, et.Duration ?? et.Track.Duration))
                 .ToListAsync(ct)
             : counted ? []
-            : await db.EditionTracks.Where(et => editionIds.Contains(et.EditionId))
+            : await db.EditionTracks.Where(et => listedEditions.Contains(et.EditionId))
                 .Select(et => new Listing(et.EditionId, et.Disc, et.Position, "", titled ? et.Title : "", et.TrackId, "", null))
                 .ToListAsync(ct);
         var listingTracks = listings.Select(l => l.TrackId).Distinct().ToList();
@@ -126,6 +140,9 @@ public sealed partial class LibraryView(MelodexDbContext db, SettingsService set
         var files = scoped
             ? await db.LibraryFiles.Where(f => f.TrackId != null && (listingTracks.Contains(f.TrackId.Value) || f.EditionId != null && editionIds.Contains(f.EditionId.Value)))
                 .Select(f => new OwnedFile(f.Id, f.Path, f.TrackId!.Value, f.EditionId, LibraryFile.QualityOf(f.Codec, f.BitrateKbps, f.BitDepth, f.SampleRate, f.CutoffHz))).ToListAsync(ct)
+            // The artist list shows no covers or qualities, so it needs only which songs you have and where.
+            : statusOnly
+            ? await db.LibraryFiles.Where(f => f.TrackId != null).Select(f => new OwnedFile(f.Id, "", f.TrackId!.Value, f.EditionId, null!)).ToListAsync(ct)
             : await db.LibraryFiles.Where(f => f.TrackId != null)
                 .Select(f => new OwnedFile(f.Id, f.Path, f.TrackId!.Value, f.EditionId, LibraryFile.QualityOf(f.Codec, f.BitrateKbps, f.BitDepth, f.SampleRate, f.CutoffHz))).ToListAsync(ct);
         var owned = files.Select(f => f.TrackId).ToHashSet();
@@ -152,8 +169,13 @@ public sealed partial class LibraryView(MelodexDbContext db, SettingsService set
         {
             // The songs that count differently, found first: yours anywhere, when that counts, and those ignored.
             var telling = (settings.CountsOwnedAnywhere ? owned.Concat(ignored) : ignored).Distinct().ToList();
+            // An album with a file of yours on one of its editions is worked out from that edition alone, whose songs are all
+            // read below, so the songs on its other editions aren't: most of your songs are on several editions of their album.
+            var filedOn = files.Where(f => f.EditionId != null).Select(f => f.EditionId!.Value).Distinct().ToList();
+            var filedAlbums = db.Editions.Where(e => filedOn.Contains(e.Id)).Select(e => e.AlbumId);
+            var filedAlbumEditions = await db.Editions.Where(e => filedAlbums.Contains(e.AlbumId)).Select(e => e.Id).ToListAsync(ct);
             var tellingRows = telling.Count > 0
-                ? await db.EditionTracks.Where(et => telling.Contains(et.TrackId))
+                ? await db.EditionTracks.Where(et => telling.Contains(et.TrackId) && !filedAlbumEditions.Contains(et.EditionId))
                     .Select(et => new { Listing = new Listing(et.EditionId, et.Disc, et.Position, "", "", et.TrackId, "", null), et.Edition.AlbumId })
                     .ToListAsync(ct)
                 : [];
@@ -399,7 +421,7 @@ public sealed partial class LibraryView(MelodexDbContext db, SettingsService set
         // Only albums you have are listed, so only theirs are read, not their artists' whole discographies.
         var have = await db.LibraryFiles.Where(f => f.TrackId != null && f.EditionId != null && f.Edition!.Album.Artist.InLibrary)
             .Select(f => f.Edition!.AlbumId).Distinct().ToListAsync(ct);
-        var s = await LoadAsync([], ct, onlyAlbums: have);
+        var s = await LoadAsync([], ct, onlyAlbums: have, summaries: true);
         var own = await local.LoadAsync(ct);
         return s.Albums.Select(a => Evaluate(s, a)).Where(e => e.Status is AlbumStatus.Complete or AlbumStatus.Partial)
             .Select(e => new LibraryAlbum(artists[e.Album.ArtistId].Name, Summarise(s, e)))
@@ -610,7 +632,7 @@ public sealed partial class LibraryView(MelodexDbContext db, SettingsService set
     /// <summary>Summaries for any albums, for example search results, in the order given.</summary>
     public async Task<IReadOnlyList<AlbumSummary>> GetAlbumSummariesAsync(IReadOnlyList<Guid> albumIds, CancellationToken ct)
     {
-        var s = await LoadAsync([], ct, onlyAlbums: albumIds);
+        var s = await LoadAsync([], ct, onlyAlbums: albumIds, summaries: true);
         var byId = s.Albums.ToDictionary(a => a.Id);
         return albumIds.Where(byId.ContainsKey).Select(id => Summarise(s, Evaluate(s, byId[id]))).ToList();
     }

@@ -4,6 +4,14 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+### Changed
+
+- **The Library's artist and album lists are quicker to work out** on a big library, which matters most while the
+  catalogue is being refreshed or an import writes to the database. An album you have is worked out from the edition
+  you have files on, so the songs of its other editions are no longer read: on a test library of 16,000 songs, the
+  artist list takes about a quarter less time and the album list close to half. Album summaries, as on song pages and
+  in search, skip those songs too, and leave out each song's number, credit and length, which they don't show (#287).
+
 ### Fixed
 
 - Errors on Settings → Log show in full again, across the whole width, rather than cut off after a few words (#296).
