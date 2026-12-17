@@ -50,7 +50,7 @@ public sealed class ListenNowService(
                 if (await db.Tracks.FindAsync([start.Id], ct) is not { } track)
                     return null;
                 if (await db.LibraryFiles.AnyAsync(f => f.TrackId == track.Id, ct))
-                    throw new ListenNowException("You already have this track, so play it from your library.");
+                    throw new ListenNowException("You already have this track, so play it from your library.", MelodexApiException.Owned);
                 var edition = start.EditionId ?? await planner.PlaceTrackAsync(track.Id, ct)
                     ?? throw new ListenNowException("This track isn't on any edition in the catalogue, so there's nothing to fetch it as.");
                 return [await StartTrackAsync(track, edition, requester, ct)];
@@ -72,7 +72,7 @@ public sealed class ListenNowService(
                     missing = [.. missing.Where(t => later.Contains(t.TrackId)), .. missing.Where(t => !later.Contains(t.TrackId))];
                 }
                 if (missing.Count == 0)
-                    throw new ListenNowException("You have every track of this album, so play it from your library.");
+                    throw new ListenNowException("You have every track of this album, so play it from your library.", MelodexApiException.Owned);
                 var items = new List<ListenNowItem>();
                 foreach (var listing in missing)
                     items.Add(await StartTrackAsync((await db.Tracks.FindAsync([listing.TrackId], ct))!, editionId, requester, ct));
@@ -335,5 +335,9 @@ public sealed class ListenNowService(
     public static string StreamPath(Guid itemId) => $"api/v1/listen/{itemId}/stream";
 }
 
-/// <summary>Listen now can't do what was asked; the message says why.</summary>
-public sealed class ListenNowException(string message) : Exception(message);
+/// <summary>Listen now can't do what was asked; the message says why, and the code, if any, says what for programs.</summary>
+public sealed class ListenNowException(string message, string? code = null) : Exception(message)
+{
+    /// <summary>Such as <see cref="MelodexApiException.Owned"/>, given in the problem's <c>code</c>.</summary>
+    public string? Code { get; } = code;
+}

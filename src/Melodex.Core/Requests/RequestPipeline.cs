@@ -46,19 +46,36 @@ public sealed class RequestPipeline(
     public async Task RunAsync(Request request, CancellationToken ct)
     {
         var fetch = await settings.GetFetchAsync(ct);
-        // A listened track that's added keeps its file, if it's a quality the profile allows; else a better one is found.
+        FileQuality? upgrading = null;
+        string? cutoff = null;
+
+        // A listened track that's added keeps its file if it reaches its cutoff. If it's below, but a quality the profile
+        // allows, the sources are searched as for an upgrade of it, and it's kept unless a better copy is found (#270).
+        // One the profile doesn't allow leads to a search as for any other request. It stays playable meanwhile.
+        (ListenNowItem Item, string Path)? listened = null;
         if (request.Mode == RequestMode.Permanent
             && await db.ListenNowItems.FirstOrDefaultAsync(i => i.RequestId == request.Id && i.State == Data.ListenNowState.Importing, ct) is { } adding
-            && listen.FullPath(adding) is { } kept && File.Exists(kept)
-            && (await settings.GetQualityAsync(ct)).Allows(MediaTypes.ReadQuality(kept)))
+            && listen.FullPath(adding) is { } kept && File.Exists(kept))
         {
-            await AddListenedAsync(request, adding, kept, fetch, ct);
-            return;
+            var listenProfile = await settings.GetQualityAsync(ct);
+            var quality = MediaTypes.ReadQuality(kept);
+            if (listenProfile.Allows(quality))
+            {
+                var setting = await upgrades.SettingAsync(request.TargetId, request.EditionId ?? adding.EditionId, ct);
+                if (setting == QualitySettings.Never || listenProfile.Position(quality) is null || listenProfile.Meets(quality, setting))
+                {
+                    await AddListenedAsync(request, adding, kept, fetch, ct);
+                    return;
+                }
+                listened = (adding, kept);
+                upgrading = quality;
+                cutoff = setting;
+                logger.LogInformation("[{Request}] Its listen-now copy is {Quality}, short of the {Cutoff} cutoff, so a better one is looked for",
+                    request.Title, quality.Label, CutoffName(listenProfile, setting));
+            }
         }
 
         // An upgrade whose file has gone, or become good enough meanwhile, has nothing to do.
-        FileQuality? upgrading = null;
-        string? cutoff = null;
         // A replacement passes over the copy you have: the candidate it was fetched from, when Melodex fetched it.
         HashSet<(Guid?, string)> passOver = [];
         if (request is { Replace: true, UpgradesFileId: { } replacing })
@@ -94,6 +111,11 @@ public sealed class RequestPipeline(
         var target = await FetchTarget.LoadAsync(db, request, whole, ct);
         if (chain.Count == 0)
         {
+            if (listened is { } only)
+            {
+                await AddListenedAsync(request, only.Item, only.Path, fetch, ct);
+                return;
+            }
             if (whole)
             {
                 await SplitIntoTracksAsync(request, target, "No retrieval plugin fetches whole albums, so it's fetched track by track", ct);
@@ -180,7 +202,7 @@ public sealed class RequestPipeline(
             if (wanted.Count == 0)
             {
                 var why = reaching.Count < better.Count ? $"found nothing that reaches the {CutoffName(profile, cutoff)} cutoff"
-                    : better.Count < fitting.Count ? $"found nothing better than the {upgrading!.Label} you have"
+                    : better.Count < fitting.Count ? $"found nothing better than the {upgrading!.Label} {(listened is null ? "you have" : "fetched to listen to")}"
                     : fitting.Count > 0 ? "found nothing in a quality the profile allows"
                     : ranked.Count > 0 ? "found only the copy you have" : "found nothing that fits";
                 logger.LogInformation("[{Request}] {Plugin} {Why}", request.Title, plugin.Instance.Name, why);
@@ -193,7 +215,7 @@ public sealed class RequestPipeline(
         foreach (var (plugin, candidate) in CandidateRanking.Order(found, profile, listenNow, c => LengthOff(c, target)).ToList())
         {
             var job = await StartJobAsync(plugin, candidate, searches.First(s => s.plugin == plugin).Candidates);
-            var outcome = await TryCandidateAsync(request, target, plugin, job, candidate, fetch, ct);
+            var outcome = await TryCandidateAsync(request, target, plugin, job, candidate, fetch, ct, listened is null ? null : upgrading);
             if (outcome is Outcome.Imported or Outcome.Stop)
                 return;
             tried.Add($"{plugin.Instance.Name}: {job.VerificationDetail ?? LastLine(job.Log)}");
@@ -210,6 +232,13 @@ public sealed class RequestPipeline(
             logger.LogInformation("[{Request}] Nothing found to replace it with: {Reason}", request.Title, Summary(tried));
             return;
         }
+        // Nothing better than the listen-now copy: it's filed after all.
+        if (listened is { } fallback)
+        {
+            logger.LogInformation("[{Request}] Nothing better than its listen-now copy found, so that's filed: {Reason}", request.Title, Summary(tried));
+            await AddListenedAsync(request, fallback.Item, fallback.Path, fetch, ct);
+            return;
+        }
         // The song is still in the library, as it was: it's looked for again another time.
         if (upgrading is not null)
         {
@@ -224,7 +253,7 @@ public sealed class RequestPipeline(
     private enum Outcome { Imported, NextCandidate, Stop }
 
     private async Task<Outcome> TryCandidateAsync(Request request, FetchTarget target, RetrievalPlugins.Entry plugin, Job job, Candidate candidate,
-        FetchSettings fetch, CancellationToken ct)
+        FetchSettings fetch, CancellationToken ct, FileQuality? beat = null)
     {
         var staging = Path.GetFullPath(options.Value.StagingPath);
         job.StagingDirectory = job.Id.ToString("N");
@@ -290,7 +319,7 @@ public sealed class RequestPipeline(
             return Outcome.NextCandidate;
         }
 
-        return await VerifyAndFileAsync(request, target, job, directory, status.Files ?? [], fetch, ct);
+        return await VerifyAndFileAsync(request, target, job, directory, status.Files ?? [], fetch, ct, beat: beat);
     }
 
     /// <summary>Keeps the copy an attempt fetched but didn't keep for its quality, as it is: it's checked to be the song, and filed.</summary>
@@ -343,10 +372,10 @@ public sealed class RequestPipeline(
 
     /// <summary>
     /// Checks fetched files against the catalogue, then files them: with beets for an ordinary request, or in the
-    /// listen-now store for a listen-now one.
+    /// listen-now store for a listen-now one. Given a quality to beat, the listen-now copy's, a file no better is refused.
     /// </summary>
     private async Task<Outcome> VerifyAndFileAsync(Request request, FetchTarget target, Job job, string directory, IReadOnlyList<FetchedFile> reported,
-        FetchSettings fetch, CancellationToken ct, bool keep = false)
+        FetchSettings fetch, CancellationToken ct, bool keep = false, FileQuality? beat = null)
     {
         // Verify
         await SetAsync(request, RequestStatus.Verifying, "Checking the files", ct);
@@ -396,6 +425,18 @@ public sealed class RequestPipeline(
                 await FinishJobAsync(job, JobStatus.Failed, $"Didn't pass: {job.VerificationDetail}", ct);
                 return Outcome.NextCandidate;
             }
+        }
+
+        // Added from listen now, a copy is filed in place of the listen-now one only if it's better, by what it is (#270).
+        if (beat is not null && !keep && Better(await settings.GetQualityAsync(ct), actual, beat) != true)
+        {
+            job.Verification = VerificationResult.NotBetter;
+            job.VerificationDetail = actual is null
+                ? $"Its quality couldn't be told, so it may be no better than the {beat.Label} fetched to listen to"
+                : $"It's {actual.Label}, no better than the {beat.Label} fetched to listen to";
+            await FinishJobAsync(job, JobStatus.Failed, $"Didn't pass: {job.VerificationDetail}", ct);
+            DeleteStaging(job);
+            return Outcome.NextCandidate;
         }
 
         // A replacement keeps any copy the profile allows, but not the very file you have.

@@ -22,9 +22,9 @@
     @foreach (var notice in Notices.Shown.Skip(Hidden))
     {
         <div class="toast @(notice.Failed ? "failed" : null)" @key="notice.Key">
-            @if (notice.Art is { } art)
+            @if (notice.Art is not null || notice.Blank)
             {
-                <img class="toast-art" src="@art" alt="" loading="lazy" />
+                <Cover Url="@notice.Art" Class="toast-art" />
             }
             else
             {
