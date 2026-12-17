@@ -322,15 +322,22 @@ public sealed class MusicBrainzIndex : IIndexPlugin, IIsrcLookup, IRecordingAlbu
 
     /// <summary>
     /// Of the releases a search lists for a recording, the album it's best known from: an official release before
-    /// others, an album before EPs and singles, a studio album before compilations and live albums, then the earliest.
+    /// others, the recording's own artist's before Various Artists' or anyone else's, a studio release before
+    /// compilations and live albums, an album before EPs and singles, then the earliest.
     /// </summary>
     private static IndexAlbum? BestKnownAlbum(IRecording recording)
     {
         var releases = recording.Releases?.Where(r => r.ReleaseGroup is not null).ToList() ?? [];
+        // Search results leave out a release's artist when it's the recording's.
+        IReadOnlyList<INameCredit>? CreditOf(IRelease r) =>
+            new[] { r.ArtistCredit, r.ReleaseGroup!.ArtistCredit, recording.ArtistCredit }.FirstOrDefault(c => c is { Count: > 0 });
+        var artist = PrimaryArtist(recording.ArtistCredit).Id;
+        bool Own(IRelease r) => PrimaryArtist(CreditOf(r)).Id == artist;
         var best = releases
             .OrderBy(r => string.Equals(r.Status, "Official", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
-            .ThenBy(r => MapType(r.ReleaseGroup!.PrimaryType) switch { AlbumType.Album => 0, AlbumType.Ep => 1, AlbumType.Single => 2, _ => 3 })
+            .ThenBy(r => Own(r) ? 0 : 1)
             .ThenBy(r => r.ReleaseGroup!.SecondaryTypes?.Count ?? 0)
+            .ThenBy(r => MapType(r.ReleaseGroup!.PrimaryType) switch { AlbumType.Album => 0, AlbumType.Ep => 1, AlbumType.Single => 2, _ => 3 })
             .ThenBy(r => Date(r.Date) ?? "9999", StringComparer.Ordinal)
             .FirstOrDefault();
         if (best is null)
@@ -338,8 +345,7 @@ public sealed class MusicBrainzIndex : IIndexPlugin, IIsrcLookup, IRecordingAlbu
 
         var group = best.ReleaseGroup!;
         var sameGroup = releases.Where(r => r.ReleaseGroup!.Id == group.Id).ToList();
-        // Search results leave out a release's artist when it's the recording's.
-        var credit = best.ArtistCredit ?? group.ArtistCredit ?? recording.ArtistCredit;
+        var credit = CreditOf(best);
         return MapAlbum(group, sameGroup.Any(r => string.Equals(r.Status, "Official", StringComparison.OrdinalIgnoreCase)) ? true : null) with
         {
             Artist = PrimaryArtist(credit),

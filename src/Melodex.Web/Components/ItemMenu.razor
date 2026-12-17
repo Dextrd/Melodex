@@ -263,7 +263,7 @@
             else
                 await Wishlist.RemoveAsync(wish.Id);
             Say(new Notice($"wish:{wish.Id}", NoticeKind.Action, Name is "" ? (add ? "On your wishlist" : "Taken off your wishlist") : Name,
-                add ? "On your wishlist, under Library → Wishlist" : "Taken off your wishlist", add ? "library/wishlist" : null, add ? "wished" : "wish", Cover));
+                add ? "On your wishlist, under Library → Wishlist" : "Taken off your wishlist", add ? "wishlist" : null, add ? "wished" : "wish", Cover));
         }
         catch (Exception e) when (e is HttpRequestException or MelodexApiException)
         {

@@ -17,10 +17,13 @@ public enum NoticeKind
 
 /// <param name="Key">Shown again with the same key, it replaces the one showing.</param>
 /// <param name="Icon">The icon shown when there's no artwork.</param>
-/// <param name="Art">The cover of what it's about, shown in place of the icon.</param>
+/// <param name="Art">
+/// The cover of what it's about, shown in place of the icon, with the usual placeholder if it has none or it doesn't load.
+/// </param>
 /// <param name="Failed">It went wrong: it shows as an error.</param>
+/// <param name="Blank">With no <paramref name="Art"/>, the placeholder cover shows rather than the icon.</param>
 public sealed record Notice(string Key, NoticeKind Kind, string Title, string? Text = null, string? Href = null,
-    string Icon = "done", string? Art = null, bool Failed = false)
+    string Icon = "done", string? Art = null, bool Failed = false, bool Blank = false)
 {
     /// <summary>When it was first shown, for the order they stack in.</summary>
     public DateTime Shown { get; init; } = DateTime.UtcNow;

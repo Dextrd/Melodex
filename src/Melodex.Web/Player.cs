@@ -31,9 +31,9 @@ public sealed class PlayerEntry
 
     /// <summary>
     /// A track you don't have, put in the queue with its album: it's only fetched to listen to once it's near the song
-    /// playing, so playing one song of a long album doesn't fetch all of it (#174).
+    /// playing, so playing one song of a long album doesn't fetch all of it (#174). Cleared if it turns out you have it.
     /// </summary>
-    public bool Missing { get; init; }
+    public bool Missing { get; set; }
 
     /// <summary>Being asked for now, so it isn't asked for twice.</summary>
     internal bool Asking { get; set; }
@@ -436,6 +436,12 @@ public sealed class Player : IAsyncDisposable
                 Failed(entry);
             }
         }
+        catch (MelodexApiException e) when (e.Code == MelodexApiException.Owned)
+        {
+            // In the library since it was queued: played from there (#346).
+            entry.Missing = false;
+            Components.ScanStatus.RaiseLibraryChanged();
+        }
         catch (Exception e) when (e is HttpRequestException or MelodexApiException)
         {
             entry.Unplayable = true;
@@ -457,38 +463,62 @@ public sealed class Player : IAsyncDisposable
             await PlayAsync(own.Tracks.Select(t => PlayerEntry.Owned(t, own)).ToList(), from: new PlaySource(PlaySourceKind.Album, own.Id, own.Title));
     }
 
-    /// <summary>Fetches a track you don't have to listen to, and plays it now or after the queue.</summary>
+    /// <summary>
+    /// Fetches a track you don't have to listen to, and plays it now or after the queue. One you turn out to have, such
+    /// as one that reached the library while its page was open, plays from the library instead.
+    /// </summary>
     public async Task ListenAsync(Guid trackId, Guid? editionId = null, bool next = false)
     {
         Error = null;
         try
         {
-            var items = await _api.StartListeningAsync(new StartListen(RequestKind.Track, trackId, editionId));
-            Announce(items);
-            var entries = items.Select(PlayerEntry.Listening).ToList();
+            var entries = await ListenEntriesAsync(trackId, editionId);
             await (next ? AddAsync(entries) : PlayAsync(entries));
         }
-        catch (MelodexApiException e)
+        catch (Exception e) when (e is HttpRequestException or MelodexApiException)
         {
             Error = e.Message;
             Changed?.Invoke();
         }
     }
 
-    /// <summary>Fetches a track you don't have to listen to, and puts it next in the queue or last.</summary>
+    /// <summary>Fetches a track you don't have to listen to, and puts it next in the queue or last; one you have goes in as it is.</summary>
     public async Task QueueListenAsync(Guid trackId, bool next, Guid? editionId = null)
     {
         Error = null;
         try
         {
-            var items = await _api.StartListeningAsync(new StartListen(RequestKind.Track, trackId, editionId));
-            Announce(items);
-            await AddAsync(items.Select(PlayerEntry.Listening).ToList(), next);
+            await AddAsync(await ListenEntriesAsync(trackId, editionId), next);
         }
-        catch (MelodexApiException e)
+        catch (Exception e) when (e is HttpRequestException or MelodexApiException)
         {
             Error = e.Message;
             Changed?.Invoke();
+        }
+    }
+
+    private async Task<List<PlayerEntry>> ListenEntriesAsync(Guid trackId, Guid? editionId)
+    {
+        try
+        {
+            var items = await _api.StartListeningAsync(new StartListen(RequestKind.Track, trackId, editionId));
+            Announce(items);
+            return items.Select(PlayerEntry.Listening).ToList();
+        }
+        catch (MelodexApiException e) when (e.Code == MelodexApiException.Owned)
+        {
+            // It reached the library since the page was loaded: the page catches up, and your file plays (#346).
+            Components.ScanStatus.RaiseLibraryChanged();
+            if (await _api.GetPlayInfoAsync(trackId, editionId) is not { } play)
+                throw;
+            return
+            [
+                new PlayerEntry
+                {
+                    TrackId = trackId, EditionId = editionId, Title = play.Title, ArtistCredit = play.ArtistCredit, ArtistId = play.ArtistId,
+                    AlbumId = play.AlbumId, AlbumTitle = play.AlbumTitle, CoverUrl = play.CoverUrl, DurationSeconds = play.DurationSeconds,
+                },
+            ];
         }
     }
 
@@ -1292,7 +1322,7 @@ public sealed class Player : IAsyncDisposable
         foreach (var item in items.Where(i => i.State is ListenNowState.Requested or ListenNowState.Fetching))
         {
             _announcing[item.Id] = item;
-            _notices.Show(new Notice(NoticeKey(item), NoticeKind.Download, item.Title, "Fetching to listen…", NoticeHref(item), "listen", item.CoverUrl));
+            _notices.Show(new Notice(NoticeKey(item), NoticeKind.Download, item.Title, "Fetching to listen…", NoticeHref(item), "listen", item.CoverUrl, Blank: true));
         }
         if (_announcing.Count > 0)
             Poll();
@@ -1306,7 +1336,7 @@ public sealed class Player : IAsyncDisposable
         _announcing.Remove(item.Id);
         _notices.Show(item.State is ListenNowState.Failed or ListenNowState.Expired
             ? FailedNotice(NoticeKey(item), item.Title, item.Detail, NoticeHref(item), item.CoverUrl)
-            : new Notice(NoticeKey(item), NoticeKind.Download, item.Title, "Ready to listen", NoticeHref(item), "listen", item.CoverUrl));
+            : new Notice(NoticeKey(item), NoticeKind.Download, item.Title, "Ready to listen", NoticeHref(item), "listen", item.CoverUrl, Blank: true));
     }
 
     private static Notice FailedNotice(string key, string title, string? why, string? href, string? cover) =>

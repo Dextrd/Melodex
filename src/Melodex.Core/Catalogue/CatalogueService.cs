@@ -615,8 +615,10 @@ public sealed class CatalogueService(MelodexDbContext db, IndexPlugins indexPlug
     /// asked which albums it's on; the album search showed is among them. The artist's own albums are loaded first,
     /// then ones that aren't compilations, albums before EPs and singles, earliest first. It stops at the first album
     /// that lists the track, and loads at most <see cref="TrackAlbumsToLoad"/>. True when the track is on an edition now.
+    /// With <paramref name="ownOnly"/>, for a track known only on compilations or other artists' albums, only the
+    /// artist's own albums are loaded, and true means the track is on one of those now.
     /// </summary>
-    public async Task<bool> LoadAlbumsOfTrackAsync(Guid trackId, CancellationToken ct)
+    public async Task<bool> LoadAlbumsOfTrackAsync(Guid trackId, CancellationToken ct, bool ownOnly = false)
     {
         if (await db.Tracks.FindAsync([trackId], ct) is not { } track)
             return false;
@@ -642,6 +644,7 @@ public sealed class CatalogueService(MelodexDbContext db, IndexPlugins indexPlug
                 continue;
             }
             foreach (var hit in albums
+                         .Where(a => !ownOnly || Own(a))
                          .OrderBy(a => Own(a) ? 0 : 1)
                          .ThenBy(a => a.SecondaryTypes.Count > 0)
                          .ThenBy(a => a.Type switch { AlbumType.Album => 0, AlbumType.Ep => 1, AlbumType.Single => 2, _ => 3 })
@@ -649,7 +652,7 @@ public sealed class CatalogueService(MelodexDbContext db, IndexPlugins indexPlug
                          .Take(TrackAlbumsToLoad - loaded))
             {
                 loaded++;
-                if (await GetAlbumAsync(hit.Id, ct) is not null && await db.EditionTracks.AnyAsync(et => et.TrackId == trackId, ct))
+                if (await GetAlbumAsync(hit.Id, ct) is { } album && await db.EditionTracks.AnyAsync(et => et.TrackId == trackId && et.Edition.AlbumId == album.Id, ct))
                     return true;
             }
         }

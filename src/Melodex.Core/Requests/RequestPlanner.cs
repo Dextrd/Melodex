@@ -115,13 +115,22 @@ public sealed class RequestPlanner(MelodexDbContext db, CatalogueService catalog
 
     /// <summary>
     /// The edition a track request files under: one you already own part of, so it joins those files; otherwise one
-    /// from the artist's own albums before EPs and singles (or singles first, when the settings keep songs with the
-    /// smallest release), studio releases before compilations and live ones, official first, earliest first.
+    /// of the song's own artist's before a compilation or another artist's album it's also on, then albums before EPs
+    /// and singles (or singles first, when the settings keep songs with the smallest release), studio releases before
+    /// compilations and live ones, official first, earliest first.
     /// </summary>
-    public async Task<Guid?> ChooseEditionForTrackAsync(Guid trackId, CancellationToken ct)
+    public async Task<Guid?> ChooseEditionForTrackAsync(Guid trackId, CancellationToken ct) =>
+        (await ChooseAsync(trackId, ct))?.EditionId;
+
+    // The edition chosen, and whether it's one you own part of or one of the song's own artist's.
+    private async Task<(Guid EditionId, bool Settled)?> ChooseAsync(Guid trackId, CancellationToken ct)
     {
         var appearances = await db.EditionTracks.Where(et => et.TrackId == trackId)
-            .Select(et => new { et.EditionId, et.Edition.Status, et.Edition.ReleaseDate, et.Edition.Disambiguation, et.Edition.Album.Type, Secondary = et.Edition.Album.SecondaryTypes })
+            .Select(et => new
+            {
+                et.EditionId, et.Edition.Status, et.Edition.ReleaseDate, et.Edition.Disambiguation, et.Edition.Album.Type,
+                Secondary = et.Edition.Album.SecondaryTypes, Own = et.Edition.Album.ArtistId == et.Track.ArtistId,
+            })
             .ToListAsync(ct);
         if (appearances.Count == 0)
             return null;
@@ -129,24 +138,33 @@ public sealed class RequestPlanner(MelodexDbContext db, CatalogueService catalog
         var editionIds = appearances.Select(a => a.EditionId).ToList();
         var owned = await db.LibraryFiles.Where(f => f.EditionId != null && editionIds.Contains(f.EditionId.Value))
             .Select(f => f.EditionId!.Value).Distinct().ToListAsync(ct);
-        return appearances
+        var best = appearances
             .OrderByDescending(a => owned.Contains(a.EditionId))
+            .ThenByDescending(a => a.Own)
             .ThenBy(a => a.Secondary.Count > 0)
             .ThenBy(a => a.Type switch { AlbumType.Album => smallestFirst ? 2 : 0, AlbumType.Ep => 1, AlbumType.Single => smallestFirst ? 0 : 2, _ => 3 })
             .ThenByDescending(a => string.Equals(a.Status, "Official", StringComparison.OrdinalIgnoreCase))
             .ThenBy(a => a.Disambiguation is { Length: > 0 })
             .ThenBy(a => DateKey(a.ReleaseDate))
-            .First().EditionId;
+            .First();
+        return (best.EditionId, owned.Contains(best.EditionId) || best.Own);
     }
 
     /// <summary>
     /// The edition to fetch a track as, from <see cref="ChooseEditionForTrackAsync"/>. A track on no edition Melodex
     /// knows, such as a search result whose album's editions were never loaded, has the albums it's on loaded first;
-    /// null only when it's on none of those either.
+    /// null only when it's on none of those either. A track known only on Various Artists' or another artist's
+    /// albums, such as a compilation a search brought in, has its own artist's albums looked for first, so it isn't
+    /// filed away from them.
     /// </summary>
-    public async Task<Guid?> PlaceTrackAsync(Guid trackId, CancellationToken ct) =>
-        await ChooseEditionForTrackAsync(trackId, ct)
-        ?? (await catalogue.LoadAlbumsOfTrackAsync(trackId, ct) ? await ChooseEditionForTrackAsync(trackId, ct) : null);
+    public async Task<Guid?> PlaceTrackAsync(Guid trackId, CancellationToken ct)
+    {
+        if (await ChooseAsync(trackId, ct) is not { } chosen)
+            return await catalogue.LoadAlbumsOfTrackAsync(trackId, ct) ? await ChooseEditionForTrackAsync(trackId, ct) : null;
+        if (!chosen.Settled && await catalogue.LoadAlbumsOfTrackAsync(trackId, ct, ownOnly: true))
+            return await ChooseEditionForTrackAsync(trackId, ct);
+        return chosen.EditionId;
+    }
 
     private static Request Child(Request parent, EntityKind kind, Guid targetId, Guid? editionId, string title) => new()
     {
