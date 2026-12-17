@@ -4,6 +4,8 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+## [2.0.8] - 2026-12-17
+
 ### Changed
 
 - **The Library's artist and album lists are quicker to work out** on a big library, which matters most while the
