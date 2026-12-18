@@ -44,6 +44,10 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
   off it, and none while a song is starting or a page is loading its own data (for a few seconds at most). A cover
   scrolled far out of view, or on a page you've left, stops downloading, and starts again if you come back to it
   (#372).
+- Songs start sooner. Most FLAC files keep their cover, often a megabyte or two, ahead of the first note, and the
+  browser had to download all of it before it could play anything: seconds on a slow connection. Songs are now sent
+  without the pictures (and empty padding) ahead of their sound; the player shows the cover from the library as it
+  always has. Your files aren't touched, and seeking works as before (#377).
 
 ### Fixed
 
