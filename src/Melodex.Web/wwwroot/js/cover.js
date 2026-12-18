@@ -47,9 +47,18 @@ async function check() {
         if (state === 'none' || (state !== 'ready' && checks >= maxChecks)) {
             blank(img);
         } else if (state === 'ready') {
-            const url = new URL(img.src);
-            url.searchParams.set('try', checks);
-            img.src = url.toString();
+            // Every size it could come at, which the browser picks from (#369), as well as the one it falls back on.
+            const again = address => {
+                const url = new URL(address, document.baseURI);
+                url.searchParams.set('try', checks);
+                return url.toString();
+            };
+            if (img.srcset)
+                img.srcset = img.srcset.split(',').map(candidate => {
+                    const [address, width] = candidate.trim().split(/\s+/);
+                    return `${again(address)} ${width}`;
+                }).join(', ');
+            img.src = again(img.src);
         } else {
             waiting.add(img);
         }

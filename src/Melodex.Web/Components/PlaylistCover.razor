@@ -8,17 +8,21 @@
         {
             <div class="mosaic-part">
                 <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="2.5" /></svg>
-                <img src="@url" alt="" loading="lazy" onload="melodexMosaicPart(this)" onerror="melodexMosaicPart(this); melodexCoverFailed(this)" />
+                <img src="@CoverSizes.Sized(url, Width / 2)" srcset="@CoverSizes.SrcSet(url)"
+                     sizes="@(CoverSizes.SrcSet(url) is null ? null : CoverSizes.Shown(Width / 2))" alt="" loading="lazy" onload="melodexMosaicPart(this)" onerror="melodexMosaicPart(this); melodexCoverFailed(this)" />
             </div>
         }
     </div>
 }
 else
 {
-    <Cover Url="@Covers.FirstOrDefault()" Class="@Class" />
+    <Cover Url="@Covers.FirstOrDefault()" Class="@Class" Width="Width" />
 }
 
 @code {
     [Parameter] public IReadOnlyList<string> Covers { get; set; } = [];
     [Parameter] public string? Class { get; set; }
+
+    /// <summary>About how wide it's shown, in CSS pixels, as for a <see cref="Cover"/>: a tile's 160 to start with.</summary>
+    [Parameter] public int Width { get; set; } = 160;
 }

@@ -27,6 +27,11 @@ ARG VERSION=""
 ARG COMMIT=""
 RUN dotnet publish src/Melodex.Core/Melodex.Core.csproj -c Release -o /app --no-restore \
     ${VERSION:+-p:Version=$VERSION} ${COMMIT:+-p:SourceRevisionId=$COMMIT}
+# Skia, which makes small copies of covers (#369), comes with its library for every platform: only the image's own is kept.
+ARG TARGETARCH
+RUN case "$TARGETARCH" in arm64) keep=linux-arm64 ;; *) keep=linux-x64 ;; esac \
+    && find /app/runtimes -name 'libSkiaSharp*' -not -path "/app/runtimes/$keep/*" -delete \
+    && test -f /app/runtimes/$keep/native/libSkiaSharp.so
 
 # A small ffmpeg for audio alone: about 3 MB, where Debian's is over 400. It decodes songs for the visualiser's spectrum
 # (#89, #102), repacks Opus in WebM for Safari (#93), and transcodes to MP3, Opus or AAC for Subsonic players that ask

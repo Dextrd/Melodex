@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Melodex.Client;
 using Melodex.Core.Access;
+using Melodex.Core.Api;
 using Melodex.Core.Artwork;
 using Melodex.Core.Data;
 using Melodex.Core.Library;
@@ -524,7 +525,7 @@ public static partial class SubsonicEndpoints
 
     /// <summary>
     /// The picture of an album (<c>al-</c>), an artist (<c>ar-</c>), a song (<c>mf-</c>) or a playlist (<c>pl-</c>): the
-    /// same the web app shows, whole, whatever <c>size</c> asks.
+    /// same the web app shows, at the <c>size</c> asked for (rounded up to the sizes copies are kept at, #369) or whole.
     /// </summary>
     private static async Task<object> GetCoverArtAsync(SubsonicCall c)
     {
@@ -535,7 +536,9 @@ public static partial class SubsonicEndpoints
             throw NotFound("picture");
         if (kind == "pl")
             return await c.Get<PlaylistService>().CoverAsync(c.UserId, guid, c.Ct) is { } cover
-                ? Results.File(cover.Path, cover.ContentType)
+                ? await Pictures.SizedAsync(c.Http, c.Get<SmallCovers>(), c.P.Int("size"), $"playlist|{cover.Path}",
+                      Path.GetFileNameWithoutExtension(cover.Path), null, Pictures.FileAt(cover.Path), () => Results.File(cover.Path, cover.ContentType), c.Ct)
+                  ?? throw NotFound("picture")
                 : await PlaylistMosaicAsync(c, library, guid);
         var url = kind switch
         {
@@ -571,8 +574,14 @@ public static partial class SubsonicEndpoints
                 return null;
             var root = Path.GetFullPath(c.Get<IOptions<MelodexOptions>>().Value.LibraryPath);
             var path = Path.GetFullPath(Path.Combine(root, row.Path));
-            if (path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal) && File.Exists(path) && FileArt.Find(path) is { } picture)
-                return Results.File(picture.Data, picture.ContentType);
+            var inside = path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+            FileArt.Picture? picture = null;
+            FileArt.Picture? Read() => picture ??= inside && File.Exists(path) ? FileArt.Find(path) : null;
+            if (await Pictures.SizedAsync(c.Http, c.Get<SmallCovers>(), c.P.Int("size"), $"file|{row.Id}|{row.ModifiedAt.Ticks}",
+                    $"{row.ModifiedAt.Ticks:x}", row.ModifiedAt,
+                    _ => ValueTask.FromResult<Stream?>(Read() is { } p ? new MemoryStream(p.Data, false) : null),
+                    () => Read() is { } p ? Results.File(p.Data, p.ContentType) : null, c.Ct) is { } sent)
+                return sent;
             return row.EditionId is { } edition ? await PictureAsync(c, $"api/v1/artwork/edition/{edition}") : null;
         }
         if (ArtworkUrl.Match(url) is not { Success: true } artwork)
@@ -585,7 +594,9 @@ public static partial class SubsonicEndpoints
             _ => EntityKind.Track,
         };
         return await c.Get<ArtworkCache>().GetAsync(kind, Guid.Parse(artwork.Groups[2].Value), c.Ct) is { } found
-            ? Results.File(found.Path, found.ContentType, lastModified: found.UpdatedAt)
+            ? await Pictures.SizedAsync(c.Http, c.Get<SmallCovers>(), c.P.Int("size"), $"artwork|{found.Path}|{found.UpdatedAt.Ticks}",
+                $"{found.UpdatedAt.Ticks:x}", found.UpdatedAt, Pictures.FileAt(found.Path),
+                () => Results.File(found.Path, found.ContentType, lastModified: found.UpdatedAt), c.Ct)
             : null;
     }
 

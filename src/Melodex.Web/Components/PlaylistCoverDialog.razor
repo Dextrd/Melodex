@@ -6,7 +6,7 @@
 *@
 <PictureDialog Title="@($"A picture for {Name}")" HasOwn="Playlist.OwnCover" Save="SaveAsync" OnClose="OnClose"
                Note="@(Synced ? "It goes to the media server too, and a picture given to it there comes here." : null)">
-    <Preview><PlaylistCover Covers="Playlist.Covers" /></Preview>
+    <Preview><PlaylistCover Covers="Playlist.Covers" Width="320" /></Preview>
 </PictureDialog>
 
 @code {

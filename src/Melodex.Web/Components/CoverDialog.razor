@@ -50,7 +50,7 @@
                     @foreach (var option in _choices.Options)
                     {
                         <button class="cover-choice @(_source == option.Source ? "selected" : "")" title="@option.Group" @onclick="() => _source = option.Source">
-                            <Cover Url="@option.Url" />
+                            <Cover Url="@option.Url" Width="120" />
                             <span class="cover-choice-title">
                                 @option.Group
                                 @if (option.Current) { <span class="badge neutral">Now</span> }

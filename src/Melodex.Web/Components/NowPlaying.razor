@@ -13,7 +13,7 @@
     var now = Player.Now;
 }
 <div class="now-playing" role="dialog" aria-modal="true" aria-label="Now playing" tabindex="-1" @ref="_root" @onkeydown="KeyAsync">
-    <div class="np-backdrop" style="@(now?.CoverUrl is { } cover ? $"background-image: url('{cover}')" : "")"></div>
+    <div class="np-backdrop" style="@(now?.CoverUrl is { } cover ? $"background-image: url('{CoverSizes.Sized(cover, 160)}')" : "")"></div>
     <div class="np-shade"></div>
 
     <header class="np-head">
@@ -67,7 +67,7 @@
 
     <div class="np-body @(Player.Panel != PlayerPanel.None ? "with-panel" : "")">
         <section class="np-main">
-            <div class="np-art"><Cover Url="@now?.CoverUrl" /></div>
+            <div class="np-art"><Cover Url="@now?.CoverUrl" Width="448" /></div>
             @if (Visualiser)
             {
                 <canvas class="np-visualiser" @ref="_canvas" aria-hidden="true"></canvas>

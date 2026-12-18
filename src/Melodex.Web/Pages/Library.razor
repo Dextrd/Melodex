@@ -83,7 +83,7 @@
                 @{ var album = item.Album; }
                     <div class="tile-wrap" @key="album.Id" data-vt="@album.Id.ToString("N")">
                         <a class="tile" href="@Format.AlbumHref(album)" title="@album.Title · @item.ArtistName">
-                            <Cover Url="@album.CoverUrl" />
+                            <Cover Url="@album.CoverUrl" Width="160" />
                             <div class="tile-name">@album.Title</div>
                             <div class="muted small tile-sub">@item.ArtistName@(Format.Year(album.FirstReleaseDate) is { Length: > 0 } year ? $" · {year}" : "")</div>
                             @if (album.TotalTracks is { } total and > 0)
@@ -183,7 +183,7 @@
                 @{ var total = artist.OwnedAlbums + artist.MissingAlbums; }
                     <div class="tile-wrap" @key="artist.Id" data-vt="@artist.Id.ToString("N")">
                         <a class="tile" href="@(artist.Local ? "local/artists" : "artists")/@artist.Id" title="@Title(artist)">
-                            <Cover Url="@artist.ImageUrl" Artist="true" />
+                            <Cover Url="@artist.ImageUrl" Artist="true" Width="160" />
                             <div class="tile-name">@artist.Name</div>
                             <OwnershipMeter Complete="artist.OwnedAlbums - artist.PartialAlbums" Partial="artist.PartialAlbums" Covered="artist.CoveredAlbums" Missing="artist.MissingAlbums" />
                             <div class="muted small">

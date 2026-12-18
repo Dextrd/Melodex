@@ -109,7 +109,10 @@ few seconds, or answer `503` with `Retry-After` when MusicBrainz is busy (see [E
 first and then in full gives quick results that fill in.
 
 Pictures are at `GET /artwork/{artist|album|edition}/{id}`, also given as `imageUrl` and `coverUrl` on results. They
-answer `503` with `Retry-After` while being fetched for the first time, and `404` when there's no picture.
+answer `503` with `Retry-After` while being fetched for the first time, and `404` when there's no picture. Covers are
+often 2000 pixels across: add `size`, the pixels across you'll show it at (allowing for the screen's density), for a
+copy at the next size up of 160, 320, 640 or 1024, much smaller to send. A picture no bigger comes as it is. Every
+picture URL takes `size`, including files' own covers and playlists' pictures.
 
 ## Requests
 
@@ -390,8 +393,8 @@ listener's side.
   (`formPost`), and `stream` takes `timeOffset` when it transcodes (`transcodeOffset`).
 - **IDs** are Melodex's own: an artist's and album's are the same as in `/api/v1`, and a song's is its file's ID
   (`fileId` in `/api/v1`). A file moved or renamed outside Melodex gets a new ID on the next scan. Pictures are
-  `al-`, `ar-`, `mf-` or `pl-` and the album's, artist's, song's or playlist's ID; `size` is ignored, and the picture
-  comes whole.
+  `al-`, `ar-`, `mf-` or `pl-` and the album's, artist's, song's or playlist's ID; `size` gives a copy at the next size
+  up of 160, 320, 640 or 1024 pixels, and without it, or above 1024, the picture comes whole.
 - **The calls Melodex answers**: `ping`, `getLicense`, `getOpenSubsonicExtensions`, `getMusicFolders`, `getUser`,
   `getScanStatus`; `getIndexes`, `getMusicDirectory`, `getArtists`, `getArtist`, `getAlbum`, `getSong`,
   `getAlbumList`, `getAlbumList2`, `getRandomSongs`, `getGenres`, `getSongsByGenre`; `search2`, `search3`;

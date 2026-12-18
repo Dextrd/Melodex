@@ -22,7 +22,7 @@
                 {
                     var album = similar.Album;
                     <a class="tile arrives" href="@Format.AlbumHref(album)" title="@Title(similar)">
-                        <Cover Url="@album.CoverUrl" />
+                        <Cover Url="@album.CoverUrl" Width="160" />
                         <div class="tile-name">@album.Title</div>
                         <div class="muted small tile-sub">@album.ArtistCredit@(Format.Year(album.FirstReleaseDate) is { Length: > 0 } year ? $" · {year}" : "")</div>
                         @if (album.Status is AlbumStatus.Complete or AlbumStatus.Partial) { <div><span class="badge owned">In library</span></div> }

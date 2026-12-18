@@ -76,7 +76,7 @@ else if (_song is not null)
                     <div class="tile-wrap" @key="artist.Id">
                         <a class="tile" href="@(artist.Local ? "local/artists" : "artists")/@artist.Id" title="@(artist.Disambiguation is null ? artist.Name : $"{artist.Name} ({artist.Disambiguation})")"
                            @onclick="() => RememberArtistAsync(artist)">
-                            <Cover Url="@artist.ImageUrl" Artist="true" />
+                            <Cover Url="@artist.ImageUrl" Artist="true" Width="160" />
                             <div class="tile-name">@artist.Name</div>
                             @if (artist.Disambiguation is not null) { <div class="muted small tile-sub">@artist.Disambiguation</div> }
                         </a>
@@ -155,7 +155,7 @@ else
                 <div class="tile-wrap arrives">
                     <a class="tile" href="@(artist.Local ? "local/artists" : "artists")/@artist.Id" title="@(artist.Disambiguation is null ? artist.Name : $"{artist.Name} ({artist.Disambiguation})")"
                        @onclick="() => RememberArtistAsync(new RecentArtist(artist.Id, artist.Name, artist.Disambiguation, artist.ImageUrl, artist.Local))">
-                        <Cover Url="@artist.ImageUrl" Artist="true" />
+                        <Cover Url="@artist.ImageUrl" Artist="true" Width="160" />
                         <div class="tile-name">@artist.Name</div>
                         @if (artist.Disambiguation is not null) { <div class="muted small tile-sub">@artist.Disambiguation</div> }
                         @if (artist.InLibrary) { <div><span class="badge owned">In library</span></div> }
