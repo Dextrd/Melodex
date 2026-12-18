@@ -289,6 +289,8 @@ public sealed class MixMaker(IServiceScopeFactory scopes, IOptions<MelodexOption
     {
         if (!options.Value.ScheduledTasks)
             return;
+        // No one's waiting: slow plugins are waited for (#292).
+        DiscoveryService.InBackground.Value = true;
         // Not while the server's starting up.
         await Task.Delay(TimeSpan.FromMinutes(1), stoppingToken);
         using var timer = new PeriodicTimer(Interval);

@@ -61,6 +61,10 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
   artist, album and song lists worked out again, every 10 seconds or so for as long as the work went on, crowding out
   everything else. Now, once changes have kept coming for half a minute, the lists catch up at most once a minute
   while they go on, and straight away once they stop (#287).
+- Similar music still shows up when ListenBrainz is slow. A plugin that takes longer than 15 seconds is no longer
+  stopped: its answer is kept when it comes, and until then, for up to 5 minutes, the same thing isn't waited on again.
+  Making mixes ahead and the genres task wait up to 2 minutes for it, since no one's waiting on them. And when a plugin
+  doesn't answer in time, its last answer is used rather than nothing (#292).
 
 ### Fixed
 

@@ -98,6 +98,8 @@ public sealed class GenresTask(MelodexDbContext db, CatalogueService catalogue, 
 
     public async Task RunAsync(BackgroundTask task, IProgress<string> progress, CancellationToken ct)
     {
+        // No one's waiting: slow plugins are waited for (#292).
+        DiscoveryService.InBackground.Value = true;
         var albums = await AlbumsWanting(db).OrderBy(a => a.Title).Select(a => a.Id).ToListAsync(ct);
         var artists = await ArtistsWanting(db).OrderBy(a => a.SortName ?? a.Name).Select(a => a.Id).ToListAsync(ct);
         var todo = albums.Select(id => (Kind: EntityKind.Album, Id: id)).Concat(artists.Select(id => (Kind: EntityKind.Artist, Id: id))).ToList();

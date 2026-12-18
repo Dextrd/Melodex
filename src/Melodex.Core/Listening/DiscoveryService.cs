@@ -36,6 +36,24 @@ public sealed class DiscoveryService(MelodexDbContext db, DiscoveryPlugins plugi
     /// <summary>How long a plugin is waited for: one that's slow is left out, so the others' answers aren't kept waiting.</summary>
     public static TimeSpan PluginWait { get; set; } = TimeSpan.FromSeconds(15);
 
+    /// <summary>
+    /// How long work in the background, such as making mixes ahead or the genres task, waits on a plugin: no one is
+    /// waiting on it, so a slow one isn't left out (#292).
+    /// </summary>
+    public static TimeSpan BackgroundWait { get; set; } = DiscoveryStore.RefreshWait;
+
+    /// <summary>
+    /// How long, after a plugin runs past someone's wait, the same thing isn't waited on again: its answer is still
+    /// coming, and kept when it does, so the next page doesn't wait the whole time again moments later (#292).
+    /// </summary>
+    public static TimeSpan SlowFor { get; set; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>Set by work in the background that asks, so it waits <see cref="BackgroundWait"/> rather than <see cref="PluginWait"/>.</summary>
+    public static readonly AsyncLocal<bool> InBackground = new();
+
+    // What ran past someone's wait, by what was asked: until when it isn't waited on again, and its answer, still coming.
+    private static readonly ConcurrentDictionary<string, (DateTime Until, Task<object> Answer)> Late = new();
+
     /// <summary>How far back what someone has played counts toward what they're recommended.</summary>
     public static readonly TimeSpan Lately = TimeSpan.FromDays(90);
 
@@ -351,29 +369,99 @@ public sealed class DiscoveryService(MelodexDbContext db, DiscoveryPlugins plugi
         Func<IDiscoveryPlugin, int, CancellationToken, Task<IReadOnlyList<T>>> ask, CancellationToken ct)
     {
         var asked = (await plugins.GetAsync(ct)).Where(p => p.Manifest.Capabilities.Contains(capability)).ToList();
-        // Someone is waiting on this: it goes ahead of background work under the plugins' rate limits.
-        PluginHttp.Interactive.Value = true;
+        // Someone is waiting on this, unless it's work in the background: it goes ahead of that under the plugins' rate limits.
+        PluginHttp.Interactive.Value = !InBackground.Value;
         var answers = await Task.WhenAll(asked.Select(async p =>
         {
-            using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            wait.CancelAfter(PluginWait);
+            // New settings, such as another API key, are asked afresh.
+            var key = $"{p.Instance.Id}|{DiscoveryStore.HashOf(p.Instance.SettingsJson)}|{capability}|{subject}";
+            var kept = DiscoveryStore.Kept.Contains(capability);
+            Func<IReadOnlyList<T>, Task> keepLate = kept
+                ? items => store.SaveAsync(p.Instance, capability, subject, count, items, CancellationToken.None)
+                : _ => Task.CompletedTask;
             try
             {
-                // New settings, such as another API key, are asked afresh.
-                var items = await DiscoveryCache.GetOrAddAsync($"{p.Instance.Id}|{DiscoveryStore.HashOf(p.Instance.SettingsJson)}|{capability}|{subject}", keep,
-                    () => DiscoveryStore.Kept.Contains(capability)
-                        ? KeptAsync(p.Instance, capability, subject, count, c => ask(p.Plugin, count, c), wait.Token)
-                        : ask(p.Plugin, count, wait.Token));
+                var items = await DiscoveryCache.GetOrAddAsync(key, keep,
+                    () => kept
+                        ? KeptAsync(p.Instance, capability, subject, count, c => PatientAsync(key, c2 => ask(p.Plugin, count, c2), keepLate, c), ct)
+                        : PatientAsync(key, c => ask(p.Plugin, count, c), keepLate, ct));
                 return (Source: p.Instance.Name, Items: items);
             }
             catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
             {
                 LogFailure(p.Instance, subject, e.Message);
-                return (Source: p.Instance.Name, Items: (IReadOnlyList<T>)[]);
+                // The last answer it gave, however old, rather than nothing (#292).
+                return (Source: p.Instance.Name, Items: DiscoveryCache.Last<T>(key) ?? []);
             }
         }));
         return answers;
     }
+
+    /// <summary>
+    /// Asks a plugin, waiting <see cref="PluginWait"/> for it, or <see cref="BackgroundWait"/> in the background. One that
+    /// runs past the wait, or whose asker leaves, isn't stopped: it goes on for up to <see cref="BackgroundWait"/>, and
+    /// its answer is kept when it comes. Until <see cref="SlowFor"/> is up, the same thing isn't waited on again: it's
+    /// that answer if it's come, else none at once. Work in the background still waits for it (#292).
+    /// </summary>
+    private static async Task<IReadOnlyList<T>> PatientAsync<T>(string key, Func<CancellationToken, Task<IReadOnlyList<T>>> ask,
+        Func<IReadOnlyList<T>, Task> keepLate, CancellationToken ct)
+    {
+        var background = InBackground.Value;
+        Task<IReadOnlyList<T>> answer;
+        if (Late.TryGetValue(key, out var late) && DateTime.UtcNow < late.Until)
+        {
+            if (late.Answer.IsCompletedSuccessfully)
+                return (IReadOnlyList<T>)late.Answer.Result;
+            if (!background)
+                throw new TimeoutException(late.Answer.IsCompleted
+                    ? "It didn't answer in time a moment ago"
+                    : "It's still answering the last time it was asked");
+            answer = late.Answer.IsCompleted ? Start(ask) : Unbox<T>(late.Answer);
+        }
+        else
+            answer = Start(ask);
+
+        var wait = background ? BackgroundWait : PluginWait;
+        try
+        {
+            return await answer.WaitAsync(wait, ct);
+        }
+        catch (Exception e) when (e is TimeoutException || e is OperationCanceledException && ct.IsCancellationRequested)
+        {
+            // Kept when it comes, for the next time.
+            _ = answer.ContinueWith(async t =>
+            {
+                if (t.IsCompletedSuccessfully)
+                {
+                    DiscoveryCache.Remember(key, t.Result);
+                    await keepLate(t.Result);
+                }
+            }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default).Unwrap();
+            if (e is not TimeoutException)
+                throw;
+            Late[key] = (DateTime.UtcNow + SlowFor, Box(answer));
+            if (Late.Count > 200)
+                foreach (var old in Late.Where(l => DateTime.UtcNow >= l.Value.Until).Select(l => l.Key).ToList())
+                    Late.TryRemove(old, out _);
+            throw new TimeoutException($"It didn't answer within {wait.TotalSeconds:0} s");
+        }
+
+        static Task<IReadOnlyList<T>> Start(Func<CancellationToken, Task<IReadOnlyList<T>>> ask)
+        {
+            // Not stopped with whoever asked: only after the longest wait.
+            var run = new CancellationTokenSource(BackgroundWait);
+            var task = ask(run.Token);
+            _ = task.ContinueWith(_ => run.Dispose(), TaskScheduler.Default);
+            return task;
+        }
+    }
+
+    private static async Task<object> Box<T>(Task<IReadOnlyList<T>> task) => await task;
+
+    private static async Task<IReadOnlyList<T>> Unbox<T>(Task<object> task) => (IReadOnlyList<T>)await task;
+
+    /// <summary>Forgets what was late, for tests.</summary>
+    public static void ForgetLate() => Late.Clear();
 
     // The answer kept in the database, at once, refreshed behind when it's old; else asked for now, and kept.
     private async Task<IReadOnlyList<T>> KeptAsync<T>(PluginInstance instance, string capability, string subject, int count,
@@ -583,6 +671,21 @@ public static class DiscoveryCache
 
     private static readonly ConcurrentDictionary<string, (DateTime Until, Task<object> Answer)> Entries = new();
 
+    // Each one's last answer, however old, for when it's next asked and doesn't answer (#292).
+    private static readonly ConcurrentDictionary<string, (DateTime At, object Items)> Lasts = new();
+
+    /// <summary>The last answer given for this, however old, if there was one.</summary>
+    public static IReadOnlyList<T>? Last<T>(string key) => Lasts.TryGetValue(key, out var last) ? last.Items as IReadOnlyList<T> : null;
+
+    /// <summary>Keeps an answer as the last given for this.</summary>
+    public static void Remember<T>(string key, IReadOnlyList<T> items)
+    {
+        Lasts[key] = (DateTime.UtcNow, items);
+        if (Lasts.Count > MaxEntries)
+            foreach (var old in Lasts.OrderBy(e => e.Value.At).Take(Lasts.Count - MaxEntries).ToList())
+                Lasts.TryRemove(old.Key, out _);
+    }
+
     public static async Task<IReadOnlyList<T>> GetOrAddAsync<T>(string key, TimeSpan keep, Func<Task<IReadOnlyList<T>>> ask)
     {
         var now = DateTime.UtcNow;
@@ -595,7 +698,9 @@ public static class DiscoveryCache
                 Entries.TryRemove(old.Key, out _);
         try
         {
-            return (IReadOnlyList<T>)await task;
+            var items = (IReadOnlyList<T>)await task;
+            Remember(key, items);
+            return items;
         }
         catch
         {
@@ -605,7 +710,12 @@ public static class DiscoveryCache
     }
 
     /// <summary>Forgets every answer, for tests.</summary>
-    public static void Clear() => Entries.Clear();
+    public static void Clear()
+    {
+        Entries.Clear();
+        Lasts.Clear();
+        DiscoveryService.ForgetLate();
+    }
 
     private static async Task<object> Box<T>(Task<IReadOnlyList<T>> task) => await task;
 }
