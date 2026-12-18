@@ -4,6 +4,8 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+## [2.0.9] - 2026-12-18
+
 ### Added
 
 - The log notes how the server is doing every ten minutes: memory, busy threads, time paused for garbage collection
