@@ -274,6 +274,28 @@ and turn your speakers up instead, and quiet songs come up as far as loud ones g
 see [Even volume](library.md#even-volume). On iPhones and iPads the volume is the phone's own, which a web page can't
 set, so songs play as they are there.
 
+### Song quality
+
+Away from home or on mobile data, songs can come smaller, so they start sooner and use less of your data and your home
+connection's upload. Under **Settings → Playback → Song quality**, choose a quality for each kind of connection:
+**On Wi-Fi at home** (the file as it is, to start with), **On mobile data** and **Away from home** (Opus at 160 kbps,
+which sounds nearly the same as FLAC at about a sixth of the size). The choices are the original file or Opus at 256,
+192, 160, 128 or 96 kbps. It's one setting for the whole server, for Melodex's own player; Subsonic players choose
+their own.
+
+- **Home or away:** the server goes by where a request comes from. Your home network (192.168.x.x, 10.x.x.x and the
+  like) is home; anything else is away. Behind a reverse proxy on your network, it goes by the address the proxy passes
+  on (`X-Forwarded-For`). Add networks to **Also counted as home**, such as Tailscale's `100.64.0.0/10`, or your home's
+  own internet address if devices at home reach Melodex through it. The settings page says whether the device you're
+  on is at home or away, and the address the server sees.
+- **Mobile data:** only some browsers say they're on it (Chrome on Android does). Elsewhere, a device counts as at home
+  or away by where it is.
+- **What's made smaller:** songs in lossless (FLAC, ALAC, WAV), and lossy songs only if they're a good deal bigger than
+  the quality set. A copy is made the first time a song plays, in a moment, and kept in Melodex's data folder up to
+  about 1 GB, the least lately played forgotten first; the song starts as it's made, and the next in the queue is made
+  ahead. Your music folder isn't touched. The full-screen player says when a song is sent smaller, such as
+  "Opus 160 kbps, from FLAC". Upgrades' held originals always play as they are, to compare.
+
 ### Opus in Safari
 
 Safari, and every browser on an iPhone, gets the time of an Opus song in an Ogg file wrong: the timer and seek bar stop

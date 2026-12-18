@@ -39,6 +39,54 @@ public enum VolumeLevelling
     Album,
 }
 
+/// <summary>The quality songs are sent to the web player in (#376): the file as it is, or Opus at a bitrate.</summary>
+public enum StreamQuality
+{
+    Original,
+    Opus256,
+    Opus192,
+    Opus160,
+    Opus128,
+    Opus96,
+}
+
+/// <summary>What a <see cref="StreamQuality"/> is.</summary>
+public static class StreamQualities
+{
+    /// <summary>Opus's bitrate in kbps; null for the file as it is.</summary>
+    public static int? Kbps(this StreamQuality quality) => quality switch
+    {
+        StreamQuality.Opus256 => 256,
+        StreamQuality.Opus192 => 192,
+        StreamQuality.Opus160 => 160,
+        StreamQuality.Opus128 => 128,
+        StreamQuality.Opus96 => 96,
+        _ => null,
+    };
+
+    /// <summary>As a stream URL asks for it, <c>q=opus160</c>; null for the file as it is.</summary>
+    public static string? Asked(this StreamQuality quality) => quality.Kbps() is { } kbps ? $"opus{kbps}" : null;
+
+    /// <summary>The bitrate asked for with <c>q</c>, such as <c>opus160</c>; null for anything else.</summary>
+    public static int? Parse(string? asked) =>
+        asked is { Length: > 4 } && asked.StartsWith("opus", StringComparison.OrdinalIgnoreCase) && int.TryParse(asked.AsSpan(4), out var kbps)
+        && Enum.GetValues<StreamQuality>().Any(q => q.Kbps() == kbps) ? kbps : null;
+
+    /// <summary>
+    /// The quality for a connection: mobile data's where the browser says it's on mobile data, away's where the server
+    /// sees it isn't at home, otherwise Wi-Fi's.
+    /// </summary>
+    public static StreamQuality For(PlaybackSettings settings, bool home, string? network) =>
+        string.Equals(network, "cellular", StringComparison.OrdinalIgnoreCase) ? settings.OnMobileData
+        : !home ? settings.Away
+        : settings.OnWifi;
+
+    public static string Name(this StreamQuality quality) => quality.Kbps() is { } kbps ? $"Opus {kbps} kbps" : "Original";
+}
+
+/// <summary>Whether the server sees this device at home (#376), and the address it sees.</summary>
+public sealed record HomeConnection(bool Home, string? Address);
+
 /// <summary>How music is played.</summary>
 public sealed record PlaybackSettings
 {
@@ -55,6 +103,21 @@ public sealed record PlaybackSettings
     /// <summary>Work out ReplayGain again for files that have it already, rather than leaving them.</summary>
     public bool RedoGains { get; init; }
 
+    /// <summary>The quality songs are sent in at home on Wi-Fi or a cable.</summary>
+    public StreamQuality OnWifi { get; init; } = StreamQuality.Original;
+
+    /// <summary>The quality songs are sent in on mobile data, where the browser says so (Chrome on Android).</summary>
+    public StreamQuality OnMobileData { get; init; } = StreamQuality.Opus160;
+
+    /// <summary>The quality songs are sent in away from home: connections the server sees come from outside it.</summary>
+    public StreamQuality Away { get; init; } = StreamQuality.Opus160;
+
+    /// <summary>
+    /// Addresses or networks counted as home besides the private ones (192.168.x.x and the like), one per line or comma,
+    /// such as 100.64.0.0/10 for Tailscale, or the home's own public address if it comes back through the router.
+    /// </summary>
+    public string? HomeNetworks { get; init; }
+
     public const double DefaultLoudnessTarget = -18;
 }
 
@@ -68,4 +131,6 @@ public sealed record PlaybackStatus(PlaybackSettings Settings, int Songs, long E
 /// <summary>Playback's settings to save.</summary>
 /// <param name="DeleteBarsFiles">Delete the .bars files beside the library's songs too.</param>
 public sealed record SavePlayback(VisualiserBars Visualiser, bool DeleteBarsFiles = false, GaplessPlayback Gapless = GaplessPlayback.SameAlbum,
-    VolumeLevelling Levelling = VolumeLevelling.Track, double LoudnessTarget = PlaybackSettings.DefaultLoudnessTarget, bool RedoGains = false);
+    VolumeLevelling Levelling = VolumeLevelling.Track, double LoudnessTarget = PlaybackSettings.DefaultLoudnessTarget, bool RedoGains = false,
+    StreamQuality OnWifi = StreamQuality.Original, StreamQuality OnMobileData = StreamQuality.Opus160, StreamQuality Away = StreamQuality.Opus160,
+    string? HomeNetworks = null);

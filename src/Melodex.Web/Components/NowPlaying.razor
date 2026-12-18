@@ -84,6 +84,7 @@
                         @if (now.ArtistId is { } artist) { <a class="muted" href="artists/@artist" @onclick="CloseAsync">@now.ArtistCredit</a> } else { @now.ArtistCredit }
                     </div>
                 }
+                @if (now is not null && Player.Sending is { } sending) { <div class="small muted np-sending" title="Made smaller for this connection, as Playback's settings say">@sending</div> }
                 @if (Player.Error is { } error) { <div class="error small">@error</div> }
             </div>
             <div class="player-seek np-seek">

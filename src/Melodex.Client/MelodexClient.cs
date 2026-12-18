@@ -456,6 +456,10 @@ public sealed class MelodexClient(HttpClient http)
 
     /// <summary>Upgrades' settings, how many songs are below their cutoff, held files, and any warning about the media server.</summary>
     /// <summary>How music is played, as every listener needs to know.</summary>
+    /// <summary>Whether the server sees this device at home (#376), and the address it sees.</summary>
+    public async Task<HomeConnection> GetConnectionAsync(CancellationToken ct = default) =>
+        await http.GetFromJsonAsync<HomeConnection>($"{Api}/playback/connection", MelodexJson.Options, ct) ?? new HomeConnection(true, null);
+
     public async Task<PlaybackSettings> GetPlaybackAsync(CancellationToken ct = default) =>
         await http.GetFromJsonAsync<PlaybackSettings>($"{Api}/playback", MelodexJson.Options, ct) ?? new PlaybackSettings();
 
