@@ -54,6 +54,9 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
   you can add others, such as Tailscale's; the page shows whether the device you're on is at home. Songs are made
   smaller as they first play and kept a while; your files aren't touched. The server chooses for every app that plays
   through the API; apps can say they're on mobile data, or ask for a quality of their own (#376).
+- The web app never asks for the same thing twice at once: while something's on its way from the server, anything else
+  asking for it shares the answer. And the two places that did ask twice no longer do: your queue as the app opens,
+  and the next song's details as a song starts (#374).
 
 ### Fixed
 

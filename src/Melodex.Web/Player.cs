@@ -1073,9 +1073,8 @@ public sealed class Player : IAsyncDisposable
             return;
         try
         {
-            var url = entry.ListenId is { } id
-                ? (await _api.GetListeningAsync(id))?.StreamUrl
-                : (await (entry.FileId is { } file ? _api.GetFilePlayInfoAsync(file) : _api.GetPlayInfoAsync(entry.TrackId, entry.EditionId)))?.StreamUrl;
+            // The same answer the next song is loaded ahead with, not another ask for it at the same moment (#374).
+            var (url, _, _) = await SourceAsync(entry);
             if (url is not null)
                 await _api.WarmSpectrumAsync(url);
         }
@@ -1562,10 +1561,15 @@ public sealed class Player : IAsyncDisposable
     /// </summary>
     public async Task AttachAsync(Guid? userId)
     {
-        await AudioAsync();
+        // Claimed before anything's awaited: the layout attaches once it's drawn and again as the sign-in is known, at
+        // the same time, and both went on to load the queue (#374).
         if (userId is null || userId == _owner)
+        {
+            await AudioAsync();
             return;
+        }
         _owner = userId;
+        await AudioAsync();
         await LoadModesAsync();
         if (_queue.Count > 0)
             return;

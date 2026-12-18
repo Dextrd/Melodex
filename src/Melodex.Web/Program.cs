@@ -13,11 +13,19 @@ builder.Services.AddScoped<AuthState>();
 builder.Services.AddScoped<Theme>();
 // A page's reads end when it's left (#371): see PageScope. Services that outlive pages ask through the lasting client.
 builder.Services.AddScoped<PageScope>();
+// A GET already on its way is shared by whoever else asks for it at the time (#374), across both clients.
+builder.Services.AddScoped<InFlight>();
 builder.Services.AddScoped(services => new HttpClient(new PageRequests(services.GetRequiredService<Microsoft.JSInterop.IJSRuntime>(),
-    new SignInHandler(services.GetRequiredService<AuthState>()))) { BaseAddress = new Uri(builder.HostEnvironment.BaseAddress) });
+    new SignInHandler(services.GetRequiredService<AuthState>(), new SharedGets(services.GetRequiredService<InFlight>()))))
+{
+    BaseAddress = new Uri(builder.HostEnvironment.BaseAddress),
+});
 builder.Services.AddScoped<MelodexClient>();
 builder.Services.AddKeyedScoped(PageScope.LastingKey, (services, _) => new MelodexClient(
-    new HttpClient(new SignInHandler(services.GetRequiredService<AuthState>())) { BaseAddress = new Uri(builder.HostEnvironment.BaseAddress) }));
+    new HttpClient(new SignInHandler(services.GetRequiredService<AuthState>(), new SharedGets(services.GetRequiredService<InFlight>())))
+    {
+        BaseAddress = new Uri(builder.HostEnvironment.BaseAddress),
+    }));
 builder.Services.AddScoped<Preferences>();
 builder.Services.AddScoped<ServerEvents>();
 builder.Services.AddScoped<Notices>();
