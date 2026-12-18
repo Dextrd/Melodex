@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using Melodex.Client;
 
 namespace Melodex.Core.Listening;
 
@@ -37,6 +38,21 @@ public static class HomeNetworks
 
     public static bool IsHome(IPAddress address, string? extra) =>
         IsPrivate(address) || Parse(extra).Any(network => network.Contains(address));
+
+    /// <summary>
+    /// The bitrate a song is sent at, in Opus, for this request; null for the file as it is. Asked for outright with
+    /// <c>q</c> (<c>original</c>, or <c>opus160</c> and the like), it's that; otherwise the server chooses from Playback's
+    /// settings: by <c>network</c> (<c>cellular</c> for mobile data, where the app knows), and whether the request comes
+    /// from home.
+    /// </summary>
+    public static int? KbpsFor(HttpContext http, PlaybackSettings settings, string? q, string? network)
+    {
+        if (string.Equals(q, "original", StringComparison.OrdinalIgnoreCase))
+            return null;
+        if (StreamQualities.Parse(q) is { } asked)
+            return asked;
+        return StreamQualities.For(settings, IsHome(http, settings.HomeNetworks), network).Kbps();
+    }
 
     /// <summary>The first entry that isn't an address or a network, if any.</summary>
     public static string? Invalid(string? text) =>

@@ -1127,10 +1127,11 @@ export function seek(seconds) {
 
 // ---- Songs at a lower quality (#376) ----
 
-// A song made smaller for the connection comes as it's made, the first time, with nowhere to seek to but what's come.
-// Seeking further, it's asked for again whole: the server sends it once it's made, a moment later, with ranges.
+// A song the server makes smaller for the connection comes as it's made, the first time, with nowhere to seek to but
+// what's come. Seeking further, it's asked for again whole: the server sends it once it's made, a moment later, with
+// ranges. A file sent as it is has ranges from the start, so it never needs to.
 function lower(el) {
-    return /[?&]q=opus\d+/.test(el.getAttribute("src") ?? "");
+    return (el.getAttribute("src") ?? "").includes("/stream?");
 }
 
 function reachable(seconds) {

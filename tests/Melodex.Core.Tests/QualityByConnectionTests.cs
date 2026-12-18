@@ -74,6 +74,21 @@ public sealed class QualityByConnectionTests : IDisposable
     }
 
     [Fact]
+    public void The_server_chooses_unless_the_app_asks()
+    {
+        var settings = new PlaybackSettings { OnWifi = StreamQuality.Original, OnMobileData = StreamQuality.Opus96, Away = StreamQuality.Opus160 };
+        Assert.Null(HomeNetworks.KbpsFor(From("192.168.0.20"), settings, null, null));
+        Assert.Equal(160, HomeNetworks.KbpsFor(From("203.0.113.9"), settings, null, null));
+        Assert.Equal(96, HomeNetworks.KbpsFor(From("192.168.0.20"), settings, null, "cellular"));
+        Assert.Null(HomeNetworks.KbpsFor(From("203.0.113.9"), settings with { LowerAway = false }, null, "wifi"));
+        // Asked for outright: that, wherever it comes from.
+        Assert.Null(HomeNetworks.KbpsFor(From("203.0.113.9"), settings, "original", "cellular"));
+        Assert.Equal(128, HomeNetworks.KbpsFor(From("192.168.0.20"), settings, "opus128", null));
+        // Something it doesn't know: chosen as if nothing were asked.
+        Assert.Equal(160, HomeNetworks.KbpsFor(From("203.0.113.9"), settings, "flac", null));
+    }
+
+    [Fact]
     public async Task A_lossless_song_comes_as_Opus_then_whole_with_ranges_and_a_small_lossy_one_as_it_is()
     {
         var song = Path.Combine(_folder, "song.flac");

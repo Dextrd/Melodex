@@ -279,10 +279,10 @@ set, so songs play as they are there.
 Songs can be sent smaller, so they start sooner and use less data. Opus at 160 kbps sounds nearly the same as FLAC at
 about a sixth of the size. Under **Settings → Playback → Song quality**:
 
-- **Over Wi-Fi:** on Wi-Fi or a cable, and whenever the browser doesn't say how it's connected. The original file, to
+- **Over Wi-Fi:** on Wi-Fi or a cable, and whenever the app doesn't say how it's connected. The original file, to
   start with.
-- **Over mobile data:** when the browser says it's on mobile data. Only Chrome on Android says; elsewhere, Over Wi-Fi
-  is used. Opus at 160 kbps, to start with.
+- **Over mobile data:** when the app says it's on mobile data. In a browser, only Chrome on Android says; elsewhere,
+  Over Wi-Fi is used. Opus at 160 kbps, to start with.
 - **Use a lower quality away from home:** on to start with. For when you're out but on Wi-Fi, at a friend's or in a
   hotel, say: songs then don't have to squeeze through your home internet's upload, which is usually much slower than
   its download. While it's on:
@@ -295,8 +295,11 @@ about a sixth of the size. Under **Settings → Playback → Song quality**:
     passes on (`X-Forwarded-For`). The page says whether the device you're on is at home right now, and the address the
     server sees.
 
-The choices are the original file or Opus at 256, 192, 160, 128 or 96 kbps. It's one setting for the whole server, for
-Melodex's own player; Subsonic apps choose their own. Songs in lossless (FLAC, ALAC, WAV) are made smaller, and lossy
+The choices are the original file or Opus at 256, 192, 160, 128 or 96 kbps. It's one setting for the whole server, and
+the server chooses for every app that plays songs through Melodex's API, the web player included. An app says
+`network=cellular` on a song's stream URL when it knows it's on mobile data, and can ask for a quality of its own with
+`q` (`q=original` for the file as it is, or `q=opus128` and the like); see the API reference. Subsonic apps choose their
+own, as they always have. Songs in lossless (FLAC, ALAC, WAV) are made smaller, and lossy
 songs only if they're a good deal bigger than the quality set. A song is made smaller the first time it plays, in a
 moment, and kept in Melodex's data folder up to about 1 GB, the least lately played forgotten first. It starts playing
 as it's made, and the next song in the queue is made ahead. Your music folder isn't touched. The full-screen player says

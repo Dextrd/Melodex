@@ -942,18 +942,22 @@ public sealed class Player : IAsyncDisposable
     }
 
     /// <summary>
-    /// The song's stream at the quality set for this connection: Opus at a bitrate, for a song from Melodex in lossless (or
-    /// lossy at a good deal more), unless it's an upgrade's held original, which is heard as it is to compare.
+    /// The song's stream, saying the network where the browser does: the server chooses the quality for it, by Playback's
+    /// settings. What it'll choose is worked out here the same way, for what the player says it's sent as. An upgrade's held
+    /// original is heard as it is, to compare.
     /// </summary>
     private async Task<(string? Url, string? MediaType, StreamQuality Quality)> ForConnectionAsync(PlayerEntry entry, string? url, string? mediaType)
     {
         if (url is null || entry.HeldId is not null || !url.Contains("/stream?", StringComparison.Ordinal))
             return (url, mediaType, StreamQuality.Original);
+        var network = await NetworkAsync();
+        if (network is not null)
+            url += $"&network={Uri.EscapeDataString(network)}";
         var settings = await PlaybackAsync();
         if (settings is { OnWifi: StreamQuality.Original, OnMobileData: StreamQuality.Original } && (!settings.LowerAway || settings.Away == StreamQuality.Original))
             return (url, mediaType, StreamQuality.Original);
-        var quality = StreamQualities.For(settings, await HomeAsync(), await NetworkAsync());
-        return quality.Asked() is { } q ? ($"{url}&q={q}", "audio/ogg; codecs=opus", quality) : (url, mediaType, quality);
+        var quality = StreamQualities.For(settings, await HomeAsync(), network);
+        return quality == StreamQuality.Original ? (url, mediaType, quality) : (url, "audio/ogg; codecs=opus", quality);
     }
 
     /// <summary>What the browser says it's connected by, where it says: wifi, cellular and the like.</summary>

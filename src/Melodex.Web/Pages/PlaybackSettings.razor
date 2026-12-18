@@ -39,8 +39,9 @@ else
     <h2 id="song-quality">Song quality</h2>
     <p class="muted small">
         Songs can be sent smaller, so they start sooner and use less data. Opus at 160 kbps sounds nearly the same as FLAC at about a sixth of the
-        size. A song is made smaller the first time it plays, and kept a while for next time; your files aren't touched. This is for Melodex's own
-        player: Subsonic apps choose their own.
+        size. A song is made smaller the first time it plays, and kept a while for next time; your files aren't touched. The server chooses for
+        every app that plays through Melodex's API, the web player included; an app can still ask for a quality of its own. Subsonic apps choose
+        their own.
     </p>
     <div class="card settings-card">
         @foreach (var (label, get, set, hint) in QualityLines)
@@ -238,9 +239,9 @@ else
 
     private (string Label, Func<StreamQuality> Get, Action<StreamQuality> Set, string Hint)[] QualityLines =>
     [
-        ("Over Wi-Fi", () => _onWifi, v => _onWifi = v, "On Wi-Fi or a cable, and whenever the browser doesn't say how it's connected."),
+        ("Over Wi-Fi", () => _onWifi, v => _onWifi = v, "On Wi-Fi or a cable, and whenever the app doesn't say how it's connected."),
         ("Over mobile data", () => _onMobileData, v => _onMobileData = v,
-            "When the browser says it's on mobile data. Only Chrome on Android says; elsewhere, Over Wi-Fi is used."),
+            "When the app says it's on mobile data. In a browser, only Chrome on Android says; elsewhere, Over Wi-Fi is used."),
     ];
 
     private RenderFragment QualityLine(string label, Func<StreamQuality> get, Action<StreamQuality> set, string hint) => __builder =>

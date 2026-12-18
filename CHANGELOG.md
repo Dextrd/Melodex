@@ -52,7 +52,8 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
   Wi-Fi (the original file, to start with) and over mobile data (Opus at 160 kbps), and "Use a lower quality away from
   home", on to start with, for when you're out on someone else's Wi-Fi. Your home network always counts as home, and
   you can add others, such as Tailscale's; the page shows whether the device you're on is at home. Songs are made
-  smaller as they first play and kept a while; your files aren't touched (#376).
+  smaller as they first play and kept a while; your files aren't touched. The server chooses for every app that plays
+  through the API; apps can say they're on mobile data, or ask for a quality of their own (#376).
 
 ### Fixed
 
