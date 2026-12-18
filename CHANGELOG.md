@@ -29,6 +29,9 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
   once, from time the limit left unused, while the average stays within it. Catalogue answers are kept for an hour
   rather than 15 minutes. A search started while typing is shared with the same search asked again with Enter, and one
   left behind, by searching something else or leaving the page, is stopped, so it doesn't hold up the next (#378).
+- Coming back to a library list that's still being brought up to date is instant. The web app already has the last
+  list, so the server says so at once, rather than waiting up to half a second to see whether a fresher one is ready,
+  and tells the app when it is (#375).
 
 ### Fixed
 

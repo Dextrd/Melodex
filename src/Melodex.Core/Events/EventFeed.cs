@@ -55,6 +55,8 @@ public sealed class EventFeed : DbCommandInterceptor
     public EventFeed(LibraryCache library)
     {
         library.Changed += () => Raise(Library);
+        // Lists sent while stale were the last ones: once fresher ones are ready, they're asked for again.
+        library.Refreshed += () => Raise(Library);
     }
 
     /// <summary>Events from now on, until the subscription is disposed. A slow reader loses the oldest.</summary>

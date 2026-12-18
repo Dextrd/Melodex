@@ -57,6 +57,41 @@ public sealed class LibraryCacheHoldTests : IDisposable
             await Task.Delay(100, timeout.Token);
     }
 
+    [Fact]
+    public async Task A_client_with_the_last_list_is_answered_at_once_and_hears_when_a_fresher_one_is_ready()
+    {
+        var cache = _factory.Services.GetRequiredService<LibraryCache>();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
+        await cache.SettleAsync(timeout.Token);
+        var http = _factory.CreateSignedInClient();
+        using var first = await http.GetAsync("api/v1/library/artists", timeout.Token);
+        var tag = first.Headers.ETag!.Tag;
+        var refreshed = new TaskCompletionSource();
+        cache.Refreshed += () => refreshed.TrySetResult();
+
+        // A new artist leaves the list stale: a client with the last one isn't kept waiting for it (#375).
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MelodexDbContext>();
+            db.Artists.Add(new Artist { Name = "Someone new", InLibrary = true });
+            await db.SaveChangesAsync(timeout.Token);
+        }
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        using var known = new HttpRequestMessage(HttpMethod.Get, "api/v1/library/artists");
+        known.Headers.TryAddWithoutValidation("If-None-Match", tag);
+        using var unchanged = await http.SendAsync(known, timeout.Token);
+        Assert.Equal(System.Net.HttpStatusCode.NotModified, unchanged.StatusCode);
+        Assert.True(watch.Elapsed < LibraryCache.Patience, $"{watch.Elapsed.TotalMilliseconds} ms");
+
+        // Once the fresher list is ready, it's announced, and asked for again it's sent.
+        await refreshed.Task.WaitAsync(timeout.Token);
+        using var again = new HttpRequestMessage(HttpMethod.Get, "api/v1/library/artists");
+        again.Headers.TryAddWithoutValidation("If-None-Match", tag);
+        using var fresh = await http.SendAsync(again, timeout.Token);
+        Assert.Equal(System.Net.HttpStatusCode.OK, fresh.StatusCode);
+        Assert.Contains("Someone new", await fresh.Content.ReadAsStringAsync(timeout.Token));
+    }
+
     private async Task WriteAsync(string key)
     {
         using var scope = _factory.Services.CreateScope();
