@@ -1,7 +1,7 @@
 @*
     Artwork for an artist or album. It shimmers while the picture is fetched, and shows a placeholder icon only if
     there's no artwork or it doesn't load. Fills its container's width, and comes at about the size it's shown (#369):
-    Width says roughly how wide that is, in CSS pixels, for browsers that can't measure it.
+    Width says roughly how wide that is, in CSS pixels, until it can be measured.
 *@
 <div @key="Url" class="cover @(Artist ? "artist" : "album") @(Url is null ? "blank" : "pending") @Class" aria-hidden="true">
     @if (Artist)
@@ -15,12 +15,12 @@
     @if (Url is not null)
     {
         @*
-            The classes are set by the browser as the picture arrives; Blazor leaves them alone until the URL changes. A
-            picture still being fetched is asked for again (cover.js). One that fails is hidden, not removed: Blazor still
-            counts it, and removing it breaks later updates.
+            The picture is fetched by the cover loader (cover.js, #372), at the size it's shown, once it's in view and
+            what matters more has gone. The classes are set as it arrives; Blazor leaves them alone until the URL
+            changes. A picture still being fetched is asked for again. One that fails is hidden, not removed: Blazor
+            still counts it, and removing it breaks later updates.
         *@
-        <img src="@CoverSizes.Sized(Url, Width)" srcset="@CoverSizes.SrcSet(Url)" sizes="@(CoverSizes.SrcSet(Url) is null ? null : CoverSizes.Shown(Width))"
-             alt="" loading="lazy"
+        <img data-cover="@Url" data-width="@Width" alt=""
              onload="this.parentElement.classList.replace('pending', 'loaded')"
              onerror="melodexCoverFailed(this)" />
     }

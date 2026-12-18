@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Melodex.Client;
 
 namespace Melodex.Web;
@@ -6,7 +7,7 @@ namespace Melodex.Web;
 /// The schedules, read once and kept for the pages that say when their tasks run, and how tasks and schedules are put
 /// in words. Saving them on their tab keeps the copy here up to date.
 /// </summary>
-public sealed class Schedules(MelodexClient api)
+public sealed class Schedules([FromKeyedServices(PageScope.LastingKey)] MelodexClient api)
 {
     private Task<ScheduleSettings?>? _loading;
 

@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Melodex.Client;
 
 namespace Melodex.Web;
@@ -6,7 +7,7 @@ namespace Melodex.Web;
 /// Your wishlist as the app knows it, shared by every page, so a menu can say whether a song's on it and the Listen now
 /// buttons can give way to it while nothing can fetch. Loaded once when first needed, and again when the Wishlist tab opens.
 /// </summary>
-public sealed class WishlistStore(MelodexClient api)
+public sealed class WishlistStore([FromKeyedServices(PageScope.LastingKey)] MelodexClient api)
 {
     private Task? _loading;
     private HashSet<Guid> _ids = [];

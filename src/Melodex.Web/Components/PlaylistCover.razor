@@ -8,8 +8,7 @@
         {
             <div class="mosaic-part">
                 <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="2.5" /></svg>
-                <img src="@CoverSizes.Sized(url, Width / 2)" srcset="@CoverSizes.SrcSet(url)"
-                     sizes="@(CoverSizes.SrcSet(url) is null ? null : CoverSizes.Shown(Width / 2))" alt="" loading="lazy" onload="melodexMosaicPart(this)" onerror="melodexMosaicPart(this); melodexCoverFailed(this)" />
+                <img data-cover="@url" data-width="@(Width / 2)" alt="" onload="melodexMosaicPart(this)" onerror="melodexCoverFailed(this)" />
             </div>
         }
     </div>

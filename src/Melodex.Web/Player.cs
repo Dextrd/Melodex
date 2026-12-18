@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using System.Runtime.CompilerServices;
 using Microsoft.JSInterop;
 using Melodex.Client;
@@ -169,7 +170,7 @@ public sealed class Player : IAsyncDisposable
     // running on into the one it had next) is no longer news, or the queue would move on past the chosen song.
     private int _choosing;
 
-    public Player(MelodexClient api, IJSRuntime js, ServerEvents events, Preferences prefs, Notices notices)
+    public Player([FromKeyedServices(PageScope.LastingKey)] MelodexClient api, IJSRuntime js, ServerEvents events, Preferences prefs, Notices notices)
     {
         _api = api;
         _js = js;

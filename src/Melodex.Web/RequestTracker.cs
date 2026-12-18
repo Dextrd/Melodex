@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Melodex.Client;
 using Melodex.Web.Components;
 
@@ -36,7 +37,7 @@ public sealed class RequestTracker : IDisposable
 
     private readonly List<Lot> _lots = [];
 
-    public RequestTracker(MelodexClient api, ServerEvents events, Notices notices)
+    public RequestTracker([FromKeyedServices(PageScope.LastingKey)] MelodexClient api, ServerEvents events, Notices notices)
     {
         this.api = api;
         this.events = events;

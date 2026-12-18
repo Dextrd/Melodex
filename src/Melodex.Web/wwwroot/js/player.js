@@ -24,7 +24,15 @@ const lengths = new WeakMap();
  * Tells Player.cs the song's audio is loading or buffering, or no longer is, when that changes; or anyway when it's
  * forced to, as a song is loaded, so what Player.cs supposed meanwhile is put right.
  */
+// Whether covers are held back for the song (#372).
+let coversHeld = false;
+
 function setLoading(value, force = false) {
+    // While a song is starting or catching up, it comes before covers: they wait (cover.js).
+    if (value !== coversHeld) {
+        coversHeld = value;
+        window.melodexCovers?.hold(value);
+    }
     if (value === buffering && !force)
         return;
     buffering = value;

@@ -11,9 +11,13 @@ builder.Logging.AddProvider(new ErrorReporter());
 // The web app is just another client of the public API, served from the same origin.
 builder.Services.AddScoped<AuthState>();
 builder.Services.AddScoped<Theme>();
-builder.Services.AddScoped(services =>
-    new HttpClient(new SignInHandler(services.GetRequiredService<AuthState>())) { BaseAddress = new Uri(builder.HostEnvironment.BaseAddress) });
+// A page's reads end when it's left (#371): see PageScope. Services that outlive pages ask through the lasting client.
+builder.Services.AddScoped<PageScope>();
+builder.Services.AddScoped(services => new HttpClient(new PageRequests(services.GetRequiredService<Microsoft.JSInterop.IJSRuntime>(),
+    new SignInHandler(services.GetRequiredService<AuthState>()))) { BaseAddress = new Uri(builder.HostEnvironment.BaseAddress) });
 builder.Services.AddScoped<MelodexClient>();
+builder.Services.AddKeyedScoped(PageScope.LastingKey, (services, _) => new MelodexClient(
+    new HttpClient(new SignInHandler(services.GetRequiredService<AuthState>())) { BaseAddress = new Uri(builder.HostEnvironment.BaseAddress) }));
 builder.Services.AddScoped<Preferences>();
 builder.Services.AddScoped<ServerEvents>();
 builder.Services.AddScoped<Notices>();

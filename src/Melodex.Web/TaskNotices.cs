@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using System.Text.RegularExpressions;
 using Melodex.Client;
 
@@ -23,7 +24,7 @@ public sealed partial class TaskNotices : IDisposable
     private Timer? _timer;
     private bool _started, _reading;
 
-    public TaskNotices(MelodexClient api, Notices notices, ServerEvents events)
+    public TaskNotices([FromKeyedServices(PageScope.LastingKey)] MelodexClient api, Notices notices, ServerEvents events)
     {
         _api = api;
         _notices = notices;
