@@ -17,6 +17,7 @@ namespace Melodex.Core.Listening;
 /// is kept where the browser says it takes it in MP4 (<c>keep</c>, such as <c>flac,opus</c>; AAC always is), and
 /// otherwise made AAC. It's sent as it's made, the first time: making a song AAC can take a while (#257).</item>
 /// </list>
+/// Asked for as it is, a FLAC song comes without the pictures ahead of its sound (<see cref="FlacWithoutPictures"/>).
 /// </summary>
 public sealed class StreamCopies(IOptions<MelodexOptions> options, ILogger<StreamCopies> logger)
 {
@@ -74,7 +75,16 @@ public sealed class StreamCopies(IOptions<MelodexOptions> options, ILogger<Strea
         if (asked == Mp4 && (codec ?? MediaTypes.ReadQuality(path).Codec) is { } own
             && await Mp4Async(path, Mp4Codec(own, keep), ct) is { } mp4)
             return mp4;
-        return Results.File(path, MediaTypes.Bare(MediaTypes.For(path, codec)), enableRangeProcessing: true);
+        var type = MediaTypes.Bare(MediaTypes.For(path, codec));
+        // FLAC without the pictures ahead of its sound, so it starts sooner (#377); the tag says so, so a browser's
+        // copy of the whole file isn't taken for it.
+        if (asked is null && FlacWithoutPictures.Open(path) is { } lighter)
+        {
+            var info = new FileInfo(path);
+            var tag = new Microsoft.Net.Http.Headers.EntityTagHeaderValue($"\"{info.LastWriteTimeUtc.Ticks:x}-{info.Length:x}-np\"");
+            return Results.Stream(lighter, type, lastModified: info.LastWriteTimeUtc, entityTag: tag, enableRangeProcessing: true);
+        }
+        return Results.File(path, type, enableRangeProcessing: true);
     }
 
     /// <summary>The path of the song's WebM copy, made now if there isn't one; null if it can't be made.</summary>
