@@ -57,6 +57,10 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 - The web app never asks for the same thing twice at once: while something's on its way from the server, anything else
   asking for it shares the answer. And the two places that did ask twice no longer do: your queue as the app opens,
   and the next song's details as a song starts (#374).
+- Melodex stays quick while an import matches, a scan runs or fetched music is filed. Each change to the library had the
+  artist, album and song lists worked out again, every 10 seconds or so for as long as the work went on, crowding out
+  everything else. Now, once changes have kept coming for half a minute, the lists catch up at most once a minute
+  while they go on, and straight away once they stop (#287).
 
 ### Fixed
 

@@ -47,6 +47,18 @@ public sealed class LibraryCache(IServiceScopeFactory scopes, IOptions<MelodexOp
     /// <summary>How long the views rest after being worked out while they're held.</summary>
     public static readonly TimeSpan HeldRest = TimeSpan.FromMinutes(1);
 
+    /// <summary>
+    /// Writes less than this apart are one stretch of work (#287): an import matching songs, fetched music being filed, a
+    /// scan. Once they're this far apart, the stretch is over.
+    /// </summary>
+    public TimeSpan BusyGap { get; set; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// A stretch of writes longer than this is long work: the views are worked out again at most once every
+    /// <see cref="HeldRest"/> while it goes on, as if it held them, and caught up with as soon as it stops.
+    /// </summary>
+    public TimeSpan BusyAfter { get; set; } = TimeSpan.FromSeconds(30);
+
     // How long the views must be left alone before their memory is handed back: longer than a held rest, so a long
     // update doesn't stop everything for a collection once a minute.
     private static readonly TimeSpan CollectAfter = TimeSpan.FromSeconds(90);
@@ -68,6 +80,9 @@ public sealed class LibraryCache(IServiceScopeFactory scopes, IOptions<MelodexOp
 
     // Until when stale views wait to be worked out again, as the last ones were slow: Environment.TickCount64.
     private long _restUntil;
+    // When the stretch of writes going on began, and how long the views rest for it (#287).
+    private long _streakStart;
+    private long _busyUntil;
     private int _warming;
     private int _refreshing;
     private int _holds;
@@ -201,13 +216,31 @@ public sealed class LibraryCache(IServiceScopeFactory scopes, IOptions<MelodexOp
     public void Invalidate()
     {
         Interlocked.Increment(ref _generation);
-        Interlocked.Exchange(ref _lastWrite, Environment.TickCount64);
+        var now = Environment.TickCount64;
+        if (now - Interlocked.Exchange(ref _lastWrite, now) > (long)BusyGap.TotalMilliseconds)
+            Interlocked.Exchange(ref _streakStart, now);
         Changed?.Invoke();
         if (Interlocked.Exchange(ref _warming, 1) == 0)
             _warmingStale = WarmStaleAsync();
     }
 
-    private bool Resting => Environment.TickCount64 < Interlocked.Read(ref _restUntil);
+    private bool Resting => Environment.TickCount64 < Interlocked.Read(ref _restUntil) || BusyRest(Environment.TickCount64) > 0;
+
+    // Whether long work is writing: writes have kept coming, none far apart, for longer than BusyAfter.
+    private bool Busy(long now)
+    {
+        var last = Interlocked.Read(ref _lastWrite);
+        return now - last < (long)BusyGap.TotalMilliseconds && last - Interlocked.Read(ref _streakStart) >= (long)BusyAfter.TotalMilliseconds;
+    }
+
+    // How much longer the views rest for long work writing: none once it's stopped, so they catch up then.
+    private long BusyRest(long now)
+    {
+        if (!Busy(now))
+            return 0;
+        var stops = Interlocked.Read(ref _lastWrite) + (long)BusyGap.TotalMilliseconds;
+        return Math.Max(0, Math.Min(Interlocked.Read(ref _busyUntil), stops) - now);
+    }
 
     /// <summary>
     /// Holds the views while long work in the background writes a little at a time: until it's released, they're worked
@@ -264,8 +297,8 @@ public sealed class LibraryCache(IServiceScopeFactory scopes, IOptions<MelodexOp
         try
         {
             long wait;
-            while ((wait = Math.Max((long)Quiet.TotalMilliseconds - (Environment.TickCount64 - Interlocked.Read(ref _lastWrite)),
-                       Interlocked.Read(ref _restUntil) - Environment.TickCount64)) > 0)
+            while ((wait = Math.Max(Math.Max((long)Quiet.TotalMilliseconds - (Environment.TickCount64 - Interlocked.Read(ref _lastWrite)),
+                       Interlocked.Read(ref _restUntil) - Environment.TickCount64), BusyRest(Environment.TickCount64))) > 0)
                 await Task.Delay(TimeSpan.FromMilliseconds(wait), _stopping.Token);
         }
         catch (OperationCanceledException)
@@ -386,6 +419,13 @@ public sealed class LibraryCache(IServiceScopeFactory scopes, IOptions<MelodexOp
             }
             if (Volatile.Read(ref _holds) > 0)
                 RestAtLeast(HeldRest);
+            // Long work writing, and nothing holding: as if it held them, until it stops (#287).
+            else if (Busy(Environment.TickCount64))
+            {
+                var before = Interlocked.Exchange(ref _busyUntil, Environment.TickCount64 + (long)HeldRest.TotalMilliseconds);
+                if (before < Interlocked.Read(ref _streakStart))
+                    logger.LogInformation("The library keeps changing, so its lists are worked out again at most once a minute until it stops");
+            }
             bool changed;
             lock (entry.Gate)
             {
