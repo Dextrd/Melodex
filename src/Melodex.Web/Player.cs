@@ -1269,6 +1269,7 @@ public sealed class Player : IAsyncDisposable
         IReadOnlyList<ListenNowInfo> items;
         try
         {
+            _listeningAt = DateTime.UtcNow;
             items = await _api.ListListeningAsync(all: true);
         }
         catch (HttpRequestException)
@@ -1297,7 +1298,16 @@ public sealed class Player : IAsyncDisposable
             Changed?.Invoke();
     }
 
-    private void Poll() => _poll ??= new Timer(_ => _ = RefreshListeningAsync(), null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
+    // Listen-now tracks are followed by the event feed's "listen" events (#373); asked for every few seconds only
+    // without it, and otherwise once a minute in case one was missed.
+    private void Poll() => _poll ??= new Timer(_ =>
+    {
+        if (!_events.Connected || DateTime.UtcNow - _listeningAt >= TimeSpan.FromMinutes(1))
+            _ = RefreshListeningAsync();
+    }, null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
+
+    // When listen-now tracks were last asked for.
+    private DateTime _listeningAt;
 
     private void StopPolling()
     {

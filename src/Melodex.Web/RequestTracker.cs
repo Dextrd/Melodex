@@ -14,6 +14,9 @@ public sealed class RequestTracker : IDisposable
 {
     private static readonly TimeSpan Busy = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan Idle = TimeSpan.FromSeconds(30);
+    // With the event feed connected, requests are reloaded when it says they changed (#373): otherwise only this
+    // rarely, in case an event was missed.
+    private static readonly TimeSpan Fallback = TimeSpan.FromMinutes(1);
 
     // How many finished ones come with each load, and each page of earlier ones.
     private const int Page = 200;
@@ -51,7 +54,14 @@ public sealed class RequestTracker : IDisposable
             _connectedBefore = true;
         if (first && DateTime.UtcNow - _loadedAt < TimeSpan.FromSeconds(5))
             return;
-        if (type is "requests" or "connected" && _used)
+        if (type is not ("requests" or "connected") || !_used)
+            return;
+        // While songs are fetched, their events come up to four times a second: the list is loaded at most once a
+        // second (#373), each change being caught up with by the next load.
+        var wait = _loadedAt + TimeSpan.FromSeconds(1) - DateTime.UtcNow;
+        if (wait > TimeSpan.Zero)
+            Schedule(wait);
+        else
             _ = RefreshAsync();
     }
 
@@ -182,7 +192,7 @@ public sealed class RequestTracker : IDisposable
                                          || (r.Parts?.InLibrary ?? 0) > (old.Parts?.InLibrary ?? 0)));
         _requests = latest;
         Finished();
-        Schedule(latest.Any(r => r.Active) && !events.Connected ? Busy : Idle);
+        Schedule(events.Connected ? Fallback : latest.Any(r => r.Active) ? Busy : Idle);
         Changed?.Invoke();
         if (landed)
             ScanStatus.RaiseLibraryChanged();
