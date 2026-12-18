@@ -71,6 +71,7 @@ builder.Services.AddScoped<MixService>();
 builder.Services.AddHostedService<MixMaker>();
 builder.Services.AddScoped<ForYouService>();
 builder.Services.AddSingleton<ArtworkCache>();
+builder.Services.AddSingleton<SmallCovers>();
 builder.Services.AddHostedService<ArtworkWarmer>();
 builder.Services.AddScoped<RetrievalPlugins>();
 builder.Services.AddHttpClient(RetrievalPlugins.HttpClientName, http => http.Timeout = TimeSpan.FromMinutes(2));

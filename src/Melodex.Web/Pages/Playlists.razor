@@ -427,7 +427,7 @@ else
     private RenderFragment Row(PlaylistSummary playlist, bool withFolders) => @<li @key="playlist.Id">
         <div class="playlist-row menu-row">
             <a class="plain playlist-link" href="playlists/@playlist.Id">
-                <PlaylistCover Covers="playlist.Covers" Class="small" />
+                <PlaylistCover Covers="playlist.Covers" Class="small" Width="48" />
                 <span class="playlist-text">
                     <span class="ellipsis">@(withFolders && Delimiter.Length > 0 ? playlist.Name.Replace(Delimiter, " › ") : PlaylistNames.Leaf(playlist.Name, Delimiter))</span>
                     <span class="muted small">

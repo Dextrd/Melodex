@@ -96,7 +96,7 @@ else
                         <label class="picker-row @(Changed(playlist.Id) ? "changed" : "")">
                             <input type="checkbox" class="@(state is null ? "mixed" : "")" checked="@(state == true)" disabled="@_busy"
                                    aria-checked="@(state switch { true => "true", false => "false", null => "mixed" })" @onchange="() => Toggle(playlist.Id)" />
-                            <PlaylistCover Covers="playlist.Covers" />
+                            <PlaylistCover Covers="playlist.Covers" Width="48" />
                             <span class="picker-name">
                                 <span class="ellipsis">@PlaylistNames.Leaf(playlist.Name, Delimiter)</span>
                                 <span class="muted small ellipsis">

@@ -1217,7 +1217,7 @@ public sealed class Player : IAsyncDisposable
     public async Task<bool> VolumeWorksAsync() => await (await AudioAsync()).InvokeAsync<bool>("volumeWorks");
 
     // What the phone's controls and the script are told of a song.
-    private static object Meta(PlayerEntry entry) => new { title = entry.Title, artist = entry.ArtistCredit, album = entry.AlbumTitle, cover = entry.CoverUrl };
+    private static object Meta(PlayerEntry entry) => new { title = entry.Title, artist = entry.ArtistCredit, album = entry.AlbumTitle, cover = CoverSizes.Sized(entry.CoverUrl, 512) };
 
     // The player's steps, in the trail the script keeps of a phone's stream, put in the server's log if the stream goes
     // wrong there (#109).

@@ -10,6 +10,15 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
   and the database's size. If the server falls behind, it says so at once, so a stall leaves its cause in the log
   (#367).
 
+### Changed
+
+- Covers come at about the size they're shown, rather than whole. Covers are often 2000 pixels across and over a
+  megabyte, shown 40 or 150 pixels wide, so away from home a page of them took seconds each and held up everything
+  else. Smaller copies, often 20–40 KB, are made the first time they're asked for and kept (up to 1 GB, the least
+  lately used forgotten first). A cover that hasn't changed is confirmed without the server reading the song file
+  again. Every picture address takes `size` in the API, and so does `getCoverArt` for Subsonic players, which used to
+  ignore it (#369).
+
 ### Fixed
 
 - Melodex stays responsive while the nightly catalogue update works through an artist with hundreds of albums, such as

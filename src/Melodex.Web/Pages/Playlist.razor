@@ -31,7 +31,7 @@ else
     @* The way back sits above the head, so the cover is as tall as the title, details and buttons beside it. *@
     <div class="muted small crumbs"><a href="playlists">Playlists</a>@foreach (var folder in folders) { <text> › @folder</text> }</div>
     <div class="page-head">
-        <PlaylistCover Covers="summary.Covers" />
+        <PlaylistCover Covers="summary.Covers" Width="96" />
         <div>
             <h2 class="title">@PlaylistNames.Leaf(summary.Name, Delimiter)</h2>
             @if (summary.Comment is not null) { <p class="muted">@summary.Comment</p> }

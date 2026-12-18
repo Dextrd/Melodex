@@ -62,7 +62,7 @@ else
         @foreach (var artist in _artists)
         {
             <a class="tile arrives" href="@(artist.Id is { } id ? $"artists/{id}" : $"search?q={Uri.EscapeDataString(artist.Name)}")" title="@artist.Name">
-                <Cover Url="@artist.ImageUrl" Artist="true" />
+                <Cover Url="@artist.ImageUrl" Artist="true" Width="160" />
                 <div class="tile-name">@artist.Name</div>
                 @if (artist.Disambiguation is not null) { <div class="muted small tile-sub">@artist.Disambiguation</div> }
             </a>
@@ -165,7 +165,7 @@ else
 
     private static RenderFragment AlbumTile(AlbumSummary album) =>
         @<a class="tile arrives" href="@Format.AlbumHref(album)" title="@album.Title · @album.ArtistCredit">
-            <Cover Url="@album.CoverUrl" />
+            <Cover Url="@album.CoverUrl" Width="160" />
             <div class="tile-name">@album.Title</div>
             <div class="muted small tile-sub">@album.ArtistCredit@(Format.Year(album.FirstReleaseDate) is { Length: > 0 } year ? $" · {year}" : "")</div>
         </a>;

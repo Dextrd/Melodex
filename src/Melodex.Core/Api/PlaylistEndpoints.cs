@@ -3,6 +3,7 @@ using Melodex.Client;
 using Melodex.Contracts.Plugins;
 using Melodex.Contracts.Plugins.Connectors;
 using Melodex.Core.Access;
+using Melodex.Core.Artwork;
 using Melodex.Core.Data;
 using Melodex.Core.Playlists;
 using Melodex.Core.Plugins;
@@ -104,11 +105,12 @@ public static class PlaylistEndpoints
                 Owner(http) is { } user ? await service.PinAsync(user, id, false, ct) is { } playlist ? Results.Ok(playlist) : Results.NotFound() : NoOwner())
             .WithName("UnpinPlaylist").Produces<PlaylistSummary>().Produces(StatusCodes.Status404NotFound);
 
-        playlists.MapGet("/{id:guid}/cover", async (Guid id, HttpContext http, PlaylistService service, CancellationToken ct) =>
+        playlists.MapGet("/{id:guid}/cover", async (Guid id, int? size, HttpContext http, PlaylistService service, SmallCovers small, CancellationToken ct) =>
                 Owner(http) is { } user
-                    ? await service.CoverAsync(user, id, ct) is { } cover ? Picture(http, cover) : Results.NotFound()
+                    ? await service.CoverAsync(user, id, ct) is { } cover ? await PictureAsync(http, small, size, cover, ct) : Results.NotFound()
                     : NoOwner())
-            .WithName("GetPlaylistCover").WithSummary("A playlist's own picture, if it has one; without, its albums' covers stand in for it.")
+            .WithName("GetPlaylistCover").WithSummary("A playlist's own picture, if it has one; without, its albums' covers stand in for it. "
+                                                       + LibraryEndpoints.SizeSummary)
             .Produces(StatusCodes.Status200OK, contentType: "image/jpeg").Produces(StatusCodes.Status404NotFound);
         playlists.MapPut("/{id:guid}/cover", async (Guid id, SetPlaylistCover body, HttpContext http, PlaylistService service, CancellationToken ct) =>
                 Owner(http) is { } user
@@ -137,11 +139,11 @@ public static class PlaylistEndpoints
                 Owner(http) is { } user ? await service.DeleteFolderAsync(user, path, ct) ? Results.NoContent() : Results.NotFound() : NoOwner())
             .WithName("DeletePlaylistFolder").WithSummary("Forget a folder kept for itself, and its picture. The playlists in it are left as they are.")
             .Produces(StatusCodes.Status204NoContent).Produces(StatusCodes.Status404NotFound);
-        playlists.MapGet("/folders/{id:guid}/cover", async (Guid id, HttpContext http, PlaylistService service, CancellationToken ct) =>
+        playlists.MapGet("/folders/{id:guid}/cover", async (Guid id, int? size, HttpContext http, PlaylistService service, SmallCovers small, CancellationToken ct) =>
                 Owner(http) is { } user
-                    ? await service.FolderCoverAsync(user, id, ct) is { } cover ? Picture(http, cover) : Results.NotFound()
+                    ? await service.FolderCoverAsync(user, id, ct) is { } cover ? await PictureAsync(http, small, size, cover, ct) : Results.NotFound()
                     : NoOwner())
-            .WithName("GetPlaylistFolderCover").WithSummary("A folder's picture.")
+            .WithName("GetPlaylistFolderCover").WithSummary("A folder's picture. " + LibraryEndpoints.SizeSummary)
             .Produces(StatusCodes.Status200OK, contentType: "image/jpeg").Produces(StatusCodes.Status404NotFound);
         playlists.MapPut("/folders/cover", async (SetPlaylistFolderCover body, HttpContext http, PlaylistService service, CancellationToken ct) =>
                 Owner(http) is { } user ? await Refusable(async () => Results.Ok(await service.SetFolderCoverAsync(user, body.Path, body.Upload, ct))) : NoOwner())
@@ -158,11 +160,12 @@ public static class PlaylistEndpoints
         return api;
     }
 
-    // A picture's address changes with it, so the browser keeps it as long as it likes.
-    private static IResult Picture(HttpContext http, (string Path, string ContentType) cover)
+    // A picture's address changes with it, so the browser keeps it as long as it likes, whole or at a size.
+    private static async Task<IResult> PictureAsync(HttpContext http, SmallCovers small, int? size, (string Path, string ContentType) cover, CancellationToken ct)
     {
         http.Response.Headers.CacheControl = "private, max-age=31536000, immutable";
-        return Results.File(cover.Path, cover.ContentType);
+        return await Pictures.SizedAsync(http, small, size, $"playlist|{cover.Path}", Path.GetFileNameWithoutExtension(cover.Path), null,
+            Pictures.FileAt(cover.Path), () => Results.File(cover.Path, cover.ContentType), ct) ?? Results.NotFound();
     }
 
     // Your own media server login, and the admin's way of setting someone else's.

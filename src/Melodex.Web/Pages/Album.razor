@@ -24,7 +24,7 @@ else
     // Buttons that need the whole album wait for it.
     var ready = _album is { Fetching: false } && _switching is null;
     <div class="page-head">
-        <Cover Url="@album.CoverUrl" />
+        <Cover Url="@album.CoverUrl" Width="96" />
         <div>
             @*
                 How much of it you have, as its Library tile shows it: in the corner, with what it counts; on a phone, level

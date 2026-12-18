@@ -26,6 +26,10 @@ public static class LibraryEndpoints
     // Covers show from the browser's cache straight away, and are checked with the server behind: a week of that.
     private const string CoverCaching = "max-age=0, stale-while-revalidate=604800";
 
+    /// <summary>What a picture's <c>size</c> does, for the API reference.</summary>
+    public const string SizeSummary = "With size (pixels across, such as 160, 320, 640 or 1024; others are rounded up), a smaller copy comes "
+                                      + "instead, made the first time and kept; a picture no bigger comes as it is.";
+
     /// <summary>How long the artwork status waits for pictures it was asked about before answering.</summary>
     private static readonly TimeSpan ArtworkStatusPatience = TimeSpan.FromMilliseconds(250);
 
@@ -527,31 +531,40 @@ public static class LibraryEndpoints
             .WithName("GetLocalAlbum").WithSummary("An album of your own files, as their tags say, with each song in disc and track order.")
             .Produces<LocalAlbumDetail>().Produces(StatusCodes.Status404NotFound);
 
-        library.MapGet("/files/{id:guid}/cover", async (Guid id, MelodexDbContext db, HttpContext http,
+        library.MapGet("/files/{id:guid}/cover", async (Guid id, int? size, MelodexDbContext db, HttpContext http, SmallCovers small,
                 Microsoft.Extensions.Options.IOptions<MelodexOptions> options, CancellationToken ct) =>
             {
                 if (await db.LibraryFiles.FindAsync([id], ct) is not { } row)
                     return Results.NotFound();
                 var root = Path.GetFullPath(options.Value.LibraryPath);
                 var path = Path.GetFullPath(Path.Combine(root, row.Path));
-                if (path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal) && File.Exists(path)
-                    && FileArt.Find(path) is { } picture)
-                {
-                    http.Response.Headers.CacheControl = CoverCaching;
-                    return Results.File(picture.Data, picture.ContentType, lastModified: row.ModifiedAt,
-                        entityTag: new Microsoft.Net.Http.Headers.EntityTagHeaderValue($"\"{row.ModifiedAt.Ticks:x}-{picture.Data.Length:x}\""));
-                }
+                var inside = path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+                http.Response.Headers.CacheControl = CoverCaching;
+                // The file's picture is read only when there's no copy of it yet at this size, or it's sent whole.
+                FileArt.Picture? picture = null;
+                FileArt.Picture? Read() => picture ??= inside && File.Exists(path) ? FileArt.Find(path) : null;
+                var sent = await Pictures.SizedAsync(http, small, size, $"file|{id}|{row.ModifiedAt.Ticks}", $"{row.ModifiedAt.Ticks:x}", row.ModifiedAt,
+                    _ => ValueTask.FromResult<Stream?>(Read() is { } p ? new MemoryStream(p.Data, false) : null),
+                    () => Read() is { } p
+                        ? Results.File(p.Data, p.ContentType, lastModified: row.ModifiedAt,
+                            entityTag: new Microsoft.Net.Http.Headers.EntityTagHeaderValue($"\"{row.ModifiedAt.Ticks:x}-{p.Data.Length:x}\""))
+                        : null, ct);
+                if (sent is not null)
+                    return sent;
                 // Nothing of its own: the catalogue's cover for what it's matched to, if anything.
+                http.Response.Headers.Remove("Cache-Control");
                 return row.EditionId is { } edition
-                    ? Results.Redirect($"{http.Request.PathBase}/api/v1/artwork/edition/{edition}")
+                    ? Results.Redirect($"{http.Request.PathBase}/api/v1/artwork/edition/{edition}{(size is { } s ? $"?size={s}" : "")}")
                     : Results.NotFound();
             })
             .AllowAnyone().WithName("GetFileCover")
             .WithSummary("A file's own picture: the cover embedded in it, or an image beside it such as cover.jpg or folder.jpg. Without one, a "
-                         + "redirect to the catalogue's cover for the edition it's matched to, or 404. Open to anyone, so image elements can show it.")
+                         + "redirect to the catalogue's cover for the edition it's matched to, or 404. " + SizeSummary
+                         + " Open to anyone, so image elements can show it.")
             .Produces(StatusCodes.Status200OK, contentType: "image/jpeg").Produces(StatusCodes.Status302Found).Produces(StatusCodes.Status404NotFound);
 
-        api.MapGet("/artwork/{kind}/{id:guid}", async (string kind, Guid id, ArtworkCache artwork, HttpContext http, CancellationToken ct) =>
+        api.MapGet("/artwork/{kind}/{id:guid}", async (string kind, Guid id, int? size, ArtworkCache artwork, SmallCovers small, HttpContext http,
+                CancellationToken ct) =>
             {
                 var of = ArtworkKind(kind);
                 if (of is null)
@@ -570,13 +583,16 @@ public static class LibraryEndpoints
                 // Shown from the browser's cache at once, and checked behind, so a change of artwork plugins shows the
                 // next time; unchanged pictures are a 304.
                 http.Response.Headers.CacheControl = CoverCaching;
-                return Results.File(found.Path, found.ContentType, lastModified: found.UpdatedAt,
-                    entityTag: new Microsoft.Net.Http.Headers.EntityTagHeaderValue($"\"{found.UpdatedAt.Ticks:x}\""));
+                return await Pictures.SizedAsync(http, small, size, $"artwork|{found.Path}|{found.UpdatedAt.Ticks}", $"{found.UpdatedAt.Ticks:x}",
+                    found.UpdatedAt, Pictures.FileAt(found.Path),
+                    () => Results.File(found.Path, found.ContentType, lastModified: found.UpdatedAt,
+                        entityTag: new Microsoft.Net.Http.Headers.EntityTagHeaderValue($"\"{found.UpdatedAt.Ticks:x}\"")), ct)
+                    ?? Results.NotFound();
             })
             .WithTags("Library").AllowAnyone().WithName("GetArtwork")
             .WithSummary("The picture of an artist, album or edition (kind is artist, album or edition), from the artwork plugins, or of a song (track) "
                          + "that has had one chosen. 404 when there's none; "
-                         + "503 with Retry-After while it's still being fetched. Open to anyone, so image elements can show it.")
+                         + "503 with Retry-After while it's still being fetched. " + SizeSummary + " Open to anyone, so image elements can show it.")
             .Produces(StatusCodes.Status200OK, contentType: "image/jpeg").Produces(StatusCodes.Status404NotFound).Produces(StatusCodes.Status503ServiceUnavailable);
 
         api.MapPost("/artwork/status", async (string[] urls, ArtworkCache artwork) =>

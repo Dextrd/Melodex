@@ -23,7 +23,7 @@
                 @foreach (var artist in _similar)
                 {
                     <a class="tile arrives" href="@Href(artist)" title="@Title(artist)">
-                        <Cover Url="@artist.ImageUrl" Artist="true" />
+                        <Cover Url="@artist.ImageUrl" Artist="true" Width="160" />
                         <div class="tile-name">@artist.Name</div>
                         @if (artist.Disambiguation is not null) { <div class="muted small tile-sub">@artist.Disambiguation</div> }
                         @if (artist.InLibrary) { <div><span class="badge owned">In library</span></div> }
