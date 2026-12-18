@@ -27,7 +27,10 @@ Discovery plugins find music like what you play: **Similar artists** at the foot
 songs** on a song's, and, through those, **Similar albums** on an album's. Those in the catalogue open their page, with whether you have them; the rest search for their name
 when opened. Melodex asks every discovery plugin at once and puts first what they agree on, counting the first in the
 order most, so drag the one you trust most to the top. A plugin that hasn't answered in 15
-seconds is left out for that page, so one that's slow doesn't keep the others' answers from you.
+seconds is left out for that page, so one that's slow doesn't keep the others' answers from you. It isn't stopped,
+though: its answer is kept when it comes, so the page has it next time, and for 5 minutes the same thing isn't waited on
+again. If it had answered before, its last answer is shown instead. Work in the background, such as making mixes ahead
+and the genres task, waits up to 2 minutes for a slow plugin, since no one's waiting on it.
 
 Similar artists and songs, and artists' genres, are kept in the database, so a page that's been looked up shows at
 once, after a restart too. Once an answer is older than **Settings → Scheduled tasks → Look up similar music again

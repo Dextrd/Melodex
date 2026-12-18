@@ -292,6 +292,42 @@ public sealed class DiscoveryTests : IDisposable
     }
 
     [Fact]
+    public async Task A_slow_plugins_answer_is_kept_when_it_comes_and_it_isnt_waited_on_again_meanwhile()
+    {
+        var (portishead, _, _, _) = await SeedAsync();
+        _services.SimilarArtistsTake = DiscoveryService.PluginWait + TimeSpan.FromSeconds(3);
+
+        // Past the wait, the page is answered without it (#292).
+        var took = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Empty(await _api.ListSimilarArtistsAsync(portishead));
+        Assert.InRange(took.Elapsed, DiscoveryService.PluginWait - TimeSpan.FromSeconds(1), DiscoveryService.PluginWait + TimeSpan.FromSeconds(2));
+
+        // Asked again moments later, it isn't waited on again.
+        took.Restart();
+        Assert.Empty(await _api.ListSimilarArtistsAsync(portishead));
+        Assert.InRange(took.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(3));
+
+        // Work in the background waits for the answer still coming, rather than asking again.
+        var background = await Task.Run(async () =>
+        {
+            DiscoveryService.InBackground.Value = true;
+            using var scope = _factory.Services.CreateScope();
+            return await scope.ServiceProvider.GetRequiredService<DiscoveryService>().SimilarArtistsAsync(portishead, 10, CancellationToken.None);
+        });
+        Assert.Equal(["Massive Attack", "Tricky"], background!.Select(a => a.Name));
+
+        // It was kept: pages have it now, after a restart too, and it was asked for once.
+        Assert.Equal(["Massive Attack", "Tricky"], (await _api.ListSimilarArtistsAsync(portishead)).Select(a => a.Name));
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (await AnswerAsync($"artist|{portishead}") is null && DateTime.UtcNow < deadline)
+            await Task.Delay(50);
+        DiscoveryCache.Clear();
+        Assert.Equal(["Massive Attack", "Tricky"], (await _api.ListSimilarArtistsAsync(portishead)).Select(a => a.Name));
+        lock (_services.Asked)
+            Assert.Single(_services.Asked, u => u.Contains("similar-artists"));
+    }
+
+    [Fact]
     public async Task Similar_albums_come_through_similar_songs_and_artists()
     {
         var (portishead, massive, gloryBox, teardrop) = await SeedAsync();
@@ -486,6 +522,9 @@ public sealed class DiscoveryTests : IDisposable
         /// <summary>The metadata doesn't answer, as ListenBrainz's sometimes doesn't for a minute at a time.</summary>
         public bool MetadataHangs { get; set; }
 
+        /// <summary>How long similar artists take to answer, as ListenBrainz's labs host sometimes does.</summary>
+        public TimeSpan SimilarArtistsTake { get; set; }
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var url = request.RequestUri!;
@@ -493,6 +532,8 @@ public sealed class DiscoveryTests : IDisposable
                 Asked.Add(url.ToString());
             if (MetadataHangs && url.AbsolutePath == "/1/metadata/recording/")
                 await Task.Delay(Timeout.Infinite, cancellationToken);
+            if (SimilarArtistsTake > TimeSpan.Zero && url.AbsolutePath == "/similar-artists/json")
+                await Task.Delay(SimilarArtistsTake, cancellationToken);
             var query = HttpUtility.ParseQueryString(url.Query);
             object? answer = (url.Host, url.AbsolutePath) switch
             {
