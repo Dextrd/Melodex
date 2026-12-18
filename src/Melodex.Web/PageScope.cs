@@ -34,14 +34,28 @@ public sealed class PageScope : IDisposable
         navigation.LocationChanged += OnLocationChanged;
     }
 
-    /// <summary>Ends when the page now shown is left.</summary>
-    public CancellationToken Token => _page.Token;
+    /// <summary>
+    /// Ends when the page now shown is left. Read from the address itself, not only when it's said to have changed: the
+    /// router hears of a change first and shows the next page at once, and that page's token has to be its own, not
+    /// the last page's about to be cancelled.
+    /// </summary>
+    public CancellationToken Token
+    {
+        get
+        {
+            Follow(_navigation.Uri);
+            return _page.Token;
+        }
+    }
 
     private static string PathOf(string uri) => new Uri(uri).AbsolutePath.TrimEnd('/');
 
-    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => Follow(e.Location);
+
+    // Once the path changes, the last page's work is cancelled, and the next page has a token of its own.
+    private void Follow(string uri)
     {
-        var path = PathOf(e.Location);
+        var path = PathOf(uri);
         if (path == _path)
             return;
         _path = path;
