@@ -32,26 +32,26 @@ public sealed class CatalogueSearch(MelodexDbContext db, CatalogueService servic
 
     private async Task<SearchResults> RemoteAsync(string text, IReadOnlySet<SearchKind>? kinds, CancellationToken ct)
     {
-        var results = await SearchCache.GetOrAddAsync(text, kinds, async () =>
+        var indexes = await service.IndexesAsync(ct);
+        var results = await SearchCache.GetOrAddAsync(text, kinds, async search =>
         {
             // Someone is waiting on this: it goes ahead of background catalogue updates under the rate limit.
             PluginHttp.Interactive.Value = true;
-            var indexes = await service.IndexesAsync(ct);
             var query = new IndexSearchQuery(text, kinds, Limit);
             var answers = await Task.WhenAll(indexes.Select(async (index, i) =>
             {
                 try
                 {
-                    return await index.Plugin.SearchAsync(query, ct);
+                    return await index.Plugin.SearchAsync(query, search);
                 }
                 // A gap-filling catalogue that isn't answering leaves the core catalogue's results to stand on their own.
-                catch (Exception e) when (i > 0 && LibraryMatcher.IsUnavailable(e, ct))
+                catch (Exception e) when (i > 0 && LibraryMatcher.IsUnavailable(e, search))
                 {
                     return IndexSearchResults.Empty;
                 }
             }));
             return Merge(answers);
-        });
+        }, ct);
 
         var artists = new List<Artist>();
         var albumIds = new List<Guid>();
@@ -169,33 +169,72 @@ public sealed class CatalogueSearch(MelodexDbContext db, CatalogueService servic
     }
 }
 
-/// <summary>The index plugin's recent answers, so a search made again, or a page reloaded, needn't wait for it.</summary>
+/// <summary>
+/// The index plugins' recent answers, so a search made again, a page reloaded, or one started while typing and asked
+/// for again with Enter, needn't wait for them (#378). A search under way is shared by everyone asking for it, and
+/// isn't stopped by one of them leaving, only once all have.
+/// </summary>
 public static class SearchCache
 {
-    private static readonly TimeSpan KeepFor = TimeSpan.FromMinutes(15);
-    private const int MaxEntries = 200;
+    private static readonly TimeSpan KeepFor = TimeSpan.FromHours(1);
+    private static readonly TimeSpan GiveUpAfter = TimeSpan.FromMinutes(2);
+    private const int MaxEntries = 500;
 
-    private static readonly ConcurrentDictionary<string, (DateTime At, Task<IndexSearchResults> Results)> Entries = new();
+    private sealed class Entry(DateTime at, CancellationTokenSource stop)
+    {
+        public DateTime At { get; } = at;
+        public CancellationTokenSource Stop { get; } = stop;
+        public Task<IndexSearchResults> Results { get; set; } = null!;
+        public int Waiting;
+    }
 
-    public static async Task<IndexSearchResults> GetOrAddAsync(string text, IReadOnlySet<SearchKind>? kinds, Func<Task<IndexSearchResults>> search)
+    private static readonly Lock Gate = new();
+    private static readonly Dictionary<string, Entry> Entries = [];
+
+    public static async Task<IndexSearchResults> GetOrAddAsync(string text, IReadOnlySet<SearchKind>? kinds,
+        Func<CancellationToken, Task<IndexSearchResults>> search, CancellationToken ct)
     {
         var key = $"{string.Join(",", (kinds ?? new HashSet<SearchKind>()).Order())}|{text.ToLowerInvariant()}";
-        var now = DateTime.UtcNow;
-        if (Entries.TryGetValue(key, out var entry) && now - entry.At < KeepFor && !entry.Results.IsFaulted && !entry.Results.IsCanceled)
-            return await entry.Results;
-        var task = search();
-        Entries[key] = (now, task);
-        if (Entries.Count > MaxEntries)
-            foreach (var old in Entries.OrderBy(e => e.Value.At).Take(Entries.Count - MaxEntries).ToList())
-                Entries.TryRemove(old.Key, out _);
+        Entry entry;
+        lock (Gate)
+        {
+            var now = DateTime.UtcNow;
+            if (!Entries.TryGetValue(key, out entry!) || now - entry.At >= KeepFor || entry.Results.IsFaulted || entry.Results.IsCanceled)
+            {
+                var stop = new CancellationTokenSource(GiveUpAfter);
+                entry = new Entry(now, stop);
+                // Started outside the caller's flow, so what it sets (such as the interactive flag) stays its own.
+                entry.Results = Task.Run(() => search(stop.Token), CancellationToken.None);
+                Entries[key] = entry;
+                if (Entries.Count > MaxEntries)
+                    foreach (var old in Entries.OrderBy(e => e.Value.At).Take(Entries.Count - MaxEntries).ToList())
+                        Entries.Remove(old.Key);
+            }
+            entry.Waiting++;
+        }
         try
         {
-            return await task;
+            return await entry.Results.WaitAsync(ct);
         }
-        catch
+        catch (Exception) when (!entry.Results.IsCompletedSuccessfully)
         {
-            Entries.TryRemove(key, out _);
+            lock (Gate)
+            {
+                // Everyone asking left before it was done, or it failed: it's not kept.
+                if (entry.Results.IsCompleted || entry.Waiting == 1)
+                {
+                    if (!entry.Results.IsCompleted)
+                        entry.Stop.Cancel();
+                    if (Entries.TryGetValue(key, out var kept) && kept == entry)
+                        Entries.Remove(key);
+                }
+            }
             throw;
+        }
+        finally
+        {
+            lock (Gate)
+                entry.Waiting--;
         }
     }
 }
