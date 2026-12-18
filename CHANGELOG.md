@@ -18,6 +18,12 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
   lately used forgotten first). A cover that hasn't changed is confirmed without the server reading the song file
   again. Every picture address takes `size` in the API, and so does `getCoverArt` for Subsonic players, which used to
   ignore it (#369).
+- Skipping a song is quick however long the queue. The web player used to send the whole queue back each time it
+  moved on, which for a queue made from every song (thousands of them) was half a megabyte, and held up the next song
+  for seconds away from home. Now it sends only what changed: where it's playing, or the songs added, taken away or
+  moved. When the queue changes on another device, only a short summary is fetched, and the songs too only if they've
+  changed. In the API, `PATCH /player/queue` makes such a change, and `brief=true` gets or saves the queue without its
+  songs (#370).
 
 ### Fixed
 
