@@ -108,10 +108,15 @@ public sealed class LibraryCache(IServiceScopeFactory scopes, IOptions<MelodexOp
 
     public async Task<IReadOnlyList<LibraryTrack>> GetTracksAsync(CancellationToken ct) => (List<LibraryTrack>)(await GetAsync(Tracks, ct)).Value;
 
-    /// <summary>Sends a view, or 304 Not Modified when the client's copy (by If-None-Match) is current.</summary>
+    /// <summary>
+    /// Sends a view, or 304 Not Modified when the client's copy (by If-None-Match) is current. A client that already
+    /// has the last answer is told so at once, even while a fresher one is being worked out (#375): it hears when that's
+    /// ready from <see cref="Refreshed"/>, so it needn't wait for it.
+    /// </summary>
     public async Task<IResult> SendAsync(string view, HttpContext http, CancellationToken ct)
     {
-        var answer = await GetAsync(view, ct);
+        var known = http.Request.GetTypedHeaders().IfNoneMatch.Select(tag => tag.Tag.ToString()).ToHashSet();
+        var answer = await GetAsync(view, ct, known);
         http.Response.Headers.ETag = answer.ETag;
         http.Response.Headers.CacheControl = "no-cache";
         return http.Request.GetTypedHeaders().IfNoneMatch.Any(tag => tag.Tag == answer.ETag)
@@ -185,6 +190,12 @@ public sealed class LibraryCache(IServiceScopeFactory scopes, IOptions<MelodexOp
 
     /// <summary>Raised after library data is written, as views are marked stale. Handlers must return quickly.</summary>
     public event Action? Changed;
+
+    /// <summary>
+    /// Raised once a view has been worked out again and differs from the last answer, so a client that was sent the
+    /// last one can ask again (#375). Handlers must return quickly.
+    /// </summary>
+    public event Action? Refreshed;
 
     /// <summary>Marks every view stale.</summary>
     public void Invalidate()
@@ -308,15 +319,22 @@ public sealed class LibraryCache(IServiceScopeFactory scopes, IOptions<MelodexOp
         }
     }
 
-    private async Task<Answer> GetAsync(string view, CancellationToken ct)
+    private async Task<Answer> GetAsync(string view, CancellationToken ct, IReadOnlySet<string>? known = null)
     {
         var entry = _entries[view];
         Task refresh;
         lock (entry.Gate)
         {
-            // Resting, the last answer is sent as it is: it's worked out again once the rest is over.
+            // Resting, the last answer is sent as it is: it's worked out again once the rest is over. Nor does a client
+            // that has the last answer wait: it's told when a fresher one is ready.
             if (entry.Value is not null && (entry.Generation == Interlocked.Read(ref _generation) || Resting && entry.Refresh is null))
                 return new Answer(entry.Value, entry.Json!, entry.ETag!);
+            if (entry.Value is not null && known is not null && known.Contains(entry.ETag!))
+            {
+                if (!Resting)
+                    entry.Refresh ??= RefreshAsync(entry);
+                return new Answer(entry.Value, entry.Json!, entry.ETag!);
+            }
             refresh = entry.Refresh ??= RefreshAsync(entry);
         }
 
@@ -379,7 +397,10 @@ public sealed class LibraryCache(IServiceScopeFactory scopes, IOptions<MelodexOp
                 entry.WorkedOut = true;
             }
             if (changed && !_stopping.IsCancellationRequested)
+            {
+                Refreshed?.Invoke();
                 await SaveAsync(entry, json);
+            }
         }
         catch (OperationCanceledException) when (_stopping.IsCancellationRequested)
         {
