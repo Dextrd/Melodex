@@ -34,18 +34,24 @@ public static class MarkEndpoints
 
         var queue = api.MapGroup("/player/queue").WithTags("Stars and ratings").RequireScope(Scopes.Listen);
 
-        queue.MapGet("", async (HttpContext http, MarkService service, CancellationToken ct) =>
-                Owner(http) is not { } user ? NoOwner() : await service.GetQueueAsync(user, ct) is { } saved ? Results.Ok(saved) : Results.NoContent())
+        queue.MapGet("", async (bool? brief, HttpContext http, MarkService service, CancellationToken ct) =>
+                Owner(http) is not { } user ? NoOwner()
+                : brief == true ? await service.GetQueueStateAsync(user, ct) is { } state ? Results.Ok(state) : Results.NoContent()
+                : await service.GetQueueAsync(user, ct) is { } saved ? Results.Ok(saved) : Results.NoContent())
             .WithName("GetPlayQueue")
-            .WithSummary("Your play queue, as the web player or a Subsonic player left it; no content if there's none.")
-            .Produces<PlayQueue>().Produces(StatusCodes.Status204NoContent);
+            .WithSummary("Your play queue, as the web player or a Subsonic player left it; no content if there's none. With brief=true, "
+                         + "only where it's playing, how many songs and what stands for them (a PlayQueueState), to tell whether "
+                         + "the songs need fetching again.")
+            .Produces<PlayQueue>().Produces<PlayQueueState>().Produces(StatusCodes.Status204NoContent);
 
-        queue.MapPut("", async (SavePlayQueue body, HttpContext http, MarkService service, CancellationToken ct) =>
+        queue.MapPut("", async (SavePlayQueue body, bool? brief, HttpContext http, MarkService service, CancellationToken ct) =>
             {
                 if (Owner(http) is not { } user)
                     return NoOwner();
                 try
                 {
+                    if (brief == true)
+                        return await service.SaveQueueStateAsync(user, body, ct) is { } state ? Results.Ok(state) : Results.NoContent();
                     return await service.SaveQueueAsync(user, body, ct) is { } saved ? Results.Ok(saved) : Results.NoContent();
                 }
                 catch (ArgumentException e)
@@ -55,8 +61,30 @@ public static class MarkEndpoints
             })
             .WithName("SavePlayQueue")
             .WithSummary($"Keep your play queue, in place of the one before, for the web player and Subsonic players to pick up. At most "
-                         + $"{MarkService.MaxQueue} songs; an empty queue clears it.")
-            .Produces<PlayQueue>().Produces(StatusCodes.Status204NoContent).ProducesValidationProblem();
+                         + $"{MarkService.MaxQueue} songs; an empty queue clears it. With brief=true it answers without the songs, as a PlayQueueState.")
+            .Produces<PlayQueue>().Produces<PlayQueueState>().Produces(StatusCodes.Status204NoContent).ProducesValidationProblem();
+
+        queue.MapPatch("", async (ChangePlayQueue body, HttpContext http, MarkService service, CancellationToken ct) =>
+            {
+                if (Owner(http) is not { } user)
+                    return NoOwner();
+                try
+                {
+                    return await service.ChangeQueueAsync(user, body, ct) is { } state
+                        ? Results.Ok(state)
+                        : Results.Problem("The queue has changed since, or there's none: save the whole of it instead.",
+                            statusCode: StatusCodes.Status409Conflict, title: "The queue has changed");
+                }
+                catch (ArgumentException e)
+                {
+                    return Results.ValidationProblem(new Dictionary<string, string[]> { ["change"] = [e.Message.Split(" (Parameter")[0]] });
+                }
+            })
+            .WithName("ChangePlayQueue")
+            .WithSummary("Change your play queue by sending only what changed: where it's playing, and songs added, taken away or replaced "
+                         + "(splice) or dragged elsewhere (move). Name the queue it changes by its songs, from the last answer; 409 if "
+                         + "it's changed since, so the whole queue is saved instead. Answers without the songs, as a PlayQueueState.")
+            .Produces<PlayQueueState>().Produces(StatusCodes.Status409Conflict).ProducesValidationProblem();
 
         return api;
     }

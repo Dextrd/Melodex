@@ -435,6 +435,14 @@ Each person's own, the same as in Subsonic players:
   of the one playing; `position` in seconds; and `changedBy`, `web` or a player's name. 204 when there's none.
 - `PUT /player/queue` keeps a queue in place of the one before, at most 5000 songs; an empty one clears it. Say who you
   are with `client`.
+- `GET /player/queue?brief=true` gives the queue without its songs: `current`, `position`, `count`, and `songs`, a
+  short name for its songs and their shuffled order that changes whenever they do. `PUT /player/queue?brief=true`
+  answers the same way. Check it before fetching the whole queue again, and fetch the songs only if `songs` changed.
+- `PATCH /player/queue` changes the queue by sending only what changed. Give `songs` from your last answer, the new
+  `current` and `position`, and if songs changed, either a `splice` (`at`, how many to `remove`, and the songs to
+  `insert` there) or a `move` (`count` songs `from` one place `to` another). While shuffled, send `ordered` again if
+  it changed, or an empty list once it isn't shuffled. It answers with the queue without its songs, or 409 if the
+  queue changed since your last answer: save the whole queue with `PUT` then.
 
 ## Listening history
 

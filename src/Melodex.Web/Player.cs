@@ -1453,9 +1453,14 @@ public sealed class Player : IAsyncDisposable
 
     private string SavedKey => $"player.queue.{_owner:N}";
 
-    // What was saved or picked up last, so the same isn't saved again and a queue isn't sent back where it came from;
-    // and when this browser saved it, so its own save isn't taken for another's.
-    private string? _lastKept;
+    // The queue as it was saved or picked up last (#370): what changes from it is all that's sent, the same isn't saved
+    // again, and a queue isn't sent back where it came from. Songs is the server's name for its songs, null till it's
+    // known; and when this browser saved it, so its own save isn't taken for another's.
+    private sealed record KeptQueue(IReadOnlyList<PlayQueueItem> Items, int Current, double Position, IReadOnlyList<int>? Ordered, string? Songs)
+    {
+        public static readonly KeptQueue None = new([], -1, 0, null, null);
+    }
+    private KeptQueue? _kept;
     private DateTime? _savedAt;
     // Pick-ups started, so only the latest is taken up (#232).
     private int _pickUps;
@@ -1504,7 +1509,7 @@ public sealed class Player : IAsyncDisposable
 
     private void Adopt(PlayQueue queue)
     {
-        _lastKept = Kept(queue.Items, queue.Current, queue.Position, queue.Ordered);
+        _kept = new KeptQueue(queue.Items, queue.Current, queue.Position, queue.Ordered, queue.Songs);
         Adopt(queue.Items.Select(Entry).ToList(), queue.Current, queue.Position, queue.Ordered);
     }
 
@@ -1534,23 +1539,49 @@ public sealed class Player : IAsyncDisposable
         // A tab in the background can be held back from taking up the answers till it's shown again, then take them up
         // one after another: each but the latest is out of date, and would replay another device's playback (#232).
         var pickUp = ++_pickUps;
-        var queue = await LoadQueueAsync();
-        if (pickUp != _pickUps || Playing || queue is not null && queue.ChangedAt == _savedAt)
+        // Only what stands for the songs comes first: they're fetched only if they've changed (#370).
+        var state = await LoadStateAsync();
+        if (pickUp != _pickUps || Playing || state is not null && state.ChangedAt == _savedAt)
             return;
-        if (queue is null)
+        if (state is null)
         {
             if (_queue.Count == 0)
                 return;
-            _lastKept = Kept([], -1, 0, null);
+            _kept = KeptQueue.None;
             await StopForPickUpAsync();
             Adopt([], -1, 0, null);
             return;
         }
-        if (Kept(queue.Items, queue.Current, queue.Position, queue.Ordered) == _lastKept)
+        if (_kept is { Songs: { } songs } kept && songs == state.Songs && kept.Items.Count == _queue.Count)
+        {
+            // The same songs: only where it's got to has moved.
+            if (kept.Current == state.Current && Math.Floor(kept.Position) == Math.Floor(state.Position))
+                return;
+            await StopForPickUpAsync();
+            if (pickUp != _pickUps)
+                return;
+            _kept = kept with { Current = state.Current, Position = state.Position };
+            Adopt([.. _queue], state.Current, state.Position, kept.Ordered);
+            return;
+        }
+        var queue = await LoadQueueAsync();
+        if (pickUp != _pickUps || Playing || queue is null || queue.ChangedAt == _savedAt)
             return;
         await StopForPickUpAsync();
         if (pickUp == _pickUps)
             Adopt(queue);
+    }
+
+    private async Task<PlayQueueState?> LoadStateAsync()
+    {
+        try
+        {
+            return await _api.GetPlayQueueStateAsync();
+        }
+        catch (Exception e) when (e is HttpRequestException or MelodexApiException)
+        {
+            return null;
+        }
     }
 
     // What's loaded in the audio element belongs to the queue being replaced.
@@ -1570,10 +1601,6 @@ public sealed class Player : IAsyncDisposable
         AlbumId = i.AlbumId, AlbumTitle = i.AlbumTitle, CoverUrl = i.CoverUrl, DurationSeconds = i.DurationSeconds, Missing = i.Missing, ListenId = i.ListenId,
         From = i.From,
     };
-
-    // A queue as it's kept, to tell whether it's changed: where in a song is to the second.
-    private static string Kept(IReadOnlyList<PlayQueueItem> items, int current, double position, IReadOnlyList<int>? ordered) =>
-        System.Text.Json.JsonSerializer.Serialize(new { items, current, position = Math.Floor(position), ordered }, MelodexJson.Options);
 
     /// <summary>Keeps the queue on the server, once whatever's being saved now has been.</summary>
     private Task SaveAsync()
@@ -1599,20 +1626,47 @@ public sealed class Player : IAsyncDisposable
             var current = _queue.Count == 0 ? -1 : Current;
             var position = _resumeAt ?? Position;
             var ordered = _ordered?.Select(e => _queue.IndexOf(e)).ToList();
-            var kept = Kept(items, current, position, ordered);
-            if (kept == _lastKept)
+            var now = new KeptQueue(items, current, position, ordered, null);
+            if (_kept is { } before && Same(before, now))
                 continue;
             try
             {
-                var saved = await _api.SavePlayQueueAsync(new SavePlayQueue(items, current, position, ordered));
-                _lastKept = kept;
-                _savedAt = saved?.ChangedAt;
+                var state = await SendAsync(_kept, now);
+                _kept = now with { Songs = state?.Songs };
+                _savedAt = state?.ChangedAt;
             }
             catch (Exception e) when (e is HttpRequestException or MelodexApiException)
             {
                 // Tried again with the next change.
             }
         } while (_saveAgain);
+    }
+
+    // Where in a song is kept to the second.
+    private static bool Same(KeptQueue a, KeptQueue b) =>
+        a.Current == b.Current && Math.Floor(a.Position) == Math.Floor(b.Position) && SameOrder(a.Ordered, b.Ordered) && a.Items.SequenceEqual(b.Items);
+
+    private static bool SameOrder(IReadOnlyList<int>? a, IReadOnlyList<int>? b) =>
+        a is null || a.Count == 0 ? b is null || b.Count == 0 : b is not null && a.SequenceEqual(b);
+
+    /// <summary>
+    /// Sends what's changed since the queue was kept (#370): where it's playing, and the songs that changed as one
+    /// splice or move. The whole queue goes only when there's nothing to change from, the server's has changed since,
+    /// or most of it changed anyway.
+    /// </summary>
+    private async Task<PlayQueueState?> SendAsync(KeptQueue? before, KeptQueue now)
+    {
+        if (now.Items.Count == 0)
+            return await _api.SavePlayQueueBrieflyAsync(new SavePlayQueue([], -1, 0));
+        if (before is { Songs: { } songs } && QueueChanges.Between(before.Items, now.Items) is { } change)
+        {
+            var ordered = SameOrder(before.Ordered, now.Ordered) && change.Splice is null ? null : now.Ordered ?? [];
+            var changed = await _api.ChangePlayQueueAsync(
+                new ChangePlayQueue(songs, now.Current, now.Position, change.Splice, change.Move, ordered));
+            if (changed is not null)
+                return changed;
+        }
+        return await _api.SavePlayQueueBrieflyAsync(new SavePlayQueue([.. now.Items], now.Current, now.Position, now.Ordered));
     }
 
     [JSInvokable]

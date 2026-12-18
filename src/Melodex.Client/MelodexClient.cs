@@ -996,6 +996,36 @@ public sealed class MelodexClient(HttpClient http)
         return response.StatusCode == System.Net.HttpStatusCode.NoContent ? null : await response.Content.ReadFromJsonAsync<PlayQueue>(MelodexJson.Options, ct);
     }
 
+    /// <summary>Your play queue without its songs (#370), or null if there's none.</summary>
+    public async Task<PlayQueueState?> GetPlayQueueStateAsync(CancellationToken ct = default)
+    {
+        using var response = await http.GetAsync($"{Api}/player/queue?brief=true", ct);
+        await EnsureAsync(response, ct);
+        return response.StatusCode == System.Net.HttpStatusCode.NoContent ? null : await response.Content.ReadFromJsonAsync<PlayQueueState>(MelodexJson.Options, ct);
+    }
+
+    /// <summary>As <see cref="SavePlayQueueAsync"/>, answered without the songs (#370); null once it's cleared.</summary>
+    public async Task<PlayQueueState?> SavePlayQueueBrieflyAsync(SavePlayQueue queue, CancellationToken ct = default)
+    {
+        using var response = await http.PutAsJsonAsync($"{Api}/player/queue?brief=true", queue, MelodexJson.Options, ct);
+        await EnsureAsync(response, ct);
+        return response.StatusCode == System.Net.HttpStatusCode.NoContent ? null : await response.Content.ReadFromJsonAsync<PlayQueueState>(MelodexJson.Options, ct);
+    }
+
+    /// <summary>
+    /// Changes your play queue by what changed alone (#370). Null when the queue has changed since (409): save the
+    /// whole of it then.
+    /// </summary>
+    public async Task<PlayQueueState?> ChangePlayQueueAsync(ChangePlayQueue change, CancellationToken ct = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Patch, $"{Api}/player/queue") { Content = JsonContent.Create(change, options: MelodexJson.Options) };
+        using var response = await http.SendAsync(request, ct);
+        if (response.StatusCode == System.Net.HttpStatusCode.Conflict)
+            return null;
+        await EnsureAsync(response, ct);
+        return await response.Content.ReadFromJsonAsync<PlayQueueState>(MelodexJson.Options, ct);
+    }
+
     // ---- Listening history (#2) ----
 
     /// <summary>Your plays, the latest first.</summary>
