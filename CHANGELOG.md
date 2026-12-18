@@ -32,6 +32,11 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 - Coming back to a library list that's still being brought up to date is instant. The web app already has the last
   list, so the server says so at once, rather than waiting up to half a second to see whether a fresher one is ready,
   and tells the app when it is (#375).
+- The web app asks the server much less often. It heard about changes from the server's event feed already, but
+  still checked the library's status every 3 seconds on every page, Listen now songs every 5 seconds, and the fetch
+  list every 30. On a slow connection there was nearly always one of those under way. Now they follow the feed, with a
+  check once a minute in case something was missed, and every few seconds as before only if the feed isn't connected.
+  While a scan or a run of fetches is going, the feed's frequent events lead to at most one reload a second (#373).
 
 ### Fixed
 

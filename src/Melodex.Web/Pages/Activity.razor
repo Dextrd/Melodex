@@ -574,10 +574,13 @@ else
         Events.Received += OnEvent;
         await Task.WhenAll(Tracker.RefreshAsync(), LoadTasksAsync(), LoadUpgradeRunAsync(now: true));
         _loaded = true;
-        // Tasks are polled here; requests by the tracker. Quicker while something's running.
+        // Tasks follow the event feed's "tasks" events (#373), and requests the tracker. Without the feed they're asked
+        // for every few seconds while something's running, and otherwise now and then; with it, once a minute in case
+        // an event was missed.
         _timer = new Timer(_ => InvokeAsync(async () =>
         {
-            if (_tasks.Any(t => t.Active) || ++_idlePolls % 5 == 0)
+            ++_idlePolls;
+            if (Events.Connected ? _idlePolls % 20 == 0 : _tasks.Any(t => t.Active) || _idlePolls % 5 == 0)
             {
                 await LoadTasksAsync();
                 await RedrawAsync();

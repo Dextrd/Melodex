@@ -50,10 +50,20 @@ public sealed partial class TaskNotices : IDisposable
         Schedule(Busy);
     }
 
+    // A running task's progress comes as "tasks" events up to four times a second: they're looked at once a second.
+    private DateTime _readAt;
+    private static readonly TimeSpan EventGap = TimeSpan.FromSeconds(1);
+
     private void OnEvent(string type)
     {
         if (type is "tasks" or "connected")
-            _ = RefreshAsync();
+        {
+            var wait = _readAt + EventGap - DateTime.UtcNow;
+            if (wait <= TimeSpan.Zero)
+                _ = RefreshAsync();
+            else
+                Schedule(wait);
+        }
     }
 
     private async Task RefreshAsync()
@@ -61,6 +71,7 @@ public sealed partial class TaskNotices : IDisposable
         if (_reading)
             return;
         _reading = true;
+        _readAt = DateTime.UtcNow;
         try
         {
             var active = (await _api.ListTasksAsync(active: true)).Where(t => Shown.Contains(t.Kind)).ToList();
@@ -121,7 +132,10 @@ public sealed partial class TaskNotices : IDisposable
 
     private void Schedule(TimeSpan after)
     {
-        // With events arriving, a look is only needed while something runs, for its progress.
+        // With events arriving, they say when to look (#373): while something runs, a look now and then in case one
+        // was missed, and none otherwise.
+        if (after == Busy && _events.Connected && _running.Count > 0)
+            after = TimeSpan.FromMinutes(1);
         if (after == Idle && _events.Connected)
         {
             _timer?.Dispose();

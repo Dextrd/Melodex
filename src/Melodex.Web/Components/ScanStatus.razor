@@ -101,7 +101,16 @@
     }
     private Timer? _timer;
     private bool _wasRunning;
-    private int _polls;
+    // When the status was last asked for, and when pages last reloaded for a task that's running.
+    private DateTime _refreshedAt, _raisedWhileRunning;
+    private Timer? _refreshSoon;
+    private bool _refreshing, _again;
+
+    // With the event feed connected, the status is asked for when it says something changed (#373), at most this
+    // often, and otherwise this rarely in case an event was missed. Without it, it's asked for every few seconds.
+    private static readonly TimeSpan EventGap = TimeSpan.FromSeconds(1), Fallback = TimeSpan.FromMinutes(1), Polling = TimeSpan.FromSeconds(3);
+    // While a task runs, pages reload this often to show what it's done.
+    private static readonly TimeSpan RunningReload = TimeSpan.FromSeconds(15);
 
     /// <summary>
     /// Raised every 15 seconds while a task runs and once when it finishes, so pages can reload: artists show up as
@@ -153,11 +162,26 @@
             }
             _ = InvokeAsync(RefreshAsync);
             Soon(TimeSpan.Zero);
+            return;
         }
-        // While a task runs, the polls below reload pages as it goes.
-        else if (kind == "library" && _status?.CurrentTask is null)
+        if (kind is "tasks" or "library" or "requests")
+            RefreshSoon();
+        // While a task runs, the status reloads pages as it goes.
+        if (kind == "library" && _status?.CurrentTask is null)
             Soon(Quiet);
     }
+
+    // Events come up to four times a second while a task works: the status is asked for at most once a second.
+    private void RefreshSoon()
+    {
+        var wait = _refreshedAt + EventGap - DateTime.UtcNow;
+        _refreshSoon ??= new Timer(_ => InvokeAsync(RefreshAsync));
+        _refreshSoon.Change(wait > TimeSpan.Zero ? wait : TimeSpan.Zero, Timeout.InfiniteTimeSpan);
+    }
+
+    // Every few seconds: asks for the status only without the event feed, or when it's been quiet a long while.
+    private Task TickAsync() =>
+        !Events.Connected || DateTime.UtcNow - _refreshedAt >= Fallback ? RefreshAsync() : Task.CompletedTask;
 
     private void Soon(TimeSpan wait)
     {
@@ -185,11 +209,20 @@
         _connectedBefore = Events.Connected;
         Events.EnsureStarted();
         await RefreshAsync();
-        _timer = new Timer(_ => InvokeAsync(RefreshAsync), null, TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(3));
+        _timer = new Timer(_ => InvokeAsync(TickAsync), null, Polling, Polling);
     }
 
     private async Task RefreshAsync()
     {
+        // An event can arrive while the last ask is still out: it's asked again once that's back, as the answer may
+        // be from before the change.
+        if (_refreshing)
+        {
+            _again = true;
+            return;
+        }
+        _refreshing = true;
+        _refreshedAt = DateTime.UtcNow;
         try
         {
             _status = await Api.GetLibraryStatusAsync();
@@ -197,6 +230,15 @@
         catch (HttpRequestException)
         {
             return;
+        }
+        finally
+        {
+            _refreshing = false;
+            if (_again)
+            {
+                _again = false;
+                RefreshSoon();
+            }
         }
         if (_status is not null && _status.Reading != Reading)
         {
@@ -211,8 +253,13 @@
                 Raise();
         }
         var running = _status?.CurrentTask is not null;
-        if (_wasRunning && !running || running && ++_polls % 5 == 0)
+        if (running && !_wasRunning)
+            _raisedWhileRunning = DateTime.UtcNow;
+        if (_wasRunning && !running || running && DateTime.UtcNow - _raisedWhileRunning >= RunningReload)
+        {
+            _raisedWhileRunning = DateTime.UtcNow;
             Raise();
+        }
         _wasRunning = running;
         StateHasChanged();
     }
@@ -238,5 +285,6 @@
         Events.Received -= OnEvent;
         _timer?.Dispose();
         _soon?.Dispose();
+        _refreshSoon?.Dispose();
     }
 }
