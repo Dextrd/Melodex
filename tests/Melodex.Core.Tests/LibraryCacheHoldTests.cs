@@ -58,6 +58,44 @@ public sealed class LibraryCacheHoldTests : IDisposable
     }
 
     [Fact]
+    public async Task Long_work_writing_has_the_views_rest_until_it_stops_then_they_catch_up()
+    {
+        var cache = _factory.Services.GetRequiredService<LibraryCache>();
+        cache.BusyGap = TimeSpan.FromSeconds(2);
+        cache.BusyAfter = TimeSpan.FromSeconds(3);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
+        await cache.SettleAsync(timeout.Token);
+
+        // A write now and then, as an import matching songs makes them (#287): at first, caught up with as usual.
+        var n = 0;
+        await WriteAsync($"song {n++}");
+        await cache.SettleAsync(timeout.Token);
+        var early = await cache.GetArtistsAsync(timeout.Token);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        while (watch.Elapsed < TimeSpan.FromSeconds(4))
+        {
+            await WriteAsync($"song {n++}");
+            await Task.Delay(400, timeout.Token);
+        }
+        // Long work now: once worked out, the views rest while the writes go on.
+        await cache.SettleAsync(timeout.Token);
+        var busy = await cache.GetArtistsAsync(timeout.Token);
+        Assert.NotSame(early, busy);
+        for (var i = 0; i < 6; i++)
+        {
+            await WriteAsync($"song {n++}");
+            await Task.Delay(400, timeout.Token);
+        }
+        Assert.Same(busy, await cache.GetArtistsAsync(timeout.Token));
+
+        // Stopped: within the gap and a moment, they catch up, long before the minute's rest is up.
+        var stopped = System.Diagnostics.Stopwatch.StartNew();
+        while (ReferenceEquals(busy, await cache.GetArtistsAsync(timeout.Token)))
+            await Task.Delay(100, timeout.Token);
+        Assert.InRange(stopped.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
     public async Task A_client_with_the_last_list_is_answered_at_once_and_hears_when_a_fresher_one_is_ready()
     {
         var cache = _factory.Services.GetRequiredService<LibraryCache>();
