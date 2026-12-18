@@ -186,6 +186,10 @@ const actions = {
     seekto: details => {
         if (holding)
             return;
+        if (!stream && lower(audio)) {
+            seek(details.seekTime);
+            return;
+        }
         const to = (stream ? stream.now.start : 0) + details.seekTime;
         if (details.fastSeek && audio.fastSeek)
             audio.fastSeek(to);
@@ -1115,8 +1119,51 @@ export function seek(seconds) {
     // Before a stream has any of its song, where it's to start is kept until it does.
     if (stream && (!stream.open || audio.readyState === 0))
         stream.from = seconds;
+    else if (!stream && lower(audio) && !reachable(seconds))
+        whole(seconds);
     else
         audio.currentTime = (stream ? stream.now.start : 0) + seconds;
+}
+
+// ---- Songs at a lower quality (#376) ----
+
+// A song the server makes smaller for the connection comes as it's made, the first time, with nowhere to seek to but
+// what's come. Seeking further, it's asked for again whole: the server sends it once it's made, a moment later, with
+// ranges. A file sent as it is has ranges from the start, so it never needs to.
+function lower(el) {
+    return (el.getAttribute("src") ?? "").includes("/stream?");
+}
+
+function reachable(seconds) {
+    const ranges = audio.seekable;
+    for (let i = 0; i < ranges.length; i++)
+        if (seconds >= ranges.start(i) && seconds <= ranges.end(i))
+            return true;
+    return false;
+}
+
+function whole(seconds) {
+    const src = audio.getAttribute("src");
+    if (/[?&]whole=true/.test(src)) {
+        audio.currentTime = seconds;
+        return;
+    }
+    const playing = !audio.paused;
+    const mine = epoch;
+    setLoading(true, true);
+    audio.addEventListener("loadedmetadata", () => {
+        if (mine !== epoch)
+            return;
+        audio.currentTime = seconds;
+        if (playing)
+            play();
+    }, { once: true });
+    audio.src = src + "&whole=true";
+}
+
+/** What the browser says it's connected by, where it says (Chrome on Android): wifi, cellular and the like. */
+export function network() {
+    return navigator.connection?.type ?? null;
 }
 
 /** A step of the player's, in the stream's trail. */

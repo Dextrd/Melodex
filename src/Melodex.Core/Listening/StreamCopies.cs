@@ -18,6 +18,7 @@ namespace Melodex.Core.Listening;
 /// otherwise made AAC. It's sent as it's made, the first time: making a song AAC can take a while (#257).</item>
 /// </list>
 /// Asked for as it is, a FLAC song comes without the pictures ahead of its sound (<see cref="FlacWithoutPictures"/>).
+/// And for connections set to a lower quality (#376), Opus at a bitrate: in Ogg, or as asked for an iPhone or Safari.
 /// </summary>
 public sealed class StreamCopies(IOptions<MelodexOptions> options, ILogger<StreamCopies> logger)
 {
@@ -29,6 +30,9 @@ public sealed class StreamCopies(IOptions<MelodexOptions> options, ILogger<Strea
 
     /// <summary>What a stream URL asks with, <c>as=mp4</c>, for the song in fragmented MP4.</summary>
     public const string Mp4 = "mp4";
+
+    /// <summary>Copies at a lower quality, Opus in Ogg, for connections set to one (#376).</summary>
+    public const string Opus = "opus";
 
     /// <summary>The bitrate songs are made AAC at, when their own sound can't be kept: as good as AAC gets to hear.</summary>
     public const string AacBitrate = "256k";
@@ -68,8 +72,18 @@ public sealed class StreamCopies(IOptions<MelodexOptions> options, ILogger<Strea
     /// The song as it's best sent: the copy asked for if there's one to make (with <c>keep</c>, the sound an MP4 copy
     /// keeps), otherwise itself.
     /// </summary>
-    public async Task<IResult> ServeAsync(string path, string? codec, string? asked, string? keep, CancellationToken ct)
+    public async Task<IResult> ServeAsync(string path, string? codec, string? asked, string? keep, CancellationToken ct) =>
+        await ServeAsync(path, codec, asked, keep, null, false, ct);
+
+    /// <summary>
+    /// The song as it's best sent, at most <paramref name="kbps"/> if it's to be made smaller (#376): in Opus, made the
+    /// first time it's asked for and sent as it's made, then kept. With <paramref name="whole"/>, a copy being made is
+    /// waited for, so it comes with ranges to seek in.
+    /// </summary>
+    public async Task<IResult> ServeAsync(string path, string? codec, string? asked, string? keep, int? kbps, bool whole, CancellationToken ct)
     {
+        if (kbps is { } most && Smaller(path, codec, most) && await LowerAsync(path, asked, keep, most, whole, ct) is { } lower)
+            return lower;
         if (asked == Webm && Needs(path, codec) && await GetAsync(path, ct) is { } copy)
             return Results.File(copy, "audio/webm", enableRangeProcessing: true);
         if (asked == Mp4 && (codec ?? MediaTypes.ReadQuality(path).Codec) is { } own
@@ -85,6 +99,41 @@ public sealed class StreamCopies(IOptions<MelodexOptions> options, ILogger<Strea
             return Results.Stream(lighter, type, lastModified: info.LastWriteTimeUtc, entityTag: tag, enableRangeProcessing: true);
         }
         return Results.File(path, type, enableRangeProcessing: true);
+    }
+
+    /// <summary>
+    /// Whether a song is worth making smaller to send at <paramref name="kbps"/>: one in lossless always, a lossy one only
+    /// if it's a good deal bigger.
+    /// </summary>
+    public static bool Smaller(string path, string? codec, int kbps)
+    {
+        var quality = MediaTypes.ReadQuality(path);
+        var own = codec ?? quality.Codec;
+        if (own is "flac" or "alac" or "wav" or "aiff" or "pcm")
+            return true;
+        return quality.BitrateKbps is { } bitrate && bitrate > kbps * 5 / 4;
+    }
+
+    /// <summary>What a copy at a lower quality is called, by what it's sent in: as asked, for an iPhone's stream or Safari.</summary>
+    public static string LowerName(int kbps) => $"Opus {kbps} kbps";
+
+    private async Task<IResult?> LowerAsync(string path, string? asked, string? keep, int kbps, bool whole, CancellationToken ct)
+    {
+        var bitrate = $"{kbps}k";
+        if (asked == Mp4)
+        {
+            // Opus where the browser takes it in MP4, otherwise AAC at the same bitrate.
+            var sound = Mp4Codec("opus", keep);
+            return await SendAsync(path, Mp4, $".{sound}{kbps}.mp4",
+                ["-c:a", sound == "opus" ? "libopus" : "aac", "-b:a", bitrate, "-strict", "-2", "-f", "mp4",
+                    "-movflags", "+empty_moov+default_base_moof", "-frag_duration", "2000000"], true, Mp4Type(sound), whole, ct);
+        }
+        // Safari gets Opus in WebM (#93); WebM is written whole, its index at the end, so it's sent once it's made.
+        if (asked == Webm)
+            return await GetAsync(path, Webm, $".{kbps}.webm", ["-c:a", "libopus", "-b:a", bitrate, "-f", "webm"], false, ct) is { } webm
+                ? Results.File(webm, "audio/webm", enableRangeProcessing: true)
+                : null;
+        return await SendAsync(path, Opus, $".{kbps}.opus", ["-c:a", "libopus", "-b:a", bitrate, "-f", "ogg"], true, "audio/ogg", whole, ct);
     }
 
     /// <summary>The path of the song's WebM copy, made now if there isn't one; null if it can't be made.</summary>
@@ -111,16 +160,21 @@ public sealed class StreamCopies(IOptions<MelodexOptions> options, ILogger<Strea
     /// The song's MP4 copy with this sound: the file if it's made already, otherwise sent as ffmpeg makes it, so the song
     /// starts within a moment rather than once it's all made (#257); null if it can't be made.
     /// </summary>
-    private async Task<IResult?> Mp4Async(string path, string sound, CancellationToken ct)
+    private Task<IResult?> Mp4Async(string path, string sound, CancellationToken ct) =>
+        SendAsync(path, Mp4, $".{sound}.mp4", Mp4Arguments(path, sound), true, Mp4Type(sound), false, ct);
+
+    // A copy that's made piped, nothing in it written over later: the file if it's made already, otherwise sent as it's
+    // made (unless it's wanted whole); null if it can't be made.
+    private async Task<IResult?> SendAsync(string path, string kind, string extension, string[] arguments, bool piped, string type, bool whole,
+        CancellationToken ct)
     {
-        var type = Mp4Type(sound);
-        var (cached, making) = Copy(path, Mp4, $".{sound}.mp4", Mp4Arguments(path, sound), true);
+        var (cached, making) = Copy(path, kind, extension, arguments, piped);
         if (cached is not null)
             return Results.File(cached, type, enableRangeProcessing: true);
         if (making is null)
             return null;
         await Task.WhenAny(making.Begun.Task, making.Done).WaitAsync(ct);
-        if (!making.Done.IsCompleted)
+        if (!whole && !making.Done.IsCompleted)
         {
             try
             {

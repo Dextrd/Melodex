@@ -912,7 +912,81 @@ public sealed class Player : IAsyncDisposable
     }
 
     /// <summary>Playback's settings were saved: they count from the next song.</summary>
-    public void PlaybackChanged(PlaybackSettings settings) => (_playback, _playbackAt) = (settings, DateTime.UtcNow);
+    public void PlaybackChanged(PlaybackSettings settings) => (_playback, _playbackAt, _connection) = (settings, DateTime.UtcNow, null);
+
+    // ---- The quality songs are sent in, by connection (#376) ----
+
+    /// <summary>What the song playing is sent as, when it's made smaller for the connection, such as "Opus 160 kbps, from FLAC".</summary>
+    public string? Sending { get; private set; }
+
+    private HomeConnection? _connection;
+    private DateTime _connectionAt;
+
+    // Home or away, as the server sees it: asked again every couple of minutes, as a phone moves between networks.
+    private async Task<bool> HomeAsync()
+    {
+        if (_connection is null || DateTime.UtcNow - _connectionAt > TimeSpan.FromMinutes(2))
+        {
+            try
+            {
+                _connection = await _api.GetConnectionAsync();
+                _connectionAt = DateTime.UtcNow;
+            }
+            catch (Exception e) when (e is HttpRequestException or MelodexApiException or TaskCanceledException)
+            {
+                // Taken as home, where songs come as they are, until it can be asked.
+                return _connection?.Home ?? true;
+            }
+        }
+        return _connection.Home;
+    }
+
+    /// <summary>
+    /// The song's stream, saying the network where the browser does: the server chooses the quality for it, by Playback's
+    /// settings. What it'll choose is worked out here the same way, for what the player says it's sent as. An upgrade's held
+    /// original is heard as it is, to compare.
+    /// </summary>
+    private async Task<(string? Url, string? MediaType, StreamQuality Quality)> ForConnectionAsync(PlayerEntry entry, string? url, string? mediaType)
+    {
+        if (url is null || entry.HeldId is not null || !url.Contains("/stream?", StringComparison.Ordinal))
+            return (url, mediaType, StreamQuality.Original);
+        var network = await NetworkAsync();
+        if (network is not null)
+            url += $"&network={Uri.EscapeDataString(network)}";
+        var settings = await PlaybackAsync();
+        if (settings is { OnWifi: StreamQuality.Original, OnMobileData: StreamQuality.Original } && (!settings.LowerAway || settings.Away == StreamQuality.Original))
+            return (url, mediaType, StreamQuality.Original);
+        var quality = StreamQualities.For(settings, await HomeAsync(), network);
+        return quality == StreamQuality.Original ? (url, mediaType, quality) : (url, "audio/ogg; codecs=opus", quality);
+    }
+
+    /// <summary>What the browser says it's connected by, where it says: wifi, cellular and the like.</summary>
+    public async Task<string?> NetworkAsync()
+    {
+        try
+        {
+            return await (await AudioAsync()).InvokeAsync<string?>("network");
+        }
+        catch (JSException)
+        {
+            return null;
+        }
+    }
+
+    // What a song made smaller is said to be sent as: only for lossless, which always is.
+    private static string? SendingName(StreamQuality quality, string? mediaType)
+    {
+        if (quality == StreamQuality.Original)
+            return null;
+        var from = mediaType switch
+        {
+            { } t when t.Contains("flac", StringComparison.OrdinalIgnoreCase) => "FLAC",
+            { } t when t.Contains("alac", StringComparison.OrdinalIgnoreCase) => "ALAC",
+            { } t when t.Contains("wav", StringComparison.OrdinalIgnoreCase) => "WAV",
+            _ => null,
+        };
+        return from is null ? null : $"{quality.Name()}, from {from}";
+    }
 
     /// <summary>How much the song's volume is turned down, or up, to even it out, as the settings say: 1 to leave it.</summary>
     private double Level(PlayerEntry entry)
@@ -959,6 +1033,7 @@ public sealed class Player : IAsyncDisposable
                 return;
             }
             var (url, mediaType, length) = await SourceAsync(next);
+            (url, mediaType, _) = await ForConnectionAsync(next, url, mediaType);
             if (token != _preparedToken)
                 return;
             if (url is null || !await _audio.InvokeAsync<bool>("canPlay", mediaType))
@@ -1031,8 +1106,11 @@ public sealed class Player : IAsyncDisposable
                         await _audio.InvokeVoidAsync("hold", Meta(entry), entry.DurationSeconds);
                 }
                 var (url, mediaType, length) = await sourcing;
+                var original = mediaType;
+                (url, mediaType, var quality) = await ForConnectionAsync(entry, url, mediaType);
                 if (attempt != _starting)
                     return;
+                Sending = SendingName(quality, original);
                 _finding = false;
                 Trace($"{entry.Title}: {(url is null ? "no stream" : "a stream")}{(entry.Waiting ? ", waiting" : "")}{(entry.Unplayable ? $", unplayable: {entry.Detail}" : "")}");
                 if (url is not null)

@@ -36,6 +36,50 @@ else
         }
     </div>
 
+    <h2 id="song-quality">Song quality</h2>
+    <p class="muted small">
+        Songs can be sent smaller, so they start sooner and use less data. Opus at 160 kbps sounds nearly the same as FLAC at about a sixth of the
+        size. A song is made smaller the first time it plays, and kept a while for next time; your files aren't touched. The server chooses for
+        every app that plays through Melodex's API, the web player included; an app can still ask for a quality of its own. Subsonic apps choose
+        their own.
+    </p>
+    <div class="card settings-card">
+        @foreach (var (label, get, set, hint) in QualityLines)
+        {
+            @QualityLine(label, get, set, hint)
+        }
+
+        <label class="dialog-choice">
+            <input type="checkbox" checked="@_lowerAway" @onchange="e => { _lowerAway = (bool)e.Value!; _saver?.Changed(); }" />
+            <span>
+                <strong>Use a lower quality away from home</strong>
+                <span class="muted small">
+                    For when you're out but on Wi-Fi, at a friend's or in a hotel, say. Songs then don't have to squeeze through your home
+                    internet's upload, which is usually much slower than its download.
+                </span>
+            </span>
+        </label>
+        @if (_lowerAway)
+        {
+            @QualityLine("Away from home", () => _away, v => _away = v, "Used on any network that isn't yours. Mobile data still uses its own setting.")
+            <label class="setting-line" for="home-networks">Also count these as home</label>
+            <input id="home-networks" type="text" placeholder="such as 100.64.0.0/10" value="@_homeNetworks"
+                   @onchange="e => { _homeNetworks = (string?)e.Value; _saver?.Changed(); }" />
+            <div class="muted small">
+                Your home network (addresses like 192.168.x.x) always counts. Add other addresses or networks here, separated by commas: Tailscale's
+                100.64.0.0/10 if you use it at home, or your home's internet address if devices at home reach Melodex through it.
+            </div>
+            @if (_homeError is not null) { <div class="error small">@_homeError</div> }
+            @if (_connection is { } here)
+            {
+                <div class="small">
+                    Right now this device is @(here.Home ? "at home" : "away from home")@(here.Address is { } address ? $" (seen at {address})" : "").
+                    @if (_network is { } network) { <span>Its browser says it's on @(network == "cellular" ? "mobile data" : network == "wifi" ? "Wi-Fi" : network).</span> }
+                </div>
+            }
+        }
+    </div>
+
     <h2 id="even-volume">Even volume</h2>
     <p class="muted small">
         Songs are mastered at very different volumes. With ReplayGain worked out and written into your files, loud songs are turned down and quiet
@@ -193,6 +237,33 @@ else
         (VolumeLevelling.Off, "Off", "Songs play as loud as they were made, ReplayGain or not, and new music isn't worked out."),
     ];
 
+    private (string Label, Func<StreamQuality> Get, Action<StreamQuality> Set, string Hint)[] QualityLines =>
+    [
+        ("Over Wi-Fi", () => _onWifi, v => _onWifi = v, "On Wi-Fi or a cable, and whenever the app doesn't say how it's connected."),
+        ("Over mobile data", () => _onMobileData, v => _onMobileData = v,
+            "When the app says it's on mobile data. In a browser, only Chrome on Android says; elsewhere, Over Wi-Fi is used."),
+    ];
+
+    private RenderFragment QualityLine(string label, Func<StreamQuality> get, Action<StreamQuality> set, string hint) => __builder =>
+    {
+        <div class="setting-line">
+            @label
+            <select value="@get()" aria-label="@label" @onchange="e => { set(Enum.Parse<StreamQuality>((string)e.Value!)); _saver?.Changed(); }">
+                @foreach (var quality in Enum.GetValues<StreamQuality>())
+                {
+                    <option value="@quality">@QualityName(quality)</option>
+                }
+            </select>
+        </div>
+        <div class="muted small">@hint</div>
+    };
+
+    private static string QualityName(StreamQuality quality) => quality == StreamQuality.Original ? "Original file" : quality.Name();
+
+    private StreamQuality _onWifi, _onMobileData, _away;
+    private bool _lowerAway;
+    private string? _homeNetworks, _homeError, _network;
+    private HomeConnection? _connection;
     private PlaybackStatus? _status;
     private VolumeLevelling _levelling;
     private double _target;
@@ -210,6 +281,10 @@ else
         _visualiser = _status.Settings.Visualiser;
         _gapless = _status.Settings.Gapless;
         (_levelling, _target, _redoGains) = (_status.Settings.Levelling, _status.Settings.LoudnessTarget, _status.Settings.RedoGains);
+        (_onWifi, _onMobileData, _lowerAway, _away, _homeNetworks) =
+            (_status.Settings.OnWifi, _status.Settings.OnMobileData, _status.Settings.LowerAway, _status.Settings.Away, _status.Settings.HomeNetworks);
+        _connection = await Api.GetConnectionAsync();
+        _network = await Player.NetworkAsync();
         _gaplessWorks = await Player.GaplessWorksAsync();
         _volumeWorks = await Player.VolumeWorksAsync();
     }
@@ -230,12 +305,25 @@ else
 
     private async Task SaveAsync()
     {
-        await Api.SavePlaybackSettingsAsync(new SavePlayback(_visualiser, _deleteBarsFiles, _gapless, _levelling, _target, _redoGains));
+        _homeError = null;
+        try
+        {
+            await Api.SavePlaybackSettingsAsync(new SavePlayback(_visualiser, _deleteBarsFiles, _gapless, _levelling, _target, _redoGains,
+                _onWifi, _onMobileData, _away, _homeNetworks, _lowerAway));
+        }
+        catch (MelodexApiException e) when (e.Status == System.Net.HttpStatusCode.BadRequest)
+        {
+            _homeError = e.Message;
+            StateHasChanged();
+            return;
+        }
         _deleteBarsFiles = false;
         await Api.SaveFetchSettingsAsync(_fetch!);
         Player.RadioSettingsChanged(new RadioSettings(_fetch!.RadioMissingPercent, _fetch.RadioAutoplay));
         _status = await Api.GetPlaybackSettingsAsync();
         Player.PlaybackChanged(_status.Settings);
+        _connection = await Api.GetConnectionAsync();
+        StateHasChanged();
     }
 
     // Asked whether to delete them: on leaving bars made when matching, with the change; otherwise on their own.

@@ -46,21 +46,27 @@ public static class ListenEndpoints
             .WithName("GetListening").WithSummary("One listen-now track, with a fresh stream URL while it's playable.")
             .Produces<ListenNowInfo>().Produces(StatusCodes.Status404NotFound);
 
-        listen.MapGet("/{id:guid}/stream", async (Guid id, long? exp, string? sig, [FromQuery(Name = "as")] string? asked, string? keep, HttpContext http,
-                MelodexDbContext db, ListenNowService service, StreamSigner signer, StreamCopies copies, CancellationToken ct) =>
+        listen.MapGet("/{id:guid}/stream", async (Guid id, long? exp, string? sig, [FromQuery(Name = "as")] string? asked, string? keep, string? q, string? network, bool? whole, HttpContext http,
+                MelodexDbContext db, ListenNowService service, StreamSigner signer, StreamCopies copies, SettingsService settings, CancellationToken ct) =>
             {
                 if (!signer.Verify(ListenNowService.StreamPath(id), exp ?? 0, sig))
                     return Results.StatusCode(StatusCodes.Status403Forbidden);
                 if (await db.ListenNowItems.FindAsync([id], ct) is not { } item || service.FullPath(item) is not { } file || !File.Exists(file))
                     return Results.NotFound();
                 await service.TouchAsync(item, ct);
-                return await copies.ServeAsync(file, item.Codec, asked, keep, ct);
+                var kbps = HomeNetworks.KbpsFor(http, await settings.GetPlaybackAsync(ct), q, network);
+                return await copies.ServeAsync(file, item.Codec, asked, keep, kbps, whole == true, ct);
             })
             .AllowAnyone()
             .WithName("StreamListening")
             .WithSummary("The file, with range requests for seeking. Needs the signature from its stream URL. Each play keeps it for the expiry setting from then. "
                 + "With as=webm, Opus in an Ogg file comes in WebM instead, for Safari, which gets its time wrong. "
-                + "With as=mp4, the song comes in fragmented MP4, for Media Source Extensions: its own sound if it's AAC or named in keep (such as keep=flac,opus), otherwise AAC.")
+                + "With as=mp4, the song comes in fragmented MP4, for Media Source Extensions: its own sound if it's AAC or named in keep (such as keep=flac,opus), otherwise AAC. "
+                + "Song quality (Settings → Playback): the server chooses the quality from where the request comes from, home or away, and network=cellular "
+                + "if the app knows it's on mobile data. q overrides it: q=original for the file as it is, or q=opus256, 192, 160, 128 or 96. "
+                + "Made smaller, a song in lossless, or lossy at a good deal more, comes as Opus at that bitrate: in Ogg, in WebM with as=webm, or in the MP4 "
+                + "with as=mp4 (AAC there unless keep names opus). It's sent as it's made the first time, without ranges; with whole=true, once it's made, "
+                + "with ranges for seeking.")
             .Produces(StatusCodes.Status200OK).Produces(StatusCodes.Status206PartialContent).Produces(StatusCodes.Status403Forbidden).Produces(StatusCodes.Status404NotFound);
 
         foreach (var version in new[] { 2, 1 })
@@ -209,11 +215,16 @@ public static class ListenEndpoints
                 .Produces(StatusCodes.Status403Forbidden).Produces(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status503ServiceUnavailable)
                 .ProducesProblem(StatusCodes.Status400BadRequest);
 
+        api.MapGet("/playback/connection", async (HttpContext http, SettingsService s, CancellationToken ct) =>
+                new HomeConnection(HomeNetworks.IsHome(http, (await s.GetPlaybackAsync(ct)).HomeNetworks), HomeNetworks.ClientOf(http)?.ToString()))
+            .WithTags("Listen now").RequireScope(Scopes.Listen).WithName("GetConnection")
+            .WithSummary("Whether the server sees this device at home, which decides the quality songs are sent in away from home, and the address it sees.");
+
         api.MapGet("/playback", (SettingsService s, CancellationToken ct) => s.GetPlaybackAsync(ct))
             .WithTags("Listen now").RequireScope(Scopes.Listen).WithName("GetPlayback")
             .WithSummary("How music is played: which songs run into each other without a gap, whether there's a visualiser, and when its bars are made.");
 
-        api.MapGet("/library/files/{id:guid}/stream", async (Guid id, long? exp, string? sig, [FromQuery(Name = "as")] string? asked, string? keep, MelodexDbContext db,
+        api.MapGet("/library/files/{id:guid}/stream", async (Guid id, long? exp, string? sig, [FromQuery(Name = "as")] string? asked, string? keep, string? q, string? network, bool? whole, HttpContext http, SettingsService settings, MelodexDbContext db,
                 StreamSigner signer, StreamCopies copies, Microsoft.Extensions.Options.IOptions<MelodexOptions> options, CancellationToken ct) =>
             {
                 if (!signer.Verify(LibraryStreamPath(id), exp ?? 0, sig))
@@ -224,13 +235,19 @@ public static class ListenEndpoints
                 var file = Path.GetFullPath(Path.Combine(root, row.Path));
                 if (!file.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal) || !File.Exists(file))
                     return Results.NotFound();
-                return await copies.ServeAsync(file, null, asked, keep, ct);
+                var kbps = HomeNetworks.KbpsFor(http, await settings.GetPlaybackAsync(ct), q, network);
+                return await copies.ServeAsync(file, null, asked, keep, kbps, whole == true, ct);
             })
             .WithTags("Library")
             .AllowAnyone()
             .WithName("StreamLibraryFile").WithSummary("A file from your music folder, with range requests for seeking. Needs the signature from its stream URL. "
                 + "With as=webm, Opus in an Ogg file comes in WebM instead, for Safari, which gets its time wrong. "
-                + "With as=mp4, the song comes in fragmented MP4, for Media Source Extensions: its own sound if it's AAC or named in keep (such as keep=flac,opus), otherwise AAC.")
+                + "With as=mp4, the song comes in fragmented MP4, for Media Source Extensions: its own sound if it's AAC or named in keep (such as keep=flac,opus), otherwise AAC. "
+                + "Song quality (Settings → Playback): the server chooses the quality from where the request comes from, home or away, and network=cellular "
+                + "if the app knows it's on mobile data. q overrides it: q=original for the file as it is, or q=opus256, 192, 160, 128 or 96. "
+                + "Made smaller, a song in lossless, or lossy at a good deal more, comes as Opus at that bitrate: in Ogg, in WebM with as=webm, or in the MP4 "
+                + "with as=mp4 (AAC there unless keep names opus). It's sent as it's made the first time, without ranges; with whole=true, once it's made, "
+                + "with ranges for seeking.")
             .Produces(StatusCodes.Status200OK).Produces(StatusCodes.Status206PartialContent).Produces(StatusCodes.Status403Forbidden).Produces(StatusCodes.Status404NotFound);
 
         // ---- Events ----
