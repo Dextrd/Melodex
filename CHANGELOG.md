@@ -24,6 +24,11 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
   moved. When the queue changes on another device, only a short summary is fetched, and the songs too only if they've
   changed. In the API, `PATCH /player/queue` makes such a change, and `brief=true` gets or saves the queue without its
   songs (#370).
+- Searches answer sooner. A search asks MusicBrainz for artists, albums and songs, and Melodex used to space those a
+  second apart under its rate limit, so results waited seconds for nothing. Someone searching may now send a few at
+  once, from time the limit left unused, while the average stays within it. Catalogue answers are kept for an hour
+  rather than 15 minutes. A search started while typing is shared with the same search asked again with Enter, and one
+  left behind, by searching something else or leaving the page, is stopped, so it doesn't hold up the next (#378).
 
 ### Fixed
 

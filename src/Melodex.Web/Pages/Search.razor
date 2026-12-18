@@ -324,6 +324,10 @@ else
     private string? _searchError;
     private bool _matching;
     private CancellationTokenSource? _typing;
+    // The catalogue search under way: stopped once another starts or the page is left, so the server stops asking the
+    // catalogues for what no one's waiting on, and their rate limit is left for the search that is (#378).
+    private CancellationTokenSource? _remote;
+    private string? _remoteText;
     private int _searches;
 
     private IReadOnlyList<string>? KindList => _kind.Length == 0 ? null : [_kind];
@@ -443,7 +447,15 @@ else
         if (remember)
             await RememberAsync(text);
         // Without a catalogue, what Melodex holds is all there is.
-        var pending = Catalogue ? (KindList ?? AllKinds).Select(kind => Api.SearchAsync(text, [kind])).ToList() : [];
+        // The same search asked again, as Enter after typing paused, shares the one under way on the server.
+        if (_remote is null || _remoteText != text)
+        {
+            _remote?.Cancel();
+            _remote = new CancellationTokenSource();
+            _remoteText = text;
+        }
+        var remote = _remote;
+        var pending = Catalogue ? (KindList ?? AllKinds).Select(kind => Api.SearchAsync(text, [kind], ct: remote.Token)).ToList() : [];
         // What's shown may still be the last search's, kept so the page doesn't flash: the first answer replaces it.
         var ours = false;
         try
@@ -472,6 +484,10 @@ else
                 _results = ours && _results is { } shown ? Merge(shown, found) : found;
                 ours = true;
                 _localOnly = false;
+            }
+            catch (OperationCanceledException)
+            {
+                return;
             }
             catch (HttpRequestException e)
             {
@@ -703,6 +719,7 @@ else
     public void Dispose()
     {
         _typing?.Cancel();
+        _remote?.Cancel();
         _leaving?.Dispose();
         if (_results is not null && _query.Trim().Length > 0)
             Memory.Keep(new SearchMemory.Kept(_query.Trim(), _file?.FileId, _kind, _owned, _sort, _descending, _results, _remoteBusy, _scrollY));

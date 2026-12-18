@@ -56,20 +56,28 @@ public static class PluginHttp
     }
 
     /// <summary>
-    /// Spaces requests at least <c>interval</c> apart, across every caller of the client. Background requests take a
+    /// Spaces requests <c>interval</c> apart on average, across every caller of the client. Background requests take a
     /// little less than the limit, leaving room for searches; while an interactive request waits, background ones hold
-    /// back, so it goes next. When the source says it's busy, everyone waits out the same pause.
+    /// back, so it goes next. Someone searching may send a few at once, from time left unused (#378): a search asks for
+    /// artists, albums and songs together, and spacing them a second apart made it wait seconds for nothing. When the
+    /// source says it's busy, everyone waits out the same pause.
     /// </summary>
     private sealed class RateLimiter(TimeSpan interval)
     {
         /// <summary>The share of the limit background work uses: the rest is kept for someone searching.</summary>
         private const double BackgroundShare = 0.8;
 
+        /// <summary>How many interactive requests may go at once, when the time for them has gone unused.</summary>
+        private const int Burst = 3;
+
+        // How far ahead of the schedule an interactive request may go.
+        private readonly TimeSpan _ahead = interval * (Burst - 1);
+
         private static readonly TimeSpan Recheck = TimeSpan.FromMilliseconds(50);
 
         private readonly Lock _lock = new();
         private readonly TimeSpan _backgroundInterval = interval / BackgroundShare;
-        private DateTime _next = DateTime.MinValue;
+        private DateTime _next = DateTime.UnixEpoch;
         private int _interactiveWaiting;
 
         public async Task WaitTurnAsync(CancellationToken cancellationToken)
@@ -85,12 +93,15 @@ public static class PluginHttp
                     lock (_lock)
                     {
                         var now = DateTime.UtcNow;
-                        if (_next <= now && (interactive || Volatile.Read(ref _interactiveWaiting) == 0))
+                        // When the next request is due: the schedule runs ahead by one interval for each sent, and
+                        // falls back to now when nothing's sent. Interactive ones may run up to the burst ahead of it.
+                        var due = interactive ? _next - _ahead : _next;
+                        if (due <= now && (interactive || Volatile.Read(ref _interactiveWaiting) == 0))
                         {
-                            _next = now + (interactive ? interval : _backgroundInterval);
+                            _next = (_next > now ? _next : now) + (interactive ? interval : _backgroundInterval);
                             return;
                         }
-                        wait = _next > now ? _next - now : Recheck;
+                        wait = due > now ? due - now : Recheck;
                     }
                     await Task.Delay(wait, cancellationToken);
                 }
@@ -107,7 +118,8 @@ public static class PluginHttp
         {
             lock (_lock)
             {
-                var until = DateTime.UtcNow + delay;
+                // Interactive requests run ahead of the schedule: theirs is held back too.
+                var until = DateTime.UtcNow + delay + _ahead;
                 if (until > _next)
                     _next = until;
             }
