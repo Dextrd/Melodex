@@ -38,38 +38,44 @@ else
 
     <h2 id="song-quality">Song quality</h2>
     <p class="muted small">
-        Away from home or on mobile data, songs can come smaller, so they start sooner and use less data: Opus at 160 kbps sounds nearly the same
-        as FLAC at a sixth of the size. Songs in lossless, or lossy at a good deal more than the quality set, are made smaller as they're first
-        played and kept a while; your files aren't touched. This is for Melodex's own player; Subsonic players choose their own.
+        Songs can be sent smaller, so they start sooner and use less data. Opus at 160 kbps sounds nearly the same as FLAC at about a sixth of the
+        size. A song is made smaller the first time it plays, and kept a while for next time; your files aren't touched. This is for Melodex's own
+        player: Subsonic apps choose their own.
     </p>
     <div class="card settings-card">
         @foreach (var (label, get, set, hint) in QualityLines)
         {
-            <div class="setting-line">
-                @label
-                <select value="@get()" aria-label="@label" @onchange="e => { set(Enum.Parse<StreamQuality>((string)e.Value!)); _saver?.Changed(); }">
-                    @foreach (var quality in Enum.GetValues<StreamQuality>())
-                    {
-                        <option value="@quality">@QualityName(quality)</option>
-                    }
-                </select>
-            </div>
-            <div class="muted small">@hint</div>
+            @QualityLine(label, get, set, hint)
         }
-        <label class="setting-line" for="home-networks">Also counted as home</label>
-        <input id="home-networks" type="text" placeholder="such as 100.64.0.0/10" value="@_homeNetworks"
-               @onchange="e => { _homeNetworks = (string?)e.Value; _saver?.Changed(); }" />
-        <div class="muted small">
-            Your home network (192.168.x.x and the like) always is. Add Tailscale's 100.64.0.0/10 to count it as home, or your home's own internet
-            address if devices at home reach Melodex through it. Separate several with commas.
-        </div>
-        @if (_homeError is not null) { <div class="error small">@_homeError</div> }
-        @if (_connection is { } here)
+
+        <label class="dialog-choice">
+            <input type="checkbox" checked="@_lowerAway" @onchange="e => { _lowerAway = (bool)e.Value!; _saver?.Changed(); }" />
+            <span>
+                <strong>Use a lower quality away from home</strong>
+                <span class="muted small">
+                    For when you're out but on Wi-Fi, at a friend's or in a hotel, say. Songs then don't have to squeeze through your home
+                    internet's upload, which is usually much slower than its download.
+                </span>
+            </span>
+        </label>
+        @if (_lowerAway)
         {
-            <div class="small">
-                This device is @(here.Home ? "at home" : "away from home")@(here.Address is { } address ? $", seen at {address}" : "").
-                @if (_network is { } network) { <span>Its browser says it's on @(network == "cellular" ? "mobile data" : network).</span> }
+            @QualityLine("Away from home", () => _away, v => _away = v, "Used on any network that isn't yours. Mobile data still uses its own setting.")
+            <label class="setting-line" for="home-networks">Also count these as home</label>
+            <input id="home-networks" type="text" placeholder="such as 100.64.0.0/10" value="@_homeNetworks"
+                   @onchange="e => { _homeNetworks = (string?)e.Value; _saver?.Changed(); }" />
+            <div class="muted small">
+                Your home network (addresses like 192.168.x.x) always counts. Add other addresses or networks here, separated by commas: Tailscale's
+                100.64.0.0/10 if you use it at home, or your home's internet address if devices at home reach Melodex through it.
             </div>
+            @if (_homeError is not null) { <div class="error small">@_homeError</div> }
+            @if (_connection is { } here)
+            {
+                <div class="small">
+                    Right now this device is @(here.Home ? "at home" : "away from home")@(here.Address is { } address ? $" (seen at {address})" : "").
+                    @if (_network is { } network) { <span>Its browser says it's on @(network == "cellular" ? "mobile data" : network == "wifi" ? "Wi-Fi" : network).</span> }
+                </div>
+            }
         }
     </div>
 
@@ -232,15 +238,29 @@ else
 
     private (string Label, Func<StreamQuality> Get, Action<StreamQuality> Set, string Hint)[] QualityLines =>
     [
-        ("On Wi-Fi at home", () => _onWifi, v => _onWifi = v, "On your home network, by Wi-Fi or a cable."),
-        ("On mobile data", () => _onMobileData, v => _onMobileData = v,
-            "Where the browser says it's on mobile data: Chrome on Android does; others count as at home or away by where they are."),
-        ("Away from home", () => _away, v => _away = v, "Anywhere else, such as a laptop on someone else's Wi-Fi."),
+        ("Over Wi-Fi", () => _onWifi, v => _onWifi = v, "On Wi-Fi or a cable, and whenever the browser doesn't say how it's connected."),
+        ("Over mobile data", () => _onMobileData, v => _onMobileData = v,
+            "When the browser says it's on mobile data. Only Chrome on Android says; elsewhere, Over Wi-Fi is used."),
     ];
 
-    private static string QualityName(StreamQuality quality) => quality == StreamQuality.Original ? "Original, as the file is" : quality.Name();
+    private RenderFragment QualityLine(string label, Func<StreamQuality> get, Action<StreamQuality> set, string hint) => __builder =>
+    {
+        <div class="setting-line">
+            @label
+            <select value="@get()" aria-label="@label" @onchange="e => { set(Enum.Parse<StreamQuality>((string)e.Value!)); _saver?.Changed(); }">
+                @foreach (var quality in Enum.GetValues<StreamQuality>())
+                {
+                    <option value="@quality">@QualityName(quality)</option>
+                }
+            </select>
+        </div>
+        <div class="muted small">@hint</div>
+    };
+
+    private static string QualityName(StreamQuality quality) => quality == StreamQuality.Original ? "Original file" : quality.Name();
 
     private StreamQuality _onWifi, _onMobileData, _away;
+    private bool _lowerAway;
     private string? _homeNetworks, _homeError, _network;
     private HomeConnection? _connection;
     private PlaybackStatus? _status;
@@ -260,7 +280,8 @@ else
         _visualiser = _status.Settings.Visualiser;
         _gapless = _status.Settings.Gapless;
         (_levelling, _target, _redoGains) = (_status.Settings.Levelling, _status.Settings.LoudnessTarget, _status.Settings.RedoGains);
-        (_onWifi, _onMobileData, _away, _homeNetworks) = (_status.Settings.OnWifi, _status.Settings.OnMobileData, _status.Settings.Away, _status.Settings.HomeNetworks);
+        (_onWifi, _onMobileData, _lowerAway, _away, _homeNetworks) =
+            (_status.Settings.OnWifi, _status.Settings.OnMobileData, _status.Settings.LowerAway, _status.Settings.Away, _status.Settings.HomeNetworks);
         _connection = await Api.GetConnectionAsync();
         _network = await Player.NetworkAsync();
         _gaplessWorks = await Player.GaplessWorksAsync();
@@ -287,7 +308,7 @@ else
         try
         {
             await Api.SavePlaybackSettingsAsync(new SavePlayback(_visualiser, _deleteBarsFiles, _gapless, _levelling, _target, _redoGains,
-                _onWifi, _onMobileData, _away, _homeNetworks));
+                _onWifi, _onMobileData, _away, _homeNetworks, _lowerAway));
         }
         catch (MelodexApiException e) when (e.Status == System.Net.HttpStatusCode.BadRequest)
         {

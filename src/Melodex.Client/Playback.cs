@@ -74,11 +74,11 @@ public static class StreamQualities
 
     /// <summary>
     /// The quality for a connection: mobile data's where the browser says it's on mobile data, away's where the server
-    /// sees it isn't at home, otherwise Wi-Fi's.
+    /// sees it isn't at home (if that's on), otherwise Wi-Fi's.
     /// </summary>
     public static StreamQuality For(PlaybackSettings settings, bool home, string? network) =>
         string.Equals(network, "cellular", StringComparison.OrdinalIgnoreCase) ? settings.OnMobileData
-        : !home ? settings.Away
+        : !home && settings.LowerAway ? settings.Away
         : settings.OnWifi;
 
     public static string Name(this StreamQuality quality) => quality.Kbps() is { } kbps ? $"Opus {kbps} kbps" : "Original";
@@ -103,13 +103,19 @@ public sealed record PlaybackSettings
     /// <summary>Work out ReplayGain again for files that have it already, rather than leaving them.</summary>
     public bool RedoGains { get; init; }
 
-    /// <summary>The quality songs are sent in at home on Wi-Fi or a cable.</summary>
+    /// <summary>The quality songs are sent in over Wi-Fi or a cable, and wherever the browser doesn't say.</summary>
     public StreamQuality OnWifi { get; init; } = StreamQuality.Original;
 
     /// <summary>The quality songs are sent in on mobile data, where the browser says so (Chrome on Android).</summary>
     public StreamQuality OnMobileData { get; init; } = StreamQuality.Opus160;
 
-    /// <summary>The quality songs are sent in away from home: connections the server sees come from outside it.</summary>
+    /// <summary>
+    /// Whether songs come at <see cref="Away"/> when the server sees a device isn't at home, even over Wi-Fi, so they
+    /// don't wait on the home connection's upload. Off, Wi-Fi is Wi-Fi wherever it is.
+    /// </summary>
+    public bool LowerAway { get; init; } = true;
+
+    /// <summary>The quality songs are sent in away from home, with <see cref="LowerAway"/> on.</summary>
     public StreamQuality Away { get; init; } = StreamQuality.Opus160;
 
     /// <summary>
@@ -133,4 +139,4 @@ public sealed record PlaybackStatus(PlaybackSettings Settings, int Songs, long E
 public sealed record SavePlayback(VisualiserBars Visualiser, bool DeleteBarsFiles = false, GaplessPlayback Gapless = GaplessPlayback.SameAlbum,
     VolumeLevelling Levelling = VolumeLevelling.Track, double LoudnessTarget = PlaybackSettings.DefaultLoudnessTarget, bool RedoGains = false,
     StreamQuality OnWifi = StreamQuality.Original, StreamQuality OnMobileData = StreamQuality.Opus160, StreamQuality Away = StreamQuality.Opus160,
-    string? HomeNetworks = null);
+    string? HomeNetworks = null, bool LowerAway = true);

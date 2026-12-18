@@ -48,10 +48,11 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
   browser had to download all of it before it could play anything: seconds on a slow connection. Songs are now sent
   without the pictures (and empty padding) ahead of their sound; the player shows the cover from the library as it
   always has. Your files aren't touched, and seeking works as before (#377).
-- Songs can come smaller away from home and on mobile data, so they start sooner and use less data. Settings → Playback →
-  Song quality has a quality for each: the file as it is on Wi-Fi at home, and Opus at 160 kbps on mobile data and away,
-  to start with. Home is your home network, and any networks you add, such as Tailscale's; the page shows whether the
-  device you're on is at home. Copies are made as songs first play and kept a while; your files aren't touched (#376).
+- Songs can come smaller, so they start sooner and use less data. Settings → Playback → Song quality has a quality over
+  Wi-Fi (the original file, to start with) and over mobile data (Opus at 160 kbps), and "Use a lower quality away from
+  home", on to start with, for when you're out on someone else's Wi-Fi. Your home network always counts as home, and
+  you can add others, such as Tailscale's; the page shows whether the device you're on is at home. Songs are made
+  smaller as they first play and kept a while; your files aren't touched (#376).
 
 ### Fixed
 

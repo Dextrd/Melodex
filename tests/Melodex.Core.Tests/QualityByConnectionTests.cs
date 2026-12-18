@@ -62,6 +62,11 @@ public sealed class QualityByConnectionTests : IDisposable
         Assert.Equal(StreamQuality.Opus96, StreamQualities.For(settings, true, "cellular"));
         Assert.Equal(StreamQuality.Opus96, StreamQualities.For(settings, false, "cellular"));
         Assert.Equal(StreamQuality.Opus160, StreamQualities.For(settings, false, "wifi"));
+        // Off, Wi-Fi is Wi-Fi wherever it is; mobile data keeps its own.
+        var off = settings with { LowerAway = false };
+        Assert.Equal(StreamQuality.Original, StreamQualities.For(off, false, "wifi"));
+        Assert.Equal(StreamQuality.Original, StreamQualities.For(off, false, null));
+        Assert.Equal(StreamQuality.Opus96, StreamQualities.For(off, false, "cellular"));
         Assert.Equal(160, StreamQualities.Parse(StreamQuality.Opus160.Asked()));
         Assert.Null(StreamQualities.Parse("opus999"));
         Assert.Null(StreamQualities.Parse("mp3"));

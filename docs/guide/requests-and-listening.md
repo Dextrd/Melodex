@@ -276,25 +276,32 @@ set, so songs play as they are there.
 
 ### Song quality
 
-Away from home or on mobile data, songs can come smaller, so they start sooner and use less of your data and your home
-connection's upload. Under **Settings → Playback → Song quality**, choose a quality for each kind of connection:
-**On Wi-Fi at home** (the file as it is, to start with), **On mobile data** and **Away from home** (Opus at 160 kbps,
-which sounds nearly the same as FLAC at about a sixth of the size). The choices are the original file or Opus at 256,
-192, 160, 128 or 96 kbps. It's one setting for the whole server, for Melodex's own player; Subsonic players choose
-their own.
+Songs can be sent smaller, so they start sooner and use less data. Opus at 160 kbps sounds nearly the same as FLAC at
+about a sixth of the size. Under **Settings → Playback → Song quality**:
 
-- **Home or away:** the server goes by where a request comes from. Your home network (192.168.x.x, 10.x.x.x and the
-  like) is home; anything else is away. Behind a reverse proxy on your network, it goes by the address the proxy passes
-  on (`X-Forwarded-For`). Add networks to **Also counted as home**, such as Tailscale's `100.64.0.0/10`, or your home's
-  own internet address if devices at home reach Melodex through it. The settings page says whether the device you're
-  on is at home or away, and the address the server sees.
-- **Mobile data:** only some browsers say they're on it (Chrome on Android does). Elsewhere, a device counts as at home
-  or away by where it is.
-- **What's made smaller:** songs in lossless (FLAC, ALAC, WAV), and lossy songs only if they're a good deal bigger than
-  the quality set. A copy is made the first time a song plays, in a moment, and kept in Melodex's data folder up to
-  about 1 GB, the least lately played forgotten first; the song starts as it's made, and the next in the queue is made
-  ahead. Your music folder isn't touched. The full-screen player says when a song is sent smaller, such as
-  "Opus 160 kbps, from FLAC". Upgrades' held originals always play as they are, to compare.
+- **Over Wi-Fi:** on Wi-Fi or a cable, and whenever the browser doesn't say how it's connected. The original file, to
+  start with.
+- **Over mobile data:** when the browser says it's on mobile data. Only Chrome on Android says; elsewhere, Over Wi-Fi
+  is used. Opus at 160 kbps, to start with.
+- **Use a lower quality away from home:** on to start with. For when you're out but on Wi-Fi, at a friend's or in a
+  hotel, say: songs then don't have to squeeze through your home internet's upload, which is usually much slower than
+  its download. While it's on:
+  - **Away from home** is the quality used on any network that isn't yours (Opus at 160 kbps, to start with). Mobile
+    data still uses its own setting.
+  - **Also count these as home** takes addresses or networks, separated by commas. Your home network (addresses like
+    192.168.x.x) always counts. Add Tailscale's `100.64.0.0/10` if you use it at home, or your home's internet address
+    if devices at home reach Melodex through it.
+  - The server goes by where a request comes from. Behind a reverse proxy on your network, that's the address the proxy
+    passes on (`X-Forwarded-For`). The page says whether the device you're on is at home right now, and the address the
+    server sees.
+
+The choices are the original file or Opus at 256, 192, 160, 128 or 96 kbps. It's one setting for the whole server, for
+Melodex's own player; Subsonic apps choose their own. Songs in lossless (FLAC, ALAC, WAV) are made smaller, and lossy
+songs only if they're a good deal bigger than the quality set. A song is made smaller the first time it plays, in a
+moment, and kept in Melodex's data folder up to about 1 GB, the least lately played forgotten first. It starts playing
+as it's made, and the next song in the queue is made ahead. Your music folder isn't touched. The full-screen player says
+when a song is sent smaller, such as "Opus 160 kbps, from FLAC". Upgrades' held originals always play as they are, so
+you can compare them.
 
 ### Opus in Safari
 

@@ -950,7 +950,7 @@ public sealed class Player : IAsyncDisposable
         if (url is null || entry.HeldId is not null || !url.Contains("/stream?", StringComparison.Ordinal))
             return (url, mediaType, StreamQuality.Original);
         var settings = await PlaybackAsync();
-        if (settings is { OnWifi: StreamQuality.Original, OnMobileData: StreamQuality.Original, Away: StreamQuality.Original })
+        if (settings is { OnWifi: StreamQuality.Original, OnMobileData: StreamQuality.Original } && (!settings.LowerAway || settings.Away == StreamQuality.Original))
             return (url, mediaType, StreamQuality.Original);
         var quality = StreamQualities.For(settings, await HomeAsync(), await NetworkAsync());
         return quality.Asked() is { } q ? ($"{url}&q={q}", "audio/ogg; codecs=opus", quality) : (url, mediaType, quality);

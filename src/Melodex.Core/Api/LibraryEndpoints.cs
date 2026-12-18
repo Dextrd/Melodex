@@ -697,7 +697,7 @@ public static class LibraryEndpoints
                 await s.SavePlaybackAsync(new PlaybackSettings
                 {
                     Visualiser = value.Visualiser, Gapless = value.Gapless, Levelling = value.Levelling, LoudnessTarget = value.LoudnessTarget,
-                    RedoGains = value.RedoGains, OnWifi = value.OnWifi, OnMobileData = value.OnMobileData, Away = value.Away,
+                    RedoGains = value.RedoGains, OnWifi = value.OnWifi, OnMobileData = value.OnMobileData, LowerAway = value.LowerAway, Away = value.Away,
                     HomeNetworks = string.IsNullOrWhiteSpace(value.HomeNetworks) ? null : value.HomeNetworks.Trim(),
                 }, ct);
                 if (value.DeleteBarsFiles)
@@ -710,7 +710,7 @@ public static class LibraryEndpoints
             .WithSummary("Which songs play without a gap between them, whether there's a visualiser, and when its bars are made. Made when matching, every song gets them in a .bars file beside it, "
                          + "starting now; with deleteBarsFiles, those files are deleted. And ReplayGain: how the web player evens out volume, the loudness "
                          + "songs are brought to, whether files that have it are worked out again, and whether new music gets it as it's filed. "
-                         + "And the quality songs are sent to the web player in on Wi-Fi, on mobile data and away from home, with any networks counted as home.")
+                         + "And the quality songs are sent to the web player in over Wi-Fi and over mobile data, and whether (and how) it's lowered away from home, with any networks counted as home.")
             .ProducesValidationProblem();
 
         settings.MapGet("/artists/{id:guid}/showing", async (Guid id, SettingsService s, MelodexDbContext db, CancellationToken ct) =>
