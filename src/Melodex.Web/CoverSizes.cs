@@ -2,7 +2,8 @@ namespace Melodex.Web;
 
 /// <summary>
 /// Pictures asked for at the size they're shown (#369), rather than whole: covers are often 2000 pixels across and over
-/// a megabyte, shown 40 or 150 pixels wide. The server keeps copies at these sizes.
+/// a megabyte, shown 40 or 150 pixels wide. The server keeps copies at these sizes. Covers on pages pick theirs as
+/// they load (cover.js, which keeps to the same sizes); this is for pictures shown elsewhere, such as the player's.
 /// </summary>
 public static class CoverSizes
 {
@@ -15,16 +16,6 @@ public static class CoverSizes
         var size = Sizes.FirstOrDefault(s => s >= pixels);
         return CanSize(url) && size > 0 ? url + (url!.Contains('?') ? '&' : '?') + "size=" + size : url;
     }
-
-    /// <summary>Every size of the picture, for an image's <c>srcset</c>, so the browser picks by what it shows; null when it comes one way only.</summary>
-    public static string? SrcSet(string? url) =>
-        CanSize(url) ? string.Join(", ", Sizes.Select(size => $"{Sized(url, size)} {size}w")) : null;
-
-    /// <summary>
-    /// What an image's <c>sizes</c> says: the size it's shown at, measured by browsers that can (<c>auto</c>), and
-    /// otherwise about <paramref name="shown"/> CSS pixels.
-    /// </summary>
-    public static string Shown(int shown) => $"auto, {shown}px";
 
     // Melodex's own pictures take a size; others (an upload being previewed, say) come as they are.
     private static bool CanSize(string? url) =>

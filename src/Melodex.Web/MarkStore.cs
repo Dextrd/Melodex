@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Melodex.Client;
 
 namespace Melodex.Web;
@@ -12,7 +13,7 @@ public sealed class MarkStore
     private Task? _loading;
     private Dictionary<(MarkKind, Guid), ItemMark> _marks = [];
 
-    public MarkStore(MelodexClient api, ServerEvents events)
+    public MarkStore([FromKeyedServices(PageScope.LastingKey)] MelodexClient api, ServerEvents events)
     {
         _api = api;
         events.Received += kind =>

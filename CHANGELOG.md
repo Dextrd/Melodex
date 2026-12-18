@@ -37,6 +37,13 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
   list every 30. On a slow connection there was nearly always one of those under way. Now they follow the feed, with a
   check once a minute in case something was missed, and every few seconds as before only if the feed isn't connected.
   While a scan or a run of fetches is going, the feed's frequent events lead to at most one reload a second (#373).
+- Leaving a page stops what it was loading, so the next page doesn't wait behind it, and the server stops working on
+  it too. Changes you made are never stopped, and the player, stars and fetch list carry on whatever page you're on
+  (#371).
+- Covers load through one loader that lets what matters go first: four at a time, those on screen before those just
+  off it, and none while a song is starting or a page is loading its own data (for a few seconds at most). A cover
+  scrolled far out of view, or on a page you've left, stops downloading, and starts again if you come back to it
+  (#372).
 
 ### Fixed
 
