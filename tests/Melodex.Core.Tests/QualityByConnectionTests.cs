@@ -44,6 +44,10 @@ public sealed class QualityByConnectionTests : IDisposable
         Assert.Equal(home, HomeNetworks.IsHome(From(peer, forwarded), null));
 
     [Fact]
+    public void A_request_with_no_address_comes_from_within_the_server() =>
+        Assert.True(HomeNetworks.IsHome(new DefaultHttpContext(), null));
+
+    [Fact]
     public void Networks_added_count_as_home()
     {
         Assert.False(HomeNetworks.IsHome(From("100.101.1.2"), null));

@@ -33,8 +33,11 @@ public static class HomeNetworks
         return address;
     }
 
-    /// <summary>Whether the request comes from home.</summary>
-    public static bool IsHome(HttpContext http, string? extra) => ClientOf(http) is { } address && IsHome(address, extra);
+    /// <summary>
+    /// Whether the request comes from home. One with no address at all comes from within the server itself (in-process, or
+    /// over a local socket), so it's home too.
+    /// </summary>
+    public static bool IsHome(HttpContext http, string? extra) => ClientOf(http) is not { } address || IsHome(address, extra);
 
     public static bool IsHome(IPAddress address, string? extra) =>
         IsPrivate(address) || Parse(extra).Any(network => network.Contains(address));
