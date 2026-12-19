@@ -25,6 +25,10 @@
                 @if (OnPlay.HasDelegate)
                 {
                     <button type="button" role="menuitem" @onclick="() => Do(() => OnPlay.InvokeAsync())"><Icon Name="play" />@PlayLabel</button>
+                    @if (OnPlayNext.HasDelegate)
+                    {
+                        <button type="button" role="menuitem" @onclick="() => Do(() => OnPlayNext.InvokeAsync())"><Icon Name="play-next" />Play next</button>
+                    }
                 }
                 else if (Playing is { Count: > 0 } playing)
                 {
@@ -102,12 +106,12 @@
                 <button type="button" role="menuitem" disabled="@MoveLast" @onclick="() => Do(() => OnMove.InvokeAsync(1))"><Icon Name="down" />Move down</button>
                 <button type="button" role="menuitem" disabled="@MoveLast" @onclick="() => Do(() => OnMove.InvokeAsync(int.MaxValue))"><Icon Name="bottom" />Move to the bottom</button>
             }
-            @if (TrackHref is not null || AlbumHref is not null || ArtistHref is not null)
+            @if (ToTrack is not null || ToAlbum is not null || ToArtist is not null)
             {
                 <hr />
-                @if (TrackHref is not null) { <button type="button" role="menuitem" @onclick="() => Go(TrackHref)"><Icon Name="song" />Go to song</button> }
-                @if (AlbumHref is not null) { <button type="button" role="menuitem" @onclick="() => Go(AlbumHref)"><Icon Name="album" />Go to album</button> }
-                @if (ArtistHref is not null) { <button type="button" role="menuitem" @onclick="() => Go(ArtistHref)"><Icon Name="artist" />Go to artist</button> }
+                @if (ToTrack is { } track) { <button type="button" role="menuitem" @onclick="() => Go(track)"><Icon Name="song" />Go to song</button> }
+                @if (ToAlbum is { } album) { <button type="button" role="menuitem" @onclick="() => Go(album)"><Icon Name="album" />Go to album</button> }
+                @if (ToArtist is { } artist) { <button type="button" role="menuitem" @onclick="() => Go(artist)"><Icon Name="artist" />Go to artist</button> }
             }
             @if (OnTakeOut.HasDelegate)
             {
@@ -133,6 +137,9 @@
     [Parameter] public EventCallback OnPlay { get; set; }
 
     [Parameter] public string PlayLabel { get; set; } = "Play";
+
+    /// <summary>With <see cref="OnPlay"/>: playing it after the song playing, such as moving it there in the queue.</summary>
+    [Parameter] public EventCallback OnPlayNext { get; set; }
 
     /// <summary>A song you have, as the player has it, to play or queue.</summary>
     [Parameter] public PlayerEntry? Entry { get; set; }
@@ -189,6 +196,17 @@
 
     /// <summary>The song's page, where the menu isn't already on it.</summary>
     [Parameter] public string? TrackHref { get; set; }
+
+    // Where it goes: as given, else a song's own pages, as its entry or the song to listen to has them (#336).
+    // None to the page it's on, such as a song's album on the album's page.
+    private string? ToTrack => Elsewhere(TrackHref ?? (Entries is null ? Entry?.TrackHref : null) ?? (ListenTrackId is { } listen ? $"tracks/{listen}" : null));
+
+    private string? ToAlbum => Elsewhere(AlbumHref ?? (Entries is null ? Entry?.AlbumHref : null));
+
+    private string? ToArtist => Elsewhere(ArtistHref ?? (Entries is null ? Entry?.ArtistHref : null));
+
+    private string? Elsewhere(string? href) =>
+        href is not null && Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].TrimEnd('/') == href.TrimEnd('/') ? null : href;
 
     [Parameter] public string? AlbumHref { get; set; }
 

@@ -1,0 +1,24 @@
+@using Microsoft.JSInterop
+@inject IJSRuntime Js
+@inject Notices Notices
+@* Copies some text, such as a file's path, from a RowMenu; nothing when there's none. *@
+@if (!string.IsNullOrEmpty(Text))
+{
+    <button type="button" role="menuitem" @onclick="CopyAsync"><Icon Name="copy" />@ChildContent</button>
+}
+
+@code {
+    [CascadingParameter] public RowMenu? Menu { get; set; }
+
+    [Parameter] public string? Text { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private async Task CopyAsync()
+    {
+        Menu?.Close();
+        var copied = await Js.InvokeAsync<bool>("melodexCopy", Text);
+        Notices.Show(copied
+            ? new Notice($"copied:{Guid.NewGuid()}", NoticeKind.Action, "Copied", Text, Icon: "copy")
+            : new Notice($"copied:{Guid.NewGuid()}", NoticeKind.Action, "Couldn't copy it", "Your browser didn't allow it.", Icon: "attention", Failed: true), always: true);
+    }
+}

@@ -639,6 +639,9 @@ public sealed class MelodexClient(HttpClient http)
 
     public Task ResumeTaskAsync(Guid id, CancellationToken ct = default) => PostAsync($"{Api}/tasks/{id}/resume", null, ct);
 
+    /// <summary>Runs a task that failed or was cancelled again, as a new one.</summary>
+    public Task RetryTaskAsync(Guid id, CancellationToken ct = default) => PostAsync($"{Api}/tasks/{id}/retry", null, ct);
+
     public Task MoveTaskAsync(Guid id, Guid? before, CancellationToken ct = default) => PostAsync($"{Api}/tasks/{id}/move", new MoveInQueue(before), ct);
 
     private async Task PostAsync(string url, object? body, CancellationToken ct)

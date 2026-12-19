@@ -115,7 +115,8 @@ else
                    AlbumId="@(item.Kind == RequestKind.Album ? item.TargetId : null)" AlbumStatus="@(item.Kind == RequestKind.Album ? AlbumStatus.Missing : null)"
                    Get="@(Wishlist.CanFetch ? (item.Kind, item.TargetId) : null)"
                    GetLabel="@(item.Kind == RequestKind.Album ? "Get the album into your library" : "Get it into your library")"
-                   AlbumHref="@(item.Kind == RequestKind.Track && item.AlbumId is { } a ? $"albums/{a}" : null)" ArtistHref="@($"artists/{item.ArtistId}")"
+                   TrackHref="@(item.Kind == RequestKind.Track ? $"tracks/{item.TargetId}" : null)"
+                   AlbumHref="@(item.Kind == RequestKind.Album ? $"albums/{item.TargetId}" : item.AlbumId is { } a ? $"albums/{a}" : null)" ArtistHref="@($"artists/{item.ArtistId}")"
                    OnTakeOut="@EventCallback.Factory.Create(this, () => RemoveAsync(item))" TakeOutLabel="Take it off your wishlist" />;
 
     private const string SortKey = "wishlist.sort", DescendingKey = "wishlist.descending";

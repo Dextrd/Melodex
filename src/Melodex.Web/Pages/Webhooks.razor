@@ -35,7 +35,7 @@ else
                 @foreach (var webhook in _webhooks)
                 {
                     var last = webhook.LastDelivery;
-                    <div class="plugin-card @(webhook.Enabled ? "" : "off")">
+                    <div class="plugin-card menu-host @(webhook.Enabled ? "" : "off")">
                         <div class="plugin-top">
                             <strong class="ellipsis" title="@webhook.Name">@webhook.Name</strong>
                             <span class="spacer"></span>
@@ -59,6 +59,17 @@ else
                             <IconButton Icon="key" Title="Secret" OnClick="() => _secretFor = webhook" />
                             <IconButton Icon="settings" Title="Edit" OnClick="() => Edit(webhook)" />
                             <IconButton Icon="remove" Class="remove" Title="Remove" OnClick="() => _removing = webhook" />
+                            <RowMenu What="webhook" Hidden="true">
+                                <MenuItem Icon="power" OnClick="() => SetEnabledAsync(webhook, !webhook.Enabled)">@(webhook.Enabled ? "Turn it off" : "Turn it on")</MenuItem>
+                                <MenuItem Icon="test" OnClick="() => TestAsync(webhook)">Send a test event</MenuItem>
+                                <MenuItem Icon="history" OnClick="() => ShowDeliveriesAsync(webhook)">Recent deliveries</MenuItem>
+                                <MenuItem Icon="key" OnClick="() => _secretFor = webhook">Secret…</MenuItem>
+                                <MenuItem Icon="settings" OnClick="() => Edit(webhook)">Edit…</MenuItem>
+                                <hr />
+                                <MenuCopy Text="@webhook.Url">Copy its address</MenuCopy>
+                                <hr />
+                                <MenuItem Icon="remove" Danger="true" OnClick="() => _removing = webhook">Remove…</MenuItem>
+                            </RowMenu>
                         </div>
                     </div>
                 }

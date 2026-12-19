@@ -80,7 +80,8 @@ else
                                             Title="@(now ? (Player.Playing ? "Pause" : "Play") : "Play from here")"
                                             OnClick="() => now ? Player.ToggleAsync() : Player.JumpAsync(index)" />@* no space: buttons line up from row to row *@<ItemMenu Name="@entry.Title" OnPlay="() => now ? Player.ToggleAsync() : Player.JumpAsync(index)" PlayLabel="@(now ? (Player.Playing ? "Pause" : "Play") : "Play from here")"
                                           Keep="entry.Keep" UpgradeTrackId="@(entry.Keep is not null && entry.FileId is null ? entry.TrackId : null)"
-                                          AlbumHref="@entry.AlbumHref" ArtistHref="@entry.ArtistHref"
+                                          Entry="@(entry.FileId is null ? entry : null)" OnPlayNext="@(now ? default : EventCallback.Factory.Create(this, () => Player.MoveNext(index)))"
+                                          TrackHref="@entry.TrackHref" AlbumHref="@entry.AlbumHref" ArtistHref="@entry.ArtistHref"
                                           OnMove="by => Player.MoveBy(index, by)" MoveFirst="index == 0" MoveLast="index == Player.Queue.Count - 1"
                                           OnTakeOut="() => Player.RemoveAsync(index)" TakeOutLabel="Take it out of the queue" />
                                 <IconButton Icon="cancel" Title="Take it out of the queue" OnClick="() => Player.RemoveAsync(index)" />

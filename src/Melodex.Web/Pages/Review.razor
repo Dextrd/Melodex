@@ -272,7 +272,7 @@ else
                 continue;
             }
             var item = waiting.File!;
-            <div class="card review-item matching" @key="item.FileId" id="review-@item.FileId">
+            <div class="card review-item matching menu-host" @key="item.FileId" id="review-@item.FileId">
                 <div>
                     <div class="label">File</div>
                     <ReviewSong CoverUrl="@item.CoverUrl" Title="@(item.Title ?? Path.GetFileNameWithoutExtension(item.Path))" Artist="@item.Artist" ArtistHref="@ArtistHref(item.Artist)">
@@ -322,6 +322,27 @@ else
                     {
                         <IconButton Icon="@icon" Title="@($"{verb}. {AsideHint(aside)}")" Disabled="_busy" OnClick="() => SetAsideAsync(item, aside)" />
                     }
+                    <RowMenu What="file" Hidden="true">
+                        @if (Auth.May(UserPermissions.Listen))
+                        {
+                            <MenuItem Icon="play" OnClick="() => PlayFileAsync(item.FileId, item.Title ?? Path.GetFileNameWithoutExtension(item.Path), item.Artist, item.CoverUrl, item.DurationSeconds)">Play</MenuItem>
+                            <hr />
+                        }
+                        @if (item.Suggestion is { } match)
+                        {
+                            <MenuItem Icon="approve" Disabled="_busy" OnClick="() => ApproveAsync(item, match)">Match it to the suggestion</MenuItem>
+                        }
+                        <MenuItem Icon="search" OnClick="() => Nav.NavigateTo(SearchLink(item))">Match it: search for what it is</MenuItem>
+                        @foreach (var (aside, verb, icon) in Asides)
+                        {
+                            <MenuItem Icon="@icon" Disabled="_busy" Title="@AsideHint(aside)" OnClick="() => SetAsideAsync(item, aside)">@verb</MenuItem>
+                        }
+                        <hr />
+                        <MenuLink Icon="song" Href="@(item.Suggestion is { } s1 ? $"tracks/{s1.TrackId}" : null)">Go to the suggested song</MenuLink>
+                        <MenuLink Icon="album" Href="@(item.Suggestion?.AlbumId is { } a1 ? $"albums/{a1}" : null)">Go to the suggested album</MenuLink>
+                        <MenuLink Icon="artist" Href="@(item.Suggestion?.ArtistId is { } r1 ? $"artists/{r1}" : null)">Go to the suggested artist</MenuLink>
+                        <MenuCopy Text="@item.Path">Copy its path</MenuCopy>
+                    </RowMenu>
                 </div>
             </div>
         }
@@ -340,7 +361,7 @@ else
         }
         @foreach (var file in VisibleSuspects)
         {
-            <div class="card review-item" id="review-@file.Id">
+            <div class="card review-item menu-host" id="review-@file.Id">
                 <div>
                     <div class="label">File</div>
                     <ReviewSong CoverUrl="@file.CoverUrl" Title="@(file.Title ?? Path.GetFileNameWithoutExtension(file.Path))" Artist="@file.Artist"
@@ -376,6 +397,24 @@ else
                                         Disabled="@(_busy || !Replaceable(file))" OnClick="() => ReplaceAsync([file], all: false)" />
                         }
                     }
+                    <RowMenu What="file" Hidden="true">
+                        @if (Auth.May(UserPermissions.Listen))
+                        {
+                            <MenuItem Icon="play" OnClick="() => PlayFileAsync(file.Id, file.Title ?? Path.GetFileNameWithoutExtension(file.Path), file.Artist, file.CoverUrl, file.DurationSeconds)">Play</MenuItem>
+                            <hr />
+                        }
+                        @if (Auth.May(UserPermissions.Review))
+                        {
+                            <MenuItem Icon="approve" Disabled="_busy" OnClick="() => TrustAsync([file.Id])">Trust it</MenuItem>
+                        }
+                        @if (Auth.May(UserPermissions.Request) && Replacing(file) is null)
+                        {
+                            <MenuItem Icon="quality" Disabled="@(_busy || !Replaceable(file))" OnClick="() => ReplaceAsync([file], all: false)">Replace it with a better copy</MenuItem>
+                        }
+                        <hr />
+                        <MenuLink Icon="song" Href="@(file.TrackId is { } t2 ? $"tracks/{t2}" : null)">Go to song</MenuLink>
+                        <MenuCopy Text="@file.Path">Copy its path</MenuCopy>
+                    </RowMenu>
                 </div>
             </div>
         }
@@ -453,7 +492,7 @@ else
         @foreach (var held in VisibleHeld)
         {
             var (title, artist) = ReviewSong.Split(held.Title);
-            <div class="card review-item" id="review-@held.Id">
+            <div class="card review-item menu-host" id="review-@held.Id">
                 <div>
                     <div class="label">Replaced</div>
                     <ReviewSong CoverUrl="@held.CoverUrl" Title="@title" Artist="@artist" ArtistHref="@ArtistHref(artist)" Href="@(held.TrackId is { } track ? $"tracks/{track}" : null)">
@@ -479,6 +518,21 @@ else
                                 OnClick="() => SettleAsync(held, Settle.RollBack)" />
                     <IconButton Icon="ignore" Title="Roll back, never upgrade: put the old file back, and never upgrade this song" Disabled="_busy"
                                 OnClick="() => SettleAsync(held, Settle.RollBackNever)" />
+                    <RowMenu What="upgrade" Hidden="true">
+                        @if (Auth.May(UserPermissions.Listen))
+                        {
+                            <MenuItem Icon="play" OnClick="() => PlayHeldAsync(held, original: true)">Play the original</MenuItem>
+                            <MenuItem Icon="play" Disabled="held.FileId is null" OnClick="() => PlayHeldAsync(held, original: false)">Play the upgrade</MenuItem>
+                            <hr />
+                        }
+                        <MenuItem Icon="approve" Disabled="_busy" OnClick="() => SettleAsync(held, Settle.Approve)">Approve</MenuItem>
+                        <MenuItem Icon="putback" Disabled="_busy" OnClick="() => SettleAsync(held, Settle.RollBack)">Roll back</MenuItem>
+                        <MenuItem Icon="ignore" Disabled="_busy" OnClick="() => SettleAsync(held, Settle.RollBackNever)">Roll back, never upgrade</MenuItem>
+                        <hr />
+                        <MenuLink Icon="song" Href="@(held.TrackId is { } t3 ? $"tracks/{t3}" : null)">Go to song</MenuLink>
+                        <MenuCopy Text="@held.Path">Copy the original's path</MenuCopy>
+                        <MenuCopy Text="@held.ReplacedBy">Copy the upgrade's path</MenuCopy>
+                    </RowMenu>
                 </div>
             </div>
         }
@@ -517,6 +571,21 @@ else
                                 }
                                 <IconButton Icon="putback" Class="small" Title="Put back: on the review list again, and matched again at the next scan" Disabled="_busy"
                                             OnClick="() => SetAsideAsync(item, SetAside.None)" />
+                                <RowMenu What="file" Hidden="true">
+                                    @if (Auth.May(UserPermissions.Listen))
+                                    {
+                                        <MenuItem Icon="play" OnClick="() => PlayFileAsync(item.FileId, item.Title ?? Path.GetFileNameWithoutExtension(item.Path), item.Artist, item.CoverUrl, item.DurationSeconds)">Play</MenuItem>
+                                        <hr />
+                                    }
+                                    <MenuItem Icon="search" OnClick="() => Nav.NavigateTo(SearchLink(item))">Match it: search for what it is</MenuItem>
+                                    @foreach (var (aside, verb, icon) in Asides.Where(a => a.As != AsideOf(list)))
+                                    {
+                                        <MenuItem Icon="@icon" Disabled="_busy" Title="@AsideHint(aside)" OnClick="() => SetAsideAsync(item, aside)">@($"{verb} instead")</MenuItem>
+                                    }
+                                    <MenuItem Icon="putback" Disabled="_busy" OnClick="() => SetAsideAsync(item, SetAside.None)">Put back</MenuItem>
+                                    <hr />
+                                    <MenuCopy Text="@item.Path">Copy its path</MenuCopy>
+                                </RowMenu>
                             </td>
                         </tr>
                     }
@@ -1113,6 +1182,10 @@ else
             loaded[list] = await task;
         _lists = loaded;
     }
+
+    // A file as it is, from its menu (#336).
+    private Task PlayFileAsync(Guid fileId, string title, string? artist, string? coverUrl, double? duration) =>
+        Player.PlayAsync([PlayerEntry.File(fileId, title, artist, coverUrl, duration)]);
 
     private async Task SetAsideAsync(ReviewItem item, SetAside aside)
     {

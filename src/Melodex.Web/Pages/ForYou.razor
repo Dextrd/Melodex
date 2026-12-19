@@ -3,6 +3,7 @@
 @inject AuthState Auth
 @inject Player Player
 @inject NavigationManager Nav
+@inject Notices Notices
 
 @*
     The Library's first tab (#5): what's made for you from what you play. Your mixes, made fresh each day and each
@@ -42,6 +43,22 @@ else
                     <IconButton Icon="play" Requires="@UserPermissions.Listen" Primary="true" Class="mix-play" Title="@($"Play {mix.Name}")"
                                 OnClick="() => PlayAsync(mix)" />
                 </div>
+                <RowMenu What="mix" Class="tile-menu">
+                    <MenuItem Icon="play" OnClick="() => PlayAsync(mix)">Play</MenuItem>
+                    <MenuItem Icon="shuffle" OnClick="() => WithMixAsync(mix, Player.ShuffleMixAsync)">Shuffle</MenuItem>
+                    <MenuItem Icon="play-next" OnClick="() => WithMixAsync(mix, m => Player.QueueMixAsync(m, true))">Play next</MenuItem>
+                    <MenuItem Icon="play-last" OnClick="() => WithMixAsync(mix, m => Player.QueueMixAsync(m, false))">Play last</MenuItem>
+                    <MenuItem Icon="radio" OnClick="() => Player.StartRadioAsync(mix.Id)">Start radio</MenuItem>
+                    <hr />
+                    @if (mix.Kept is { } kept)
+                    {
+                        <MenuLink Icon="playlist" Href="@($"playlists/{kept.PlaylistId}")">Go to the playlist it's kept as</MenuLink>
+                    }
+                    else
+                    {
+                        <MenuItem Icon="pin" Title="Keep it as it is today, as a playlist of yours" OnClick="() => KeepAsync(mix)">Keep as playlist</MenuItem>
+                    }
+                </RowMenu>
             </div>
         }
     </div>
@@ -150,10 +167,28 @@ else
         await InvokeAsync(StateHasChanged);
     }
 
-    private async Task PlayAsync(MixSummary summary)
+    private Task PlayAsync(MixSummary summary) => WithMixAsync(summary, m => Player.PlayMixAsync(m));
+
+    private async Task WithMixAsync(MixSummary summary, Func<MixDetail, Task> action)
     {
         if (await Api.GetMixAsync(summary.Id) is { } mix)
-            await Player.PlayMixAsync(mix);
+            await action(mix);
+    }
+
+    // As its page's Keep as playlist does; the songs it's missing can be asked for from the playlist.
+    private async Task KeepAsync(MixSummary mix)
+    {
+        try
+        {
+            var kept = await Api.KeepMixAsync(mix.Id, new KeepMix());
+            _mixes = _mixes?.Select(m => m.Id == mix.Id ? m with { Kept = new KeptMix(kept.Playlist.Id, kept.Playlist.Name, false) } : m).ToList();
+            Notices.Show(new Notice($"mix:{mix.Id}", NoticeKind.Action, "Kept as a playlist", kept.Playlist.Name, $"playlists/{kept.Playlist.Id}", "playlist"),
+                always: true);
+        }
+        catch (Exception e) when (e is HttpRequestException or MelodexApiException)
+        {
+            Notices.Show(new Notice($"mix:{mix.Id}", NoticeKind.Action, "Couldn't keep it", e.Message, Icon: "attention", Failed: true), always: true);
+        }
     }
 
     private static string Artists(MixSummary mix) => mix.Artists.Count switch

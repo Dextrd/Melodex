@@ -1,0 +1,42 @@
+@inject Player Player
+@inject AuthState Auth
+
+@*
+    A fetch's menu on the Activity page (#336): play it once it's in, what its buttons do and more, the pages of what it's
+    for, its lines in the log, and copying what was asked for.
+*@
+<RowMenu What="fetch" Hidden="true">
+    @if (Playable)
+    {
+        <MenuItem Icon="play" OnClick="PlayAsync">Play</MenuItem>
+        <hr />
+    }
+    <Actions Request="Request" Queue="Queue" OnChanged="OnChanged" AsMenu="true" />
+    <hr />
+    <MenuLink Icon="song" Href="@(Request.Kind == RequestKind.Track ? $"tracks/{Request.TargetId}" : null)">Go to song</MenuLink>
+    <MenuLink Icon="album" Href="@AlbumHref">Go to album</MenuLink>
+    <MenuLink Icon="artist" Href="@ArtistHref">Go to artist</MenuLink>
+    @if (Auth.May(UserPermissions.Settings))
+    {
+        <MenuLink Icon="history" Href="@($"settings/log?filter={Uri.EscapeDataString(Request.Target?.Name ?? Request.Title)}")">Show in the log</MenuLink>
+    }
+    <MenuCopy Text="@Request.Title">Copy what was asked for</MenuCopy>
+</RowMenu>
+
+@code {
+    [Parameter, EditorRequired] public RequestInfo Request { get; set; } = null!;
+    [Parameter] public IReadOnlyList<RequestInfo>? Queue { get; set; }
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    // A song or album that's in, or a song fetched to listen to that's still there.
+    private bool Playable => Auth.May(UserPermissions.Listen) && Request.Kind is RequestKind.Track or RequestKind.Album
+                             && (Request.State is RequestState.InLibrary or RequestState.Playable) && Request.Ended is null;
+
+    private string? AlbumHref => Request.Kind == RequestKind.Album ? $"albums/{Request.TargetId}"
+        : Request.Target?.AlbumId is { } album ? $"albums/{album}" : null;
+
+    private string? ArtistHref => Request.Kind == RequestKind.Artist ? $"artists/{Request.TargetId}"
+        : Request.Target?.ArtistId is { } artist ? $"artists/{artist}" : null;
+
+    private Task PlayAsync() => Request.Kind == RequestKind.Album ? Player.PlayAlbumAsync(Request.TargetId) : Player.ListenAsync(Request.TargetId, Request.EditionId);
+}

@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -215,6 +216,45 @@ public sealed class QueueTests : IDisposable
         } while (task!.State is TaskState.Queued or TaskState.Running && DateTime.UtcNow < deadline);
         Assert.False(task.Paused);
         Assert.Equal(TaskState.Failed, task.State);
+    }
+
+    [Fact]
+    public async Task A_failed_or_cancelled_task_runs_again_as_a_new_one_and_says_what_it_works_on()
+    {
+        var artist = Guid.NewGuid();
+        Guid cancelled, refresh, queued;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MelodexDbContext>();
+            var tasks = new[]
+            {
+                new BackgroundTask { Kind = "again", PayloadJson = "\"same\"", Status = BackgroundTaskStatus.Cancelled, FinishedAt = DateTime.UtcNow },
+                new BackgroundTask { Kind = Melodex.Core.Library.ArtistRefreshTask.TaskKind, PayloadJson = JsonSerializer.Serialize(artist), Status = BackgroundTaskStatus.Cancelled, FinishedAt = DateTime.UtcNow },
+                new BackgroundTask { Kind = "waiting", Paused = true },
+            };
+            db.BackgroundTasks.AddRange(tasks);
+            await db.SaveChangesAsync();
+            (cancelled, refresh, queued) = (tasks[0].Id, tasks[1].Id, tasks[2].Id);
+        }
+
+        // Its menu on the Activity page links to what it works on.
+        var listed = await _api.ListTasksAsync();
+        Assert.Equal($"artists/{artist}", listed.Single(t => t.Id == refresh).Link);
+        Assert.Null(listed.Single(t => t.Id == cancelled).Link);
+
+        await _api.RetryTaskAsync(cancelled);
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MelodexDbContext>();
+            var again = await db.BackgroundTasks.Where(t => t.Kind == "again").ToListAsync();
+            Assert.Equal(2, again.Count);
+            Assert.All(again, t => Assert.Equal("\"same\"", t.PayloadJson));
+            Assert.Equal(BackgroundTaskStatus.Cancelled, again.Single(t => t.Id == cancelled).Status);
+        }
+
+        // One that's still queued isn't run twice.
+        var refused = await Assert.ThrowsAsync<MelodexApiException>(() => _api.RetryTaskAsync(queued));
+        Assert.Equal(HttpStatusCode.Conflict, refused.Status);
     }
 
     [Fact]

@@ -134,6 +134,13 @@
     /// <summary>For other things that change the library, such as a request being filed.</summary>
     public static void RaiseLibraryChanged() => Raise();
 
+    /// <summary>Asks for a scan for changes, as the Scan button does, from elsewhere: the page's own menu (#336).</summary>
+    public static void AskToScan() => ScanAsked?.Invoke();
+
+    private static event Action? ScanAsked;
+
+    private void OnScanAsked() => _ = InvokeAsync(() => ScanAsync(Rematch.None));
+
     private static DateTime _raisedAt;
 
     private static void Raise()
@@ -205,6 +212,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        ScanAsked += OnScanAsked;
         Events.Received += OnEvent;
         _connectedBefore = Events.Connected;
         Events.EnsureStarted();
@@ -282,6 +290,7 @@
 
     public void Dispose()
     {
+        ScanAsked -= OnScanAsked;
         Events.Received -= OnEvent;
         _timer?.Dispose();
         _soon?.Dispose();

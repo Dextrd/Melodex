@@ -4,6 +4,17 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+### Added
+
+- Menus everywhere (#336). Right-click, or press and hold on a touch screen: fetches and tasks on Activity (play it once
+  it's in, pause, move, cancel or try again, go to its song, album or artist or what it's working on, show it in the
+  log, copy what was asked for), files in Review (play, match, hide, exclude or defer, go to the suggestion, copy its
+  path), mixes on For you, and plugins, users, API keys and webhooks in Settings. Songs in the queue gain Play next, a
+  star and radio, and every song's menu goes to its song, album and artist. Anywhere else, a menu of Scan, Search,
+  Settings, Help and About; links, fields and selected text keep the browser's, as does a right-click with Shift. A
+  task that failed or was cancelled can be run again (`POST /api/tasks/{id}/retry`), and tasks say what they're
+  working on (`link`).
+
 ### Changed
 
 - Top bars fit a phone (#337). Rows of tabs too wide for the screen fade at the edge with more beyond it, and the open

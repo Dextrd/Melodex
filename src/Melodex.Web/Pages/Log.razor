@@ -89,6 +89,18 @@ else
     private readonly List<LogEntry> _entries = [];
     private long _latest;
     private string _filter = "";
+
+    /// <summary>What to filter by to start with, from the address, such as a fetch's menu's "Show in the log" (#336).</summary>
+    [SupplyParameterFromQuery(Name = "filter")] public string? Filter { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (Filter is { Length: > 0 } filter)
+        {
+            _filter = filter;
+            _filterOpen = true;
+        }
+    }
     private string _source = "";
     private bool _information = true;
     private bool _warnings = true;
