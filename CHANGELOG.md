@@ -6,6 +6,8 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ### Fixed
 
+- Songs fetched into the library come with their lyrics, when **Find lyrics for new songs** is on (it was called
+  Find lyrics after each scan), rather than waiting for the next scan or the lyrics schedule (#391).
 - A song still being fetched can be added to a playlist, as its menu offers: it holds its place until it's in your
   library, as an imported playlist's songs do. It used to be left out, with a notice saying "Nothing to change"; the
   notice now says when songs were already there or couldn't be found (#390).
