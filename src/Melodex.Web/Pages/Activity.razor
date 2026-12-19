@@ -40,7 +40,7 @@
     }
 </p>
 
-<div class="toolbar">
+<div class="toolbar filter-last">
     <Segmented T="bool" Value="_recent" Options="Times" OnChange="ShowRecentAsync" Label="Show" />
     <input class="filter" type="search" placeholder="@(Shown == "tasks" ? "Filter by title" : "Filter by song, album or artist")" aria-label="Filter"
            @bind="_filter" @bind:event="oninput" />

@@ -1417,6 +1417,30 @@ svg.flip { transform: scaleY(-1); }
     .toolbar.one-line { flex-wrap: wrap; }
 }
 
+/* Browse (#337): the search box is always a box. Where there's room, everything's on one line; short of it, the view
+   takes a line to itself, then the box fills the next beside one button that opens the rest below. */
+.browse-bar .bar-filters { display: contents; }
+.browse-bar .filters-toggle { display: none; }
+.list-count { margin: -.5rem 0 .6rem; }
+@container (max-width: 760px) {
+    .browse-bar .toolbar.one-line { flex-wrap: wrap; row-gap: .6rem; }
+    .browse-bar .toolbar.one-line > .segmented { flex: 1 1 100%; }
+    .browse-bar .toolbar.one-line .filter { display: block; flex: 1 1 0; min-width: 0; max-width: none; }
+    .browse-bar .filters-toggle { display: inline-flex; }
+    .browse-bar .bar-filters { display: none; }
+    .browse-bar .bar-filters.open { display: flex; flex: 1 1 100%; flex-wrap: wrap; align-items: center; gap: .6rem; }
+    .browse-bar .bar-filters .ownership-busy:not(.on) { display: none; }
+}
+
+/* A page's toolbar on a phone (#337): its buttons on one line, keeping only their icons, then the filter box on a line
+   of its own below them, as the playlists' toolbar has. */
+@media (max-width: 640px) {
+    .toolbar.filter-last { row-gap: .5rem; }
+    .toolbar.filter-last > .filter { order: 1; flex: 1 1 100%; max-width: none; }
+    .toolbar.filter-last > .icon-button > span:not(.spinner) { display: none; }
+    .toolbar.filter-last > .icon-button:has(span:not(.spinner)) { padding: 0; }
+}
+
 /* The playlists' toolbar on a phone: the buttons on one line with only their icons, the filter box on the next. */
 @media (max-width: 640px) {
     .toolbar.one-line.playlists-bar { flex-wrap: wrap; gap: .5rem .4rem; }
@@ -1483,6 +1507,10 @@ svg.flip { transform: scaleY(-1); }
 }
 @container (max-width: 330px) {
     .review-bar .toolbar.one-line { flex-wrap: wrap; }
+}
+/* With that button more, a phone's width isn't enough for one line either (#337). */
+@container (max-width: 390px) {
+    .review-bar.crowded .toolbar.one-line { flex-wrap: wrap; row-gap: .5rem; }
 }
 
 /* Settings: its sections down the left, or across the top on narrow screens. */
@@ -1849,6 +1877,11 @@ input[type=search]:disabled { opacity: .6; }
 .server-account { border: 1px solid var(--border); border-radius: var(--radius); padding: .75rem .9rem; margin-bottom: .75rem; }
 .server-account > .row { display: flex; align-items: center; gap: .5rem; margin-bottom: .5rem; }
 @media (max-width: 640px) { .page-tabs a, .page-tabs button { padding: .5rem .7rem; } }
+/* A row of tabs with more beyond an edge fades there, so it's plain it scrolls (tabs.js, #337). */
+.page-tabs { --tabs-fade: 2.5rem; }
+.page-tabs.can-back { mask-image: linear-gradient(to right, transparent, #000 var(--tabs-fade)); }
+.page-tabs.can-on { mask-image: linear-gradient(to left, transparent, #000 var(--tabs-fade)); }
+.page-tabs.can-back.can-on { mask-image: linear-gradient(to right, transparent, #000 var(--tabs-fade), #000 calc(100% - var(--tabs-fade)), transparent); }
 .page-tabs .tab-count { margin-left: .35rem; padding: 0 .4rem; border-radius: 999px; font-size: .75rem; background: var(--border); color: var(--text); }
 
 /* Pins: on a square, shown on hover like other tile buttons, and always once pinned; in a list, faint until wanted. */

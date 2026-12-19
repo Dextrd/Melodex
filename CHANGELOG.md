@@ -6,6 +6,12 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ### Changed
 
+- Top bars fit a phone (#337). Rows of tabs too wide for the screen fade at the edge with more beyond it, and the open
+  tab scrolls into view: Library, Review, Activity and a user's. On Browse, Artists / Albums / Tracks take a line of
+  their own, and the search box is always a box, filling the line beside one button for starred only, sort, audio and
+  what you have. How many there are is in the search box ("Search 3,523 tracks"), and a search or filter that narrows
+  the list says how many it shows above it. Listen now, Wishlist and Activity keep their buttons on one line, with the
+  filter box below them, and Review's busiest bar no longer runs off the screen.
 - Every page's buttons are laid out the same way (#335): one labelled button to play it, then three small ones, then a
   ⋮ menu with the rest. They're chosen in one order: shuffle, add to the queue, star, get, add to a playlist, start
   radio, then the page's own. Albums, artists, local albums, local artists and mixes can be shuffled now, local
