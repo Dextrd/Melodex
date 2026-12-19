@@ -332,7 +332,7 @@ public sealed class Player : IAsyncDisposable
             Shuffle = true;
             await _prefs.SetAsync("player.shuffle", true);
         }
-        await PlayAsync(entries, 0, from);
+        await PlayAsync(entries, null, from);
     }
 
     /// <summary>Plays an album in a random order, fetching tracks you don't have to listen to.</summary>
@@ -375,12 +375,12 @@ public sealed class Player : IAsyncDisposable
     /// The album's tracks in order: tracks you have, and the missing ones, fetched to listen to as they come near the
     /// song playing.
     /// </summary>
-    private Task<(List<PlayerEntry> Entries, int Start)> AlbumEntriesAsync(AlbumDetail album, Guid? fromTrack)
+    private Task<(List<PlayerEntry> Entries, int? Start)> AlbumEntriesAsync(AlbumDetail album, Guid? fromTrack)
     {
         Error = null;
         var tracks = album.Tracks.Where(t => t.Status is TrackStatus.Owned or TrackStatus.OwnedElsewhere or TrackStatus.Missing).ToList();
         var entries = new List<PlayerEntry>();
-        var start = 0;
+        int? start = null;
         foreach (var track in tracks)
         {
             if (track.TrackId == fromTrack)
@@ -559,7 +559,7 @@ public sealed class Player : IAsyncDisposable
     private readonly HashSet<Guid> _noRadio = [];
 
     /// <summary>Plays a mix made for you (#5) from the song at this place; those you don't have are fetched to listen to.</summary>
-    public Task PlayMixAsync(MixDetail mix, int start = 0) =>
+    public Task PlayMixAsync(MixDetail mix, int? start = null) =>
         PlayAsync(mix.Songs.Select(PlayerEntry.Discovered).ToList(), start, new PlaySource(PlaySourceKind.Mix, mix.Mix.Id, mix.Mix.Name));
 
     /// <summary>Plays a mix's songs in a random order (#335).</summary>
@@ -670,24 +670,26 @@ public sealed class Player : IAsyncDisposable
     }
 
     /// <summary>
-    /// Replaces the queue and starts playing it. When shuffling, the song started from comes first and the rest follow
-    /// in a random order; started from the beginning, all of it is in a random order.
+    /// Replaces the queue and starts playing it, from the song picked, or from the top. When shuffling, the song
+    /// picked comes first and the rest follow in a random order, whichever it is, the first included (#399); played from
+    /// the top, all of it is in a random order.
     /// </summary>
-    public async Task PlayAsync(IReadOnlyList<PlayerEntry> entries, int start = 0, PlaySource? from = null)
+    public async Task PlayAsync(IReadOnlyList<PlayerEntry> entries, int? start = null, PlaySource? from = null)
     {
-        Trace($"play {entries.Count} songs from {start}: {(start >= 0 && start < entries.Count ? entries[start].Title : "")}");
+        var at = start ?? 0;
+        Trace($"play {entries.Count} songs from {at}: {(at >= 0 && at < entries.Count ? entries[at].Title : "")}");
         await LoadModesAsync();
         Tag(entries, from);
         _queue.Clear();
         _queue.AddRange(entries);
-        Current = entries.Count == 0 ? -1 : Math.Clamp(start, 0, entries.Count - 1);
+        Current = entries.Count == 0 ? -1 : Math.Clamp(at, 0, entries.Count - 1);
         _ordered = null;
         _resumeAt = null;
         // A radio comes in its own order: what it was started from first.
         if (Shuffle && Current >= 0 && from?.Kind != PlaySourceKind.Radio)
         {
             _ordered = [.. _queue];
-            var first = start > 0 ? _queue[Current] : null;
+            var first = start is not null ? _queue[Current] : null;
             var rest = _queue.Where(e => e != first).OrderBy(_ => Random.Shared.Next()).ToList();
             _queue.Clear();
             if (first is not null)

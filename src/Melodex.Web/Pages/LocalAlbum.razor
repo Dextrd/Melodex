@@ -41,7 +41,7 @@ else
                 var (shuffle, queue, star, playlist) = (slots[0], slots[1], slots[2], slots[4]);
             }
             <div class="row album-actions fold-bar" style="margin-top: .5rem;">
-                <IconButton Icon="play" Requires="@UserPermissions.Listen" Primary="true" Large="true" Label="Play" Title="Play the album" OnClick="() => PlayFromAsync(0)" />
+                <IconButton Icon="play" Requires="@UserPermissions.Listen" Primary="true" Large="true" Label="Play" Title="Play the album" OnClick="() => Player.PlayAsync(Entries())" />
                 @if (HeadMenu.IsButton(shuffle))
                 {
                     <IconButton Icon="shuffle" Large="true" Class="@HeadMenu.Folds(shuffle)" Title="Shuffle: play it in a random order" OnClick="ShuffleAsync" />
