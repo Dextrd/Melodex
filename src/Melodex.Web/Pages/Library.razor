@@ -28,23 +28,25 @@
         <IconButton Icon="settings" Class="filters-toggle" On="_filtersOpen || Filtered" Disabled="Busy" Title="Starred only, sort, audio and what you have"
                     OnClick="() => _filtersOpen = !_filtersOpen" />
         <div class="bar-filters @(_filtersOpen ? "open" : "")">
-            <IconButton Icon="@(_starred ? "starred" : "star")" On="_starred" Disabled="Busy" Title="@(_starred ? "Show everything, starred or not" : "Only what you've starred")"
-                        OnClick="ToggleStarredAsync" />
-            <SortMenu Options="SortMenuOptions" Value="@_sort.Key" Descending="_sort.Descending" DirectionHint="@DirectionHint" Disabled="Busy"
-                      OnChange="key => SortAsync(key, null)" OnReverse="() => SortAsync(_sort.Key, !_sort.Descending)" />
-            @if (_view != "artists")
-            {
-                <QualityMenu Value="_quality" Disabled="Busy" OnChange="FilterQualityAsync" />
-            }
-            @if (_view != "tracks")
-            {
-                <OwnershipFilter OnChange="StateHasChanged" Busy="Busy" OwnedHint="@(_view == "albums" ? "Only albums you have every track of" : "Only artists with nothing missing")"
-                                 MissingHint="@(_view == "albums" ? "Only albums with tracks missing" : "Only artists with something missing")" />
-            }
-            else
-            {
-                <span class="spinner ownership-busy @(Busy ? "on" : "")" role="status" aria-label="@(Busy ? "Loading" : null)"></span>
-            }
+            <div class="bar-filters-inner">
+                <IconButton Icon="@(_starred ? "starred" : "star")" On="_starred" Disabled="Busy" Title="@(_starred ? "Show everything, starred or not" : "Only what you've starred")"
+                            OnClick="ToggleStarredAsync" />
+                <SortMenu Options="SortMenuOptions" Value="@_sort.Key" Descending="_sort.Descending" DirectionHint="@DirectionHint" Disabled="Busy"
+                          OnChange="key => SortAsync(key, null)" OnReverse="() => SortAsync(_sort.Key, !_sort.Descending)" />
+                @if (_view != "artists")
+                {
+                    <QualityMenu Value="_quality" Disabled="Busy" OnChange="FilterQualityAsync" />
+                }
+                @if (_view != "tracks")
+                {
+                    <OwnershipFilter OnChange="StateHasChanged" Busy="Busy" OwnedHint="@(_view == "albums" ? "Only albums you have every track of" : "Only artists with nothing missing")"
+                                     MissingHint="@(_view == "albums" ? "Only albums with tracks missing" : "Only artists with something missing")" />
+                }
+                else
+                {
+                    <span class="spinner ownership-busy @(Busy ? "on" : "")" role="status" aria-label="@(Busy ? "Loading" : null)"></span>
+                }
+            </div>
         </div>
     </div>
 </div>

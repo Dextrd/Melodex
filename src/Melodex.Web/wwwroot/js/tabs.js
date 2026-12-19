@@ -1,9 +1,13 @@
 // Rows of tabs too wide for the screen scroll sideways (#80); this makes that plain (#337). Every .page-tabs row,
-// whichever page it's on, fades at an edge with more beyond it, and the open tab is scrolled into view, centred where
-// it can be, when the row first shows and whenever another tab opens. Blazor redraws them freely: the classes set here
-// are only for the fades, and the row's open tab is remembered on the row itself.
+// whichever page it's on, fades at an edge with more beyond it, and the open tab glides into view, centred where it
+// can be, whenever another tab opens. Each tab is often a page of its own, with a row of its own: a new row starts
+// where the last of the same tabs was scrolled to, then glides on, so it never jumps. Blazor redraws them freely: the
+// classes set here are only for the fades, and the row's open tab is remembered on the row itself.
 (() => {
     let queued = false;
+    // Where each row of tabs was last scrolled to, by the tabs it has.
+    const left = new Map();
+    const tabsOf = row => [...row.children].map(t => t.getAttribute('href') ?? t.textContent.trim()).join('|');
 
     function fade(row) {
         const back = row.scrollLeft > 1;
@@ -13,8 +17,9 @@
     }
 
     function centre(row, tab) {
-        const left = tab.getBoundingClientRect().left - row.getBoundingClientRect().left + row.scrollLeft;
-        row.scrollTo({ left: left - (row.clientWidth - tab.offsetWidth) / 2, behavior: 'instant' });
+        const at = tab.getBoundingClientRect().left - row.getBoundingClientRect().left + row.scrollLeft;
+        const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        row.scrollTo({ left: at - (row.clientWidth - tab.offsetWidth) / 2, behavior: reduce ? 'instant' : 'smooth' });
     }
 
     function refresh() {
@@ -23,9 +28,14 @@
             const tab = row.querySelector('.active');
             const key = tab ? (tab.getAttribute('href') ?? tab.textContent) : '';
             if (tab && row.dataset.open !== key && row.clientWidth > 0) {
+                const fresh = row.dataset.open === undefined;
                 row.dataset.open = key;
-                if (row.scrollWidth > row.clientWidth)
+                if (row.scrollWidth > row.clientWidth) {
+                    // A new row picks up where the same tabs were left, before gliding on.
+                    if (fresh && left.has(tabsOf(row)))
+                        row.scrollLeft = left.get(tabsOf(row));
                     centre(row, tab);
+                }
             }
             fade(row);
         }
@@ -43,8 +53,10 @@
     addEventListener('resize', queue);
     // Scrolling doesn't bubble, but it can be caught on its way down.
     document.addEventListener('scroll', e => {
-        if (e.target instanceof Element && e.target.classList.contains('page-tabs'))
+        if (e.target instanceof Element && e.target.classList.contains('page-tabs')) {
             fade(e.target);
+            left.set(tabsOf(e.target), e.target.scrollLeft);
+        }
     }, { capture: true, passive: true });
     document.fonts?.addEventListener?.('loadingdone', queue);
     queue();

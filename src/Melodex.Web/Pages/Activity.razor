@@ -40,10 +40,9 @@
     }
 </p>
 
-<div class="toolbar filter-last">
+<div class="toolbar search-later stretch-toggle">
     <Segmented T="bool" Value="_recent" Options="Times" OnChange="ShowRecentAsync" Label="Show" />
-    <input class="filter" type="search" placeholder="@(Shown == "tasks" ? "Filter by title" : "Filter by song, album or artist")" aria-label="Filter"
-           @bind="_filter" @bind:event="oninput" />
+    <SearchToggle @bind-Value="_filter" Placeholder="@(Shown == "tasks" ? "Filter by title" : "Filter by song, album or artist")" />
     <SortMenu Options="SortOptions" Value="@_sort" Descending="_descending" DirectionHint="@DirectionHint"
               OnChange="@(key => SortAsync(key, key == "newest"))" OnReverse="() => SortAsync(_sort, !_descending)" />
     @if (_loaded && MayChange && Changeable.Count > 0)

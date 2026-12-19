@@ -16,17 +16,16 @@
 <h1>Library</h1>
 <LibraryTabs Current="wishlist" />
 
-<div class="toolbar filter-last">
+<div class="toolbar fill-row">
+    @if (Wishlist.CanFetch && Wishlist.Loaded && Shown.Count > 0)
+    {
+        <IconButton Icon="get" Requires="@UserPermissions.Request" Primary="true" Label="Get all" Disabled="_getting"
+                    Title="Ask for everything on your wishlist, as Get does for each" OnClick="GetAllAsync" />
+    }
     <input class="filter" type="search" placeholder="Filter by song, album or artist" aria-label="Filter" @bind="_filter" @bind:event="oninput" />
     <SortMenu Options="SortOptions" Value="@_sort" Descending="_descending" DirectionHint="@DirectionHint"
               OnChange="@(key => SortAsync(key, key == "newest"))" OnReverse="() => SortAsync(_sort, !_descending)" />
     @if (_error is not null) { <span class="error small" title="@_error">@_error</span> }
-    <span class="spacer"></span>
-    @if (Wishlist.CanFetch && Wishlist.Loaded && Shown.Count > 0)
-    {
-        <IconButton Icon="get" Requires="@UserPermissions.Request" Label="Get them all" Disabled="_getting"
-                    Title="Ask for everything on your wishlist, as Get does for each" OnClick="GetAllAsync" />
-    }
 </div>
 <p class="muted small">
     Songs and albums you'd like, kept until your library has them.

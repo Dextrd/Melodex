@@ -12,9 +12,9 @@
 <h1>Library</h1>
 <LibraryTabs Current="playlists" />
 
-<div class="toolbar one-line playlists-bar">
+<div class="toolbar one-line playlists-bar search-later">
     <Segmented T="string" Value="_view" Options="Views" OnChange="ViewAsync" Label="Show as" />
-    <input class="filter" type="search" placeholder="Find a playlist" aria-label="Find a playlist" @bind="_filter" @bind:event="oninput" />
+    <SearchToggle @bind-Value="_filter" Placeholder="Find a playlist" Label="Find a playlist" />
     <SortMenu Options="Sorts" Value="@_sort" Descending="_descending" DirectionHint="Reverse the order"
               OnChange="key => SortAsync(key, null)" OnReverse="() => SortAsync(_sort, !_descending)" />
     <IconButton Icon="pin" On="_showPinned" Title="@(_showPinned ? "Hide the pinned row" : "Show your pinned playlists in a row at the top")" OnClick="TogglePinnedAsync" />
