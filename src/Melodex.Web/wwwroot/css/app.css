@@ -1423,6 +1423,15 @@ svg.flip { transform: scaleY(-1); }
    takes a line to itself, then the box fills the next beside one button that opens the rest below. */
 .browse-bar .bar-filters, .browse-bar .bar-filters-inner { display: contents; }
 .browse-bar .bar-filters-inner > * { flex: none; }
+/* Owned, all or missing as a menu where the toggle won't fit on the filters' line (#337). */
+.ownership-menu { display: none; }
+.ownership-menu > button { display: inline-flex; align-items: center; gap: .3rem; }
+.ownership-menu > button.on { color: var(--accent); border-color: var(--accent); }
+.ownership-menu .menu-caret { width: .9rem; height: .9rem; }
+@container (max-width: 560px) {
+    .browse-bar .segmented.ownership { display: none; }
+    .browse-bar .ownership-menu { display: inline-flex; }
+}
 .browse-bar .filters-toggle { display: none; }
 .list-count { margin: -.5rem 0 .6rem; }
 @container (max-width: 760px) {
@@ -1431,7 +1440,9 @@ svg.flip { transform: scaleY(-1); }
     .browse-bar .toolbar.one-line .filter { display: block; flex: 1 1 0; min-width: 0; max-width: none; }
     .browse-bar .filters-toggle { display: inline-flex; }
     .browse-bar .bar-filters { display: none; }
-    .browse-bar .bar-filters.open { display: grid; grid-template-rows: 1fr; flex: 1 1 100%; animation: grow-open .25s ease-out; }
+    .browse-bar .bar-filters.open { --gap: .6rem; display: grid; grid-template-rows: 1fr; flex: 1 1 100%; animation: line-open .25s ease-out; }
+    .browse-bar .bar-filters.open.closing { grid-template-rows: 0fr; margin-top: calc(-1 * var(--gap)); opacity: 0; animation: line-shut .25s ease-in; }
+    .browse-bar .bar-filters.closing > .bar-filters-inner { overflow: hidden; }
     .browse-bar .bar-filters.open > .bar-filters-inner { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; min-height: 0; animation: clip-while .25s; }
     .browse-bar .bar-filters .ownership-busy:not(.on) { display: none; }
 }
@@ -1440,15 +1451,20 @@ svg.flip { transform: scaleY(-1); }
    open on a line of its own below the toolbar's buttons. Where there's room, it's the box. */
 .search-toggle, .search-drop { display: none; }
 @keyframes clip-while { from, to { overflow: hidden; } }
+/* A line of a toolbar growing open and shrinking shut, the gap above it with it. */
+@keyframes line-open { from { grid-template-rows: 0fr; margin-top: calc(-1 * var(--gap)); opacity: 0; } to { grid-template-rows: 1fr; margin-top: 0; opacity: 1; } }
+@keyframes line-shut { from { grid-template-rows: 1fr; margin-top: 0; opacity: 1; } to { grid-template-rows: 0fr; margin-top: calc(-1 * var(--gap)); opacity: 0; } }
 @media (max-width: 640px) {
     .toolbar.search-later { flex-wrap: wrap; row-gap: .5rem; }
     .toolbar.search-later > .filter { display: none; }
     .toolbar.search-later > .search-toggle { display: inline-flex; }
-    .toolbar.search-later > .search-drop { display: grid; grid-template-rows: 1fr; flex: 1 1 100%; order: 99; animation: grow-open .25s ease-out; }
+    .toolbar.search-later > .search-drop { --gap: .5rem; display: grid; grid-template-rows: 1fr; flex: 1 1 100%; order: 99; animation: line-open .25s ease-out; }
+    .toolbar.search-later > .search-drop.closing { grid-template-rows: 0fr; margin-top: calc(-1 * var(--gap)); opacity: 0; animation: line-shut .25s ease-in; }
     .search-drop-inner { min-height: 0; overflow: hidden; }
     .search-drop input[type=search] { max-width: none; }
     /* A toggle at the start of a toolbar takes the room its line has. */
     .toolbar.stretch-toggle > .segmented:first-child { flex: 1 1 auto; }
+    .toolbar.stretch-toggle > .spacer { display: none; }
     /* A toolbar of a button, the filter box and sorting: all on one line, the box taking what's left (#337). */
     .toolbar.fill-row { flex-wrap: nowrap; }
     .toolbar.fill-row > .filter { flex: 1 1 0; min-width: 0; max-width: none; }

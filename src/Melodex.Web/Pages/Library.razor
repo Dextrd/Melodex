@@ -26,8 +26,8 @@
         <Segmented T="string" Value="_picked" Options="Views" OnChange="ShowAsync" Label="View" Disabled="Busy" />
         <input class="filter" type="search" placeholder="@SearchHint" aria-label="@FilterHint" disabled="@Busy" @bind="_filter" @bind:event="oninput" />
         <IconButton Icon="settings" Class="filters-toggle" On="_filtersOpen || Filtered" Disabled="Busy" Title="Starred only, sort, audio and what you have"
-                    OnClick="() => _filtersOpen = !_filtersOpen" />
-        <div class="bar-filters @(_filtersOpen ? "open" : "")">
+                    OnClick="ToggleFiltersAsync" />
+        <div class="bar-filters @(_filtersOpen ? "open" : _filtersClosing ? "open closing" : "")">
             <div class="bar-filters-inner">
                 <IconButton Icon="@(_starred ? "starred" : "star")" On="_starred" Disabled="Busy" Title="@(_starred ? "Show everything, starred or not" : "Only what you've starred")"
                             OnClick="ToggleStarredAsync" />
@@ -289,7 +289,21 @@
     private string _view = "";
     // The view picked, which the picker shows at once while the view itself is drawn.
     private string _picked = "";
-    private bool _switching;
+    private bool _switching, _filtersClosing;
+
+    // The panel shrinks shut before it goes.
+    private async Task ToggleFiltersAsync()
+    {
+        if (_filtersClosing)
+            return;
+        _filtersOpen = !_filtersOpen;
+        if (_filtersOpen)
+            return;
+        _filtersClosing = true;
+        StateHasChanged();
+        await Task.Delay(250);
+        _filtersClosing = false;
+    }
     private bool _filtersOpen;
     private string _filter = "";
     private string? _error;
