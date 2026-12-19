@@ -6,6 +6,8 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ### Fixed
 
+- On the settings pages, a note after a tick box no longer sits right against it, and the schedule note has a space
+  before its Scheduled tasks link (#396).
 - Songs fetched into the library come with their lyrics, when **Find lyrics for new songs** is on (it was called
   Find lyrics after each scan), rather than waiting for the next scan or the lyrics schedule (#391).
 - A song still being fetched can be added to a playlist, as its menu offers: it holds its place until it's in your

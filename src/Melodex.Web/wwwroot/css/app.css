@@ -1649,6 +1649,8 @@ body:has(.player-space) { --player-room: 5.75rem; }
 /* General settings: cards of evenly spaced lines, each the same height whether or not it holds a number. */
 .settings-card { padding: .75rem 1rem; display: flex; flex-direction: column; gap: .5rem; }
 .settings-card > .muted.small { margin-top: -.35rem; }
+/* A note after a box keeps the card's full gap, rather than sitting against the box's border (#396). */
+.settings-card > .dialog-choice + .muted.small { margin-top: 0; }
 .settings-card > .dialog-choice { margin: 0; }
 .setting-line { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; min-height: 2.25rem; }
 /* Scheduled tasks: a box for each task, then when the window next opens and how its last run went. */
