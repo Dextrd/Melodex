@@ -9,6 +9,7 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 - A song still being fetched can be added to a playlist, as its menu offers: it holds its place until it's in your
   library, as an imported playlist's songs do. It used to be left out, with a notice saying "Nothing to change"; the
   notice now says when songs were already there or couldn't be found (#390).
+- Songs already played no longer shimmer on the Queue page, as if they hadn't loaded (#392).
 
 ## [2.0.9] - 2026-12-18
 

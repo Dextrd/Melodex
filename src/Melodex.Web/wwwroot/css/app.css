@@ -2085,11 +2085,11 @@ button.card.tool-card { font: inherit; text-align: left; width: 100%; cursor: po
 .import-apply label.check input { margin-top: .25rem; }
 .import-apply .indent { margin: -.3rem 0 0 1.6rem; }
 label.check { cursor: pointer; }
-/* A greyed row in a table of slots greys what's in its cells, not the cells, so the slots behind don't show through. */
-table.slots > tbody > tr.dim > td { opacity: 1; color: color-mix(in srgb, var(--text) 60%, transparent); }
-table.slots > tbody > tr.dim > td > * { opacity: .6; }
-table.slots > tbody > tr.dim > td:has(.menu) { color: var(--text); }
-table.slots > tbody > tr.dim > td > :has(.menu) { opacity: 1; }
+/* A greyed row in a table of slots (one you can't play, or one played already in the queue, #392) greys what's in its cells, not the cells, so the slots behind don't show through. */
+table.slots > tbody > tr:is(.dim, .played) > td { opacity: 1; color: color-mix(in srgb, var(--text) 60%, transparent); }
+table.slots > tbody > tr:is(.dim, .played) > td > * { opacity: .6; }
+table.slots > tbody > tr:is(.dim, .played) > td:has(.menu) { color: var(--text); }
+table.slots > tbody > tr:is(.dim, .played) > td > :has(.menu) { opacity: 1; }
 /* Only what's said of a song you can't play is greyed: its buttons work, so they look it. */
 table.slots > tbody > tr.dim > td.actions { color: var(--text); }
 table.slots > tbody > tr.dim > td.actions > * { opacity: 1; }
