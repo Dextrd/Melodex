@@ -32,7 +32,14 @@ else
     <div class="page-head">
         <PlaylistCover Covers="mix.Covers" Width="96" />
         <div>
-            <h2 class="title">@mix.Name</h2>
+            @* Which playlist it's kept as, in the corner opposite its name (#335). *@
+            <div class="head-top">
+                <h2 class="title">@mix.Name</h2>
+                @if (mix.Kept is { } keptAs)
+                {
+                    <div class="head-kept muted small">Kept as <a href="playlists/@keptAs.PlaylistId">@keptAs.Name</a></div>
+                }
+            </div>
             <div class="row muted small">
                 <span>@(mix.Kind == MixKind.Daily ? "Made for you today" : "Made for you this week")</span>
                 <span>@Format.Count(mix.Songs, "song", "songs")</span>
@@ -95,10 +102,6 @@ else
                     </ChildContent>
                 </HeadMenu>
             </div>
-            @if (mix.Kept is { } keptAs)
-            {
-                <div class="muted small">Kept as <a href="playlists/@keptAs.PlaylistId">@keptAs.Name</a>.</div>
-            }
             @if (_error is not null) { <div class="error small">@_error</div> }
         </div>
     </div>
