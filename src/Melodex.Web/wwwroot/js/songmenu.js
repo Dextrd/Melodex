@@ -120,6 +120,7 @@
             menu.style.left = `${Math.max(8, Math.min(x, innerWidth - 8 - width))}px`;
             // Below the pointer, or above it; failing both, as near it as the window has room for.
             menu.style.top = `${y + height <= floor - 8 ? y : y - height >= 8 ? y - height : Math.max(8, floor - 8 - height)}px`;
+            lift(menu);
             return;
         }
         const rect = menu.getBoundingClientRect();
@@ -134,25 +135,37 @@
             if (opener.top - rect.height > 8 || opener.top > floor - opener.bottom)
                 menu.classList.add('up');
         }
-        unclip(menu);
+        lift(menu);
     };
 
-    // A menu in a box that scrolls, such as the player's queue, would be cut off at its edges: it's drawn over the page
-    // instead, where it is.
-    const unclip = menu => {
+    // Every menu is drawn on top of everything, whatever the page's layers (#336): it goes where it is into the
+    // browser's top layer, as does its backdrop just below it, so nothing on the page shows above it or takes its
+    // clicks, and no box that scrolls cuts it off. It stays put there, so it closes if the page scrolls under it.
+    const lift = menu => {
+        if (!menu.isConnected || typeof menu.showPopover !== 'function')
+            return;
         const rect = menu.getBoundingClientRect();
-        for (let box = menu.parentElement; box && box !== document.body; box = box.parentElement) {
-            if (getComputedStyle(box).overflowY === 'visible' && getComputedStyle(box).overflowX === 'visible')
-                continue;
-            const edge = box.getBoundingClientRect();
-            if (rect.top < edge.top || rect.bottom > edge.bottom || rect.left < edge.left || rect.right > edge.right) {
-                Object.assign(menu.style, { position: 'fixed', left: `${rect.left}px`, top: `${rect.top}px`, right: 'auto', bottom: 'auto', translate: 'none' });
-                return;
+        const backdrop = menu.previousElementSibling?.classList.contains('menu-backdrop') ? menu.previousElementSibling : null;
+        try {
+            if (backdrop) {
+                backdrop.popover = 'manual';
+                backdrop.showPopover();
             }
-            if (box.classList.contains('page-scroll'))
-                return;
+            Object.assign(menu.style, { position: 'fixed', left: `${rect.left}px`, top: `${rect.top}px`, right: 'auto', bottom: 'auto', translate: 'none' });
+            menu.popover = 'manual';
+            menu.showPopover();
+        } catch {
+            // Already shown, or gone meanwhile.
         }
     };
+    document.addEventListener('scroll', e => {
+        const open = document.querySelector('.menu:popover-open');
+        // Only a scroll that moves what it was opened from: not one inside the menu, or of a row of tabs elsewhere.
+        const box = e.target === document ? document.documentElement : e.target;
+        if (open && box instanceof Node && !open.contains(box) && box.contains(open.parentElement))
+            open.parentElement.querySelector(':scope > .menu-backdrop')?.click();
+    }, { capture: true, passive: true });
+
     new MutationObserver(changes => {
         for (const change of changes)
             for (const node of change.addedNodes)
