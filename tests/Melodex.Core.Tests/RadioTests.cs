@@ -13,6 +13,7 @@ using Melodex.Core.Tests.Support;
 namespace Melodex.Core.Tests;
 
 /// <summary>Radio (#4): songs like a song, album, artist or playlist, without end, from the discovery plugins and the library.</summary>
+[Collection(DiscoveryCollection.Name)]
 public sealed class RadioTests : IDisposable
 {
     private readonly string _dataPath = Path.Combine(Path.GetTempPath(), "melodex-tests", Guid.NewGuid().ToString("N"));
@@ -145,7 +146,14 @@ public sealed class RadioTests : IDisposable
     private async Task ShareAsync(int percent) =>
         await _api.SaveFetchSettingsAsync(await _api.GetFetchSettingsAsync() with { RadioMissingPercent = percent });
 
-    private Task<TripHop.Seeded> SeedAsync() => TripHop.SeedAsync(_factory.Services);
+    // Seeded straight into the database: the library's views catch up before the radio reads them (#280).
+    private async Task<TripHop.Seeded> SeedAsync()
+    {
+        var seeded = await TripHop.SeedAsync(_factory.Services);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
+        await _factory.Services.GetRequiredService<Melodex.Core.Library.LibraryCache>().SettleAsync(timeout.Token);
+        return seeded;
+    }
 
     private async Task<Guid> FileOfAsync(Guid track)
     {

@@ -21,6 +21,17 @@ using Melodex.Plugins.ListenBrainz;
 namespace Melodex.Core.Tests;
 
 /// <summary>Discovery plugins (#3): similar artists and songs, and recommendations, from ListenBrainz and Last.fm.</summary>
+/// <summary>
+/// Classes that clear the discovery cache, which is shared by every server in the test run: one at a time, so none
+/// clears what another has just looked up (#280).
+/// </summary>
+[CollectionDefinition(Name)]
+public sealed class DiscoveryCollection
+{
+    public const string Name = "discovery";
+}
+
+[Collection(DiscoveryCollection.Name)]
 public sealed class DiscoveryTests : IDisposable
 {
     // MusicBrainz IDs, as ListenBrainz and Last.fm know them.
