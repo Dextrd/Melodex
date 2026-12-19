@@ -28,12 +28,8 @@
             const tab = row.querySelector('.active');
             const key = tab ? (tab.getAttribute('href') ?? tab.textContent) : '';
             if (tab && row.dataset.open !== key && row.clientWidth > 0) {
-                const fresh = row.dataset.open === undefined;
                 row.dataset.open = key;
                 if (row.scrollWidth > row.clientWidth) {
-                    // A new row picks up where the same tabs were left, before gliding on.
-                    if (fresh && left.has(tabsOf(row)))
-                        row.scrollLeft = left.get(tabsOf(row));
                     centre(row, tab);
                 }
             }
@@ -42,6 +38,12 @@
     }
 
     function queue() {
+        // A new row picks up where the same tabs were left at once, before it's drawn even once at its start.
+        for (const row of document.querySelectorAll('.page-tabs:not([data-restored])')) {
+            row.dataset.restored = '';
+            if (left.has(tabsOf(row)))
+                row.scrollLeft = left.get(tabsOf(row));
+        }
         if (!queued) {
             queued = true;
             requestAnimationFrame(refresh);

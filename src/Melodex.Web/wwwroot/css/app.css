@@ -1460,7 +1460,9 @@ svg.flip { transform: scaleY(-1); }
     .playlists-bar .icon-button > span:not(.spinner) { display: none; }
     .playlists-bar .icon-button:has(span:not(.spinner)) { padding: 0; }
     .playlists-bar .spacer { display: none; }
-    .playlists-bar > .icon-button.primary { margin-left: auto; }
+    /* The toggle takes what the buttons leave, at the size other toggles' text is, so everything keeps to one line. */
+    .playlists-bar > .segmented { flex: 1 1 0; min-width: 8.5rem; }
+    .playlists-bar > .segmented button { padding-left: .4rem; padding-right: .4rem; }
 }
 
 /* Recent artists and searches on the Search page, before anything's typed. */
