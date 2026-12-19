@@ -16,8 +16,8 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ### Fixed
 
-- A look through the library for upgrades no longer asks for more at a time than the settings allow, now and then,
-  nor carries on for a moment after its window closes or it's stopped (#280).
+- With shuffle on, picking the first song of a list plays it, rather than a random one, with the rest shuffled after
+  it, as any other song picked does. Play and Shuffle for a whole list still start with a random song (#399).
 - On the settings pages, a note after a tick box no longer sits right against it, and the schedule note has a space
   before its Scheduled tasks link (#396).
 - Songs fetched into the library come with their lyrics, when **Find lyrics for new songs** is on (it was called
