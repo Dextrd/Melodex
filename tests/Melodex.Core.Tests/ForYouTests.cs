@@ -10,6 +10,7 @@ using Melodex.Core.Tests.Support;
 namespace Melodex.Core.Tests;
 
 /// <summary>For you (#5): mixes made from what you play, kept as playlists, and artists and albums to go to next.</summary>
+[Collection(DiscoveryCollection.Name)]
 public sealed class ForYouTests : IDisposable
 {
     private readonly string _dataPath = Path.Combine(Path.GetTempPath(), "melodex-tests", Guid.NewGuid().ToString("N"));

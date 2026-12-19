@@ -77,15 +77,17 @@ public sealed class LibraryLyricsTests(RequestFixture fixture)
 {
     private MelodexClient Api => fixture.Api;
 
-    private async Task<TaskInfo> WaitForLyricsAsync()
+    // Waits for the scan, then for the look for lyrics it queued: this test's own work, not whatever else is going (#280).
+    private async Task<TaskInfo> WaitForLyricsAsync(TaskInfo scan)
     {
-        var deadline = DateTime.UtcNow.AddMinutes(1);
+        var deadline = DateTime.UtcNow.AddMinutes(3);
         IReadOnlyList<TaskInfo> tasks = [];
         while (DateTime.UtcNow < deadline)
         {
             tasks = await Api.ListTasksAsync();
-            if (!tasks.Any(t => t.Active))
-                return tasks.First(t => t.Title == LyricsTask.Title);
+            if (tasks.FirstOrDefault(t => t.Id == scan.Id) is { Active: false }
+                && tasks.Where(t => t.Title == LyricsTask.Title && t.CreatedAt >= scan.CreatedAt).MinBy(t => t.CreatedAt) is { Active: false } lyrics)
+                return lyrics;
             await Task.Delay(50);
         }
         // What's still going, so a failure says what it waited on.
@@ -108,8 +110,8 @@ public sealed class LibraryLyricsTests(RequestFixture fixture)
         try
         {
             await SaveAsync(new LibrarySettings { FetchLyrics = true });
-            await Api.ScanLibraryAsync();
-            var task = await WaitForLyricsAsync();
+            await fixture.SettleTasksAsync();
+            var task = await WaitForLyricsAsync(await Api.ScanLibraryAsync());
             Assert.Equal(TaskState.Succeeded, task.State);
             Assert.StartsWith("Found lyrics for", task.Progress);
 
