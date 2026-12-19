@@ -8,6 +8,33 @@
 @if (!Auth.May(UserPermissions.Request))
 {
 }
+else if (AsMenu)
+{
+    @* The same, as items in its row's menu (#336), with the moves the queue offers. *@
+    @if (Request.Active)
+    {
+        @if (Request.Paused)
+        {
+            <MenuItem Icon="play" Disabled="_busy" OnClick="ResumeAsync">Resume</MenuItem>
+        }
+        else
+        {
+            <MenuItem Icon="pause" Disabled="_busy" OnClick="PauseAsync">Pause</MenuItem>
+        }
+        @if (Queue is not null && Request.State == RequestState.Queued && _index >= 0)
+        {
+            <MenuItem Icon="top" Disabled="@(_busy || _index == 0)" OnClick="() => MoveAsync(0)">Move to the front</MenuItem>
+            <MenuItem Icon="up" Disabled="@(_busy || _index == 0)" OnClick="() => MoveAsync(_index - 1)">Move up</MenuItem>
+            <MenuItem Icon="down" Disabled="@(_busy || _index == Queue.Count - 1)" OnClick="() => MoveAsync(_index + 2)">Move down</MenuItem>
+            <MenuItem Icon="bottom" Disabled="@(_busy || _index == Queue.Count - 1)" OnClick="() => MoveAsync(Queue.Count)">Move to the back</MenuItem>
+        }
+        <MenuItem Icon="cancel" Danger="true" Disabled="_busy" OnClick="CancelAsync">Cancel</MenuItem>
+    }
+    else if (Retryable)
+    {
+        <MenuItem Icon="retry" Disabled="_busy" OnClick="RetryAsync">Try again</MenuItem>
+    }
+}
 else if (Request.Active)
 {
     @if (Queue is not null && Request.State == RequestState.Queued && _index >= 0)
@@ -27,8 +54,7 @@ else if (Request.Active)
     }
     <IconButton Icon="cancel" Class="small" Title="Cancel" Disabled="_busy" OnClick="CancelAsync" />
 }
-else if (Request.State is RequestState.NeedsReview or RequestState.Failed or RequestState.Cancelled
-         || Request.Parts is { } p && p.NeedsReview + p.Failed + p.Cancelled > 0)
+else if (Retryable)
 {
     <IconButton Icon="retry" Class="small" Title="Retry" Disabled="_busy" OnClick="RetryAsync" />
 }
@@ -39,6 +65,12 @@ else if (Request.State is RequestState.NeedsReview or RequestState.Failed or Req
 
     /// <summary>The queue it's in, in order, to move it up and down; none for parts, which move with their request.</summary>
     [Parameter] public IReadOnlyList<RequestInfo>? Queue { get; set; }
+
+    /// <summary>As items in a RowMenu rather than buttons.</summary>
+    [Parameter] public bool AsMenu { get; set; }
+
+    private bool Retryable => Request.State is RequestState.NeedsReview or RequestState.Failed or RequestState.Cancelled
+                              || Request.Parts is { } p && p.NeedsReview + p.Failed + p.Cancelled > 0;
 
     private bool _busy;
     private int _index = -1;

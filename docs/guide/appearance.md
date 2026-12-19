@@ -43,6 +43,18 @@ many there are to search, and when a search or filter narrows the list, how many
 Listen now and Wishlist keep their button, filter box and sorting on one line; on Activity and Playlists the filter
 box is behind a button, and opens on a line of its own.
 
+## Menus
+
+Right-click anything in a list, or press and hold it on a touch screen, for its menu, opened where you pointed. Songs,
+albums, artists, playlists and mixes have one, and so do fetches and tasks on Activity, files in Review, songs in the
+queue, and plugins, users, API keys and webhooks in Settings. Each has what its buttons do and more, and a way to the
+pages it's linked to: a fetch's song, album and artist, say, its lines in the log, or copying a file's path. A task that
+failed or was cancelled can be run again from its menu.
+
+Right-clicking anywhere else opens a general menu: Scan, Search, Settings, Help and About. Links, boxes you type in
+and selected text keep the browser's own menu, so copying and pasting work as ever, and holding **Shift** as you
+right-click opens the browser's menu anywhere.
+
 Next: [Plugins](plugins.md).
 
 Long lists open as quickly as short ones, however many artists, albums or songs they hold: only what's near the screen

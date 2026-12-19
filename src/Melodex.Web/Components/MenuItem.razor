@@ -1,0 +1,21 @@
+@* Something a RowMenu does: it closes, then does it. *@
+<button type="button" role="menuitem" class="@(Danger ? "menu-danger" : null)" disabled="@Disabled" title="@Title" @onclick="ClickAsync">
+    <Icon Name="@Icon" />@ChildContent
+</button>
+
+@code {
+    [CascadingParameter] public RowMenu? Menu { get; set; }
+
+    [Parameter, EditorRequired] public string Icon { get; set; } = "";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public EventCallback OnClick { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public bool Danger { get; set; }
+    [Parameter] public string? Title { get; set; }
+
+    private async Task ClickAsync()
+    {
+        Menu?.Close();
+        await OnClick.InvokeAsync();
+    }
+}

@@ -86,6 +86,12 @@ public sealed class PlayerEntry
         AlbumId = album.Id, AlbumTitle = album.Title, CoverUrl = album.CoverUrl, DurationSeconds = track.DurationSeconds,
     };
 
+    /// <summary>One file as it is, matched or not, such as a file in Review.</summary>
+    public static PlayerEntry File(Guid fileId, string title, string? artist, string? coverUrl, double? durationSeconds) => new()
+    {
+        TrackId = fileId, FileId = fileId, Title = title, ArtistCredit = artist ?? "", CoverUrl = coverUrl, DurationSeconds = durationSeconds,
+    };
+
     /// <summary>Where its album's page is.</summary>
     /// <summary>What a playlist keeps of it: the song, or a file of your own; nothing for one only listened to.</summary>
     public IReadOnlyList<PlaylistItem>? Keep => ListenId is not null || Missing ? null : FileId is { } file ? [new PlaylistItem(FileId: file)] : [new PlaylistItem(TrackId)];
@@ -871,6 +877,13 @@ public sealed class Player : IAsyncDisposable
     /// </summary>
     public void MoveBy(int index, int by) =>
         Move(index, Math.Clamp(by is int.MinValue or int.MaxValue ? by : index + by, 0, _queue.Count - 1));
+
+    /// <summary>Moves a song in the queue to play after the one playing (#336).</summary>
+    public void MoveNext(int index)
+    {
+        if (index != Current)
+            Move(index, index < Current ? Current : Math.Min(Current + 1, _queue.Count - 1));
+    }
 
     /// <summary>Moves a song in the queue, carrying on with the same one.</summary>
     public void Move(int from, int to)

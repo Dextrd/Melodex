@@ -1,17 +1,35 @@
 // A song, album or artist's menu (ItemMenu.razor) opens from its row or tile too, where it was pointed at: by
 // right-clicking it with a mouse, or pressing and holding it on a touch screen. Links and fields in a row keep their own,
-// except in a row marked .menu-row, which is a link as a whole. Playlists' and folders' menus (PlaylistMenu.razor) too.
+// except in a row marked .menu-row, which is a link as a whole. Playlists' and folders' menus (PlaylistMenu.razor) too,
+// and every other row's (RowMenu.razor, #336): a row is a tr, li or anything marked .menu-host. Anywhere else, the
+// page's own menu opens (PageMenu.razor), except on links, fields and selected text, which keep the browser's; and
+// with Shift held, the browser's opens anywhere.
 // Every menu opens upward when there's no room below it.
 (() => {
     // A tile is a link as a whole, so it opens from anywhere on it; in a row, links keep their own menu.
     const menuOf = target => {
-        if (target.closest('input, textarea, select, .menu, .menu-backdrop'))
+        if (target.closest('input, textarea, select, [contenteditable], .menu, .menu-backdrop'))
             return null;
         // A row that's a link as a whole, such as a playlist's, opens it from its link too.
         const tile = target.closest('.tile-wrap') ?? target.closest('.menu-row');
         if (!tile && target.closest('a'))
             return null;
-        return (tile ?? target.closest('tr, li'))?.querySelector('.song-menu > .icon-button') ?? null;
+        // The nearest row with a menu: a song's in an album's list inside a fetch's, rather than the fetch's.
+        for (let row = tile ?? target.closest('tr, li, .menu-host'); row; row = row.parentElement?.closest('tr, li, .menu-host')) {
+            const button = row.querySelector('.song-menu > .icon-button');
+            if (button)
+                return button;
+        }
+        return null;
+    };
+
+    // Anywhere with no menu of its own, the page's, unless text is selected there to copy.
+    const pageMenu = target => {
+        if (target.closest('input, textarea, select, [contenteditable], a, .menu, .menu-backdrop, .player, dialog, .dialog'))
+            return null;
+        if (String(getSelection() ?? '').trim())
+            return null;
+        return document.querySelector('.page-menu > .icon-button');
     };
 
     // Where a right-click or a press was, for the menu it opens to appear there rather than by its button.
@@ -32,13 +50,17 @@
     };
 
     document.addEventListener('contextmenu', e => {
-        const button = menuOf(under(e.target, e.clientX, e.clientY));
-        // A touch screen's press is handled below, so it doesn't open and close again.
+        // Shift and a right-click: the browser's own menu, wherever it is.
+        if (e.shiftKey)
+            return;
+        const target = under(e.target, e.clientX, e.clientY);
+        // A touch screen's press is handled below, so it doesn't open and close again; the page's menu is for a mouse.
         if (e.pointerType === 'touch') {
-            if (button)
+            if (menuOf(target))
                 e.preventDefault();
             return;
         }
+        const button = menuOf(target) ?? pageMenu(target);
         // A right-click on the backdrop closes the open menu, and opens the one for what's under it, if anything has
         // one (the browser's own menu otherwise).
         if (!button) {

@@ -1,0 +1,20 @@
+@inject AuthState Auth
+
+@*
+    The page's own menu (#336): right-clicking anywhere with no menu of its own opens it, rather than the browser's
+    (songmenu.js). Links, fields and selected text keep the browser's, and Shift with a right-click opens it anywhere.
+*@
+@if (Auth.Status is { SignedIn: true } or { LetIn: true })
+{
+    <RowMenu What="page" Hidden="true" Class="page-menu">
+        @if (Auth.May(UserPermissions.Scan))
+        {
+            <MenuItem Icon="retry" Disabled="ScanStatus.Reading" Title="Read new and changed files, and match them" OnClick="ScanStatus.AskToScan">Scan</MenuItem>
+        }
+        <MenuLink Icon="search" Href="search">Search</MenuLink>
+        <hr />
+        <MenuLink Icon="settings" Href="@(Auth.May(UserPermissions.Settings) ? "settings" : "settings/account")">Settings</MenuLink>
+        <MenuLink Icon="open" Href="settings/help">Help</MenuLink>
+        <MenuLink Icon="attention" Href="settings/about">About</MenuLink>
+    </RowMenu>
+}

@@ -2,7 +2,35 @@
 @inject AuthState Auth
 
 @* For a background task that's queued or running: move it while it waits, pause or resume it, and cancel it. *@
-@if (Item.Active && Auth.May(UserPermissions.Scan))
+@if (AsMenu)
+{
+    @* The same, as items in its row's menu (#336), and running one that failed or was cancelled again. *@
+    @if (!Auth.May(UserPermissions.Scan))
+    {
+    }
+    else if (Item.Active)
+    {
+        @if (Item.Paused)
+        {
+            <MenuItem Icon="play" Disabled="_busy" OnClick="() => RunAsync(() => Api.ResumeTaskAsync(Item.Id))">Resume</MenuItem>
+        }
+        else
+        {
+            <MenuItem Icon="pause" Disabled="_busy" Title="@PauseTitle" OnClick="() => RunAsync(() => Api.PauseTaskAsync(Item.Id))">Pause</MenuItem>
+        }
+        @if (Queue is not null && Item.State == TaskState.Queued && _index >= 0)
+        {
+            <MenuItem Icon="up" Disabled="@(_busy || _index == 0)" OnClick="() => MoveAsync(_index - 1)">Move up</MenuItem>
+            <MenuItem Icon="down" Disabled="@(_busy || _index == Queue.Count - 1)" OnClick="() => MoveAsync(_index + 2)">Move down</MenuItem>
+        }
+        <MenuItem Icon="cancel" Danger="true" Disabled="_busy" OnClick="() => RunAsync(() => Api.CancelTaskAsync(Item.Id))">Cancel</MenuItem>
+    }
+    else if (Item.State is TaskState.Failed or TaskState.Cancelled)
+    {
+        <MenuItem Icon="retry" Disabled="_busy" OnClick="() => RunAsync(() => Api.RetryTaskAsync(Item.Id))">Run it again</MenuItem>
+    }
+}
+else if (Item.Active && Auth.May(UserPermissions.Scan))
 {
     @if (Queue is not null && Item.State == TaskState.Queued && _index >= 0)
     {
@@ -26,6 +54,9 @@
 
     /// <summary>Queued tasks, in the order they'll run.</summary>
     [Parameter] public IReadOnlyList<TaskInfo>? Queue { get; set; }
+
+    /// <summary>As items in a RowMenu rather than buttons.</summary>
+    [Parameter] public bool AsMenu { get; set; }
 
     private bool _busy;
     private int _index = -1;

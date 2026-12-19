@@ -2009,6 +2009,11 @@ input[type=search]:disabled { opacity: .6; }
 .fold-bar .unfold-9 { display: none !important; }
 @media (max-width: 640px) { .fold-bar .song-menu.head-menu.has-sources { display: inline-flex !important; } }
 .song-menu .menu { text-align: left; }
+/* A row's menu with no button of its own in sight (RowMenu Hidden, #336): opened by right-clicking or pressing the row,
+   or from the keyboard, when its button shows. The page's menu (PageMenu) is one too. */
+.row-menu-hidden { position: static; }
+.row-menu-hidden > .icon-button:not(:focus-visible):not(.on) { position: absolute; width: 1px; height: 1px; min-width: 0; padding: 0; overflow: hidden; clip-path: inset(50%); border: none; }
+.page-menu { position: fixed; top: 0; left: 0; }
 .song-menu .menu .menu-note { padding: .45rem .7rem; max-width: 16rem; white-space: normal; }
 /* A song's row opens its menu when held on a touch screen, rather than the system's own. */
 @media (hover: none) { tr:has(.song-menu), li:has(.song-menu) { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; } }

@@ -42,7 +42,7 @@ else
                 var permissions = user.IsAdmin ? "Everything"
                     : user.Permissions.Count == 0 ? "Can't do anything yet"
                     : string.Join(", ", UserPermissions.All.Where(p => user.Permissions.Contains(p.Id)).Select(p => p.Name));
-                <div class="plugin-card user-card @(expanded ? "open" : "")">
+                <div class="plugin-card user-card menu-host @(expanded ? "open" : "")">
                     <div class="plugin-top">
                         <strong class="ellipsis" title="@user.Username">@user.Username</strong>
                         @if (user.IsAdmin) { <span class="badge owned">Admin</span> }
@@ -73,6 +73,22 @@ else
                         {
                             <IconButton Icon="remove" Class="remove" Title="Remove" OnClick="() => _removing = user" />
                         }
+                        <RowMenu What="user" Hidden="true">
+                            @if (you)
+                            {
+                                <MenuLink Icon="settings" Href="settings/account">Your account</MenuLink>
+                            }
+                            else if (!user.IsAdmin)
+                            {
+                                <MenuItem Icon="settings" OnClick="() => StartEdit(user)">Permissions…</MenuItem>
+                            }
+                            <MenuCopy Text="@user.Username">@(you ? "Copy your username" : "Copy their username")</MenuCopy>
+                            @if (!user.IsAdmin && !you)
+                            {
+                                <hr />
+                                <MenuItem Icon="remove" Danger="true" OnClick="() => _removing = user">Remove…</MenuItem>
+                            }
+                        </RowMenu>
                     </div>
                 </div>
             }

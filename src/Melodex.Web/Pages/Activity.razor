@@ -152,7 +152,7 @@ else
                 var isScan = task.Kind == "library-scan";
                 var canOpen = Opens.Contains(task.Kind);
                 var taskOpen = canOpen && (_openTasks.TryGetValue(task.Id, out var opened) ? opened : task.Active);
-                <div class="request" id="task-@task.Id" data-flip="task-@task.Id" @key="task.Id">
+                <div class="request menu-host" id="task-@task.Id" data-flip="task-@task.Id" @key="task.Id">
                     <div class="request-head">
                         @if (canOpen)
                         {
@@ -171,7 +171,7 @@ else
                         <span class="muted small request-kind hide-narrow">@KindLabel(task.Kind)</span>
                         <span class="request-state"><span class="badge @Format.TaskBadge(task)">@Format.TaskLabel(task)</span></span>
                         <span class="muted small request-time hide-narrow" title="@task.UpdatedAt.ToLocalTime()">@Format.Ago(task.UpdatedAt)</span>
-                        <span class="request-actions"><TaskActions Item="task" Queue="TaskQueue" OnChanged="TasksChangedAsync" /></span>
+                        <span class="request-actions"><TaskActions Item="task" Queue="TaskQueue" OnChanged="TasksChangedAsync" /><TaskMenu Item="task" Queue="TaskQueue" OnChanged="TasksChangedAsync" /></span>
                     </div>
                     @if (task.Error is not null) { <div class="small request-detail error">@task.Error</div> }
                     else if (task.Progress is not null) { <div class="muted small request-detail">@task.Progress</div> }
@@ -187,7 +187,7 @@ else
             }
             var request = item.Request!;
             var open = _open.ContainsKey(request.Id);
-            <div class="request" id="request-@request.Id" data-flip="request-@request.Id" @key="request.Id">
+            <div class="request menu-host" id="request-@request.Id" data-flip="request-@request.Id" @key="request.Id">
                 <div class="request-head">
                     <div class="request-toggle with-cover" @onclick="() => ToggleAsync(request.Id)">
                         <button class="chevron-button" aria-expanded="@(open ? "true" : "false")" aria-label="@(open ? "Hide its attempts" : "Show its attempts")"
@@ -200,7 +200,7 @@ else
                     <span class="muted small request-kind hide-narrow">@(request.ListenNow ? "Listen now" : request.Upgrade ? "Upgrade" : request.Replace ? "Replace" : request.Kind.ToString())</span>
                     <span class="request-state"><span class="badge @Format.RequestBadge(request)">@Format.RequestLabel(request)</span></span>
                     <span class="muted small request-time hide-narrow" title="@request.UpdatedAt.ToLocalTime()">@Format.Ago(request.UpdatedAt)</span>
-                    <span class="request-actions"><Actions Request="request" Queue="@(request.ListenNow ? null : RequestQueue)" OnChanged="ChangedAsync" /></span>
+                    <span class="request-actions"><Actions Request="request" Queue="@(request.ListenNow ? null : RequestQueue)" OnChanged="ChangedAsync" /><FetchMenu Request="request" Queue="@(request.ListenNow ? null : RequestQueue)" OnChanged="ChangedAsync" /></span>
                 </div>
                 @* A listen-now song that's gone says so in its badge; "Ready to play" would say otherwise. *@
                 @if (request.Detail is not null && !(request.Paused && request.Detail == "Paused") && request.Ended is null) { <div class="muted small request-detail">@request.Detail</div> }

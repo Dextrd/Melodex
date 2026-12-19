@@ -335,7 +335,7 @@ else
         var index = list.IndexOf(plugin);
         var problem = plugin.HealthMessage is not null && plugin.Health != HealthStatus.Healthy ? plugin.HealthMessage : null;
         var expanded = _expanded.Contains(plugin.Id);
-        <div class="plugin-card @(plugin.Enabled ? "" : "off") @(expanded ? "open" : "")">
+        <div class="plugin-card menu-host @(plugin.Enabled ? "" : "off") @(expanded ? "open" : "")">
             <div class="plugin-top">
                 @if (Ordered(plugin.Type) && list.Count > 1)
                 {
@@ -374,6 +374,25 @@ else
                     <IconButton Icon="settings" Title="Settings" OnClick="() => Edit(plugin)" />
                 }
                 <IconButton Icon="remove" Class="remove" Title="Remove" Disabled="_busy" OnClick="() => _removing = plugin" />
+                <RowMenu What="plugin" Hidden="true">
+                    <MenuItem Icon="power" Disabled="_busy" OnClick="() => ToggleAsync(plugin)">@(plugin.Enabled ? "Turn it off" : "Turn it on")</MenuItem>
+                    <MenuItem Icon="test" Disabled="_busy" OnClick="() => TestAsync(plugin)">Test the connection</MenuItem>
+                    @if (plugin.Manifest is not { UsesSettingsOf: not null } && Configurable(plugin))
+                    {
+                        <MenuItem Icon="settings" OnClick="() => Edit(plugin)">Settings…</MenuItem>
+                    }
+                    @if (Ordered(plugin.Type) && list.Count > 1)
+                    {
+                        <hr />
+                        <MenuItem Icon="up" Disabled="@(_busy || index == 0)" OnClick="() => MoveAsync(plugin, -1)">Ask earlier</MenuItem>
+                        <MenuItem Icon="down" Disabled="@(_busy || index == list.Count - 1)" OnClick="() => MoveAsync(plugin, 1)">Ask later</MenuItem>
+                    }
+                    <hr />
+                    <MenuLink Icon="history" Href="@($"settings/log?filter={Uri.EscapeDataString(plugin.Name)}")">Show in the log</MenuLink>
+                    <MenuCopy Text="@plugin.Endpoint">Copy its address</MenuCopy>
+                    <hr />
+                    <MenuItem Icon="remove" Danger="true" Disabled="_busy" OnClick="() => _removing = plugin">Remove…</MenuItem>
+                </RowMenu>
             </div>
         </div>
     };

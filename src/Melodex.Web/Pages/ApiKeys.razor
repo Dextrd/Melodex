@@ -171,7 +171,7 @@ else
         @<div class="plugin-grid">
             @foreach (var key in keys)
             {
-                <div class="plugin-card">
+                <div class="plugin-card menu-host">
                     <div class="plugin-top">
                         <strong class="ellipsis" title="@key.Name">@key.Name</strong>
                         <span class="spacer"></span>
@@ -194,6 +194,11 @@ else
                     <div class="plugin-actions">
                         <span class="spacer"></span>
                         <IconButton Icon="remove" Class="remove" Title="Revoke" OnClick="() => _revoking = key" />
+                        <RowMenu What="key" Hidden="true">
+                            <MenuCopy Text="@key.Name">Copy its name</MenuCopy>
+                            <hr />
+                            <MenuItem Icon="remove" Danger="true" OnClick="() => _revoking = key">Revoke…</MenuItem>
+                        </RowMenu>
                     </div>
                 </div>
             }

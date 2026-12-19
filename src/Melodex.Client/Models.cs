@@ -522,8 +522,12 @@ public enum TaskState
 /// <param name="Title">What it's working on, such as "Library scan"; filled in by <c>GET /tasks</c>.</param>
 /// <param name="Paused">Held back: it won't start until resumed. A paused scan picks up where it stopped.</param>
 /// <param name="QueueOrder">Its place among queued tasks: lower runs first.</param>
+/// <param name="Link">
+/// The web app's page for what it's working on, such as <c>artists/{id}</c> for an artist's catalogue update or the
+/// album a format covers; filled in by <c>GET /tasks</c>, and none for work on the whole library.
+/// </param>
 public sealed record TaskInfo(Guid Id, string Kind, TaskState State, string? Progress, string? Error, DateTime CreatedAt, DateTime? StartedAt, DateTime? FinishedAt,
-    string? Title = null, bool Paused = false, double QueueOrder = 0)
+    string? Title = null, bool Paused = false, double QueueOrder = 0, string? Link = null)
 {
     public bool Active => State is TaskState.Queued or TaskState.Running;
 

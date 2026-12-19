@@ -1,0 +1,20 @@
+@inject NavigationManager Nav
+@* A page a RowMenu goes to, such as a fetch's album; nothing when there's none. *@
+@if (Href is not null)
+{
+    <button type="button" role="menuitem" @onclick="Go"><Icon Name="@Icon" />@ChildContent</button>
+}
+
+@code {
+    [CascadingParameter] public RowMenu? Menu { get; set; }
+
+    [Parameter, EditorRequired] public string Icon { get; set; } = "";
+    [Parameter] public string? Href { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private void Go()
+    {
+        Menu?.Close();
+        Nav.NavigateTo(Href!);
+    }
+}

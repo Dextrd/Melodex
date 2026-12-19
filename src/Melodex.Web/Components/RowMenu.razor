@@ -1,0 +1,35 @@
+@*
+    A menu for anything in a list that hasn't one of its own kind (#336): a fetch, a task, a file in Review, a plugin.
+    Right-clicking its row, or pressing and holding it on a phone, opens it where it was pointed at (songmenu.js); its
+    "more" button opens it too, and with Hidden that button shows only to the keyboard, for rows with buttons enough.
+    Fill it with MenuItem, MenuLink, MenuCopy and <hr />.
+*@
+<span class="song-menu row-menu @(Hidden ? "row-menu-hidden" : "") @Class">
+    <IconButton Icon="more" On="_open" Class="small" Title="@($"More for this {What}")" OnClick="() => _open = !_open" />
+    @if (_open)
+    {
+        <div class="menu-backdrop" @onclick="Close"></div>
+        <div class="menu right" role="menu">
+            <CascadingValue Value="this" IsFixed="true">@ChildContent</CascadingValue>
+        </div>
+    }
+</span>
+
+@code {
+    /// <summary>What it's for, for its button's title: "fetch", "task", "file".</summary>
+    [Parameter] public string What { get; set; } = "item";
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    [Parameter] public bool Hidden { get; set; }
+
+    [Parameter] public string? Class { get; set; }
+
+    private bool _open;
+
+    public void Close()
+    {
+        _open = false;
+        StateHasChanged();
+    }
+}

@@ -663,6 +663,18 @@ public static class LibraryEndpoints
                 TaskActionAsync(id, db, ct, task => queue.ResumeAsync(task, ct)))
             .WithTags("Library").RequireScope(Scopes.Scan).WithName("ResumeTask").WithSummary("Let a paused task go again, in its place in the queue.")
             .Produces<TaskInfo>().Produces(StatusCodes.Status404NotFound).Produces(StatusCodes.Status409Conflict);
+        api.MapPost("/tasks/{id:guid}/retry", async (Guid id, MelodexDbContext db, TaskQueue queue, CancellationToken ct) =>
+            {
+                if (await db.BackgroundTasks.FindAsync([id], ct) is not { } task)
+                    return Results.NotFound();
+                if (task.Status is not (BackgroundTaskStatus.Failed or BackgroundTaskStatus.Cancelled))
+                    return Results.Conflict();
+                var again = await queue.EnqueueAsync(task.Kind, task.PayloadJson, ct);
+                return Results.Ok((await TitledAsync(db, [again], ct))[0]);
+            })
+            .WithTags("Library").RequireScope(Scopes.Scan).WithName("RetryTask")
+            .WithSummary("Run a task that failed or was cancelled again, as a new task doing the same work; one already queued or running for it is returned instead.")
+            .Produces<TaskInfo>().Produces(StatusCodes.Status404NotFound).Produces(StatusCodes.Status409Conflict);
         api.MapPost("/tasks/{id:guid}/move", (Guid id, MoveInQueue body, MelodexDbContext db, TaskQueue queue, CancellationToken ct) =>
                 TaskActionAsync(id, db, ct, task => queue.MoveAsync(task, body.Before, ct)))
             .WithTags("Library").RequireScope(Scopes.Scan).WithName("MoveTask").WithSummary("Move a queued task to just before another, or to the end. Tasks run one at a time.")
@@ -871,8 +883,39 @@ public static class LibraryEndpoints
                 Tools.ImportTask.TaskKind => Tools.ImportTask.Title(t.PayloadJson is null ? null : imports.GetValueOrDefault(JsonSerializer.Deserialize<Guid>(t.PayloadJson))),
                 _ => t.Kind,
             },
+            Link = Link(t),
         }).ToList();
     }
+
+    /// <summary>The web app's page for what a task works on, for its menu on the Activity page.</summary>
+    private static string? Link(BackgroundTask t)
+    {
+        if (t.PayloadJson is null)
+            return null;
+        try
+        {
+            return t.Kind switch
+            {
+                ArtistRefreshTask.TaskKind => $"artists/{JsonSerializer.Deserialize<Guid>(t.PayloadJson)}",
+                FormatTask.TaskKind => ScopeLink(JsonSerializer.Deserialize<FormatTask.Job>(t.PayloadJson, MelodexJson.Options)?.Scope),
+                ReplayGainTask.TaskKind => ScopeLink(JsonSerializer.Deserialize<ReplayGainTask.Job>(t.PayloadJson, MelodexJson.Options)?.Scope),
+                Tools.ImportTask.TaskKind => $"tools/import/{JsonSerializer.Deserialize<Guid>(t.PayloadJson)}",
+                _ => null,
+            };
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static string? ScopeLink(FormatScope? scope) => scope switch
+    {
+        { Kind: FormatScopeKind.Artist, Id: { } id } => $"artists/{id}",
+        { Kind: FormatScopeKind.Album, Id: { } id } => $"albums/{id}",
+        { Kind: FormatScopeKind.Track, Id: { } id } => $"tracks/{id}",
+        _ => null,
+    };
 
     private static async Task<IResult> SetIgnored(MelodexDbContext db, Guid id, bool ignored, CancellationToken ct) =>
         await db.Albums.Where(a => a.Id == id).ExecuteUpdateAsync(s => s.SetProperty(a => a.Ignored, ignored), ct) == 0

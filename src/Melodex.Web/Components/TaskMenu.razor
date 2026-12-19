@@ -1,0 +1,29 @@
+@inject AuthState Auth
+
+@*
+    A task's menu on the Activity page (#336): what its buttons do, running it again if it failed or was cancelled, the
+    page for what it's working on, and its lines in the log.
+*@
+<RowMenu What="task" Hidden="true">
+    <TaskActions Item="Item" Queue="Queue" OnChanged="OnChanged" AsMenu="true" />
+    @if (Item.Link is not null || Auth.May(UserPermissions.Settings))
+    {
+        <hr />
+    }
+    <MenuLink Icon="open" Href="@Item.Link">Go to what it's working on</MenuLink>
+    @if (Auth.May(UserPermissions.Settings))
+    {
+        <MenuLink Icon="history" Href="@($"settings/log?filter={Uri.EscapeDataString(LogWords)}")">Show in the log</MenuLink>
+    }
+</RowMenu>
+
+@code {
+    [Parameter, EditorRequired] public TaskInfo Item { get; set; } = null!;
+    [Parameter] public IReadOnlyList<TaskInfo>? Queue { get; set; }
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    // What its lines in the log are likely to say: the part of its title after the kind, such as the artist's name.
+    private string LogWords => Item.Title is { } title && title.LastIndexOf(" · ", StringComparison.Ordinal) is var at and >= 0
+        ? title[(at + 3)..]
+        : Item.Title ?? Item.Kind;
+}
