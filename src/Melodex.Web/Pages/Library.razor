@@ -15,45 +15,45 @@
 <LibraryTabs Current="browse" />
 <p class="muted">@Intro</p>
 
-@* One line where there's room: the filter box gives way first, to a button that opens it below. *@
-<div class="library-bar">
+@*
+    One line where there's room. On a phone (#337), the view takes a line to itself, then the search box fills the next
+    beside one button that opens the rest below: starred only, sort, audio and what you have. How many there are is in
+    the box until it's typed in; a search or filter that narrows the list says how many it shows, above it.
+*@
+<div class="library-bar browse-bar">
     <div class="toolbar one-line">
         @* Held while a view loads or is drawn, so a second change doesn't pile up behind the first. *@
         <Segmented T="string" Value="_picked" Options="Views" OnChange="ShowAsync" Label="View" Disabled="Busy" />
-        <input class="filter" type="search" placeholder="@FilterHint" aria-label="@FilterHint" disabled="@Busy" @bind="_filter" @bind:event="oninput" />
-        <button class="icon-button filter-toggle @(_filterOpen || _filter.Length > 0 ? "on" : "")" type="button" disabled="@Busy" title="@FilterHint" aria-label="@FilterHint"
-                aria-expanded="@(_filterOpen ? "true" : "false")" @onclick="ToggleFilter">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6" /><path d="M20 20l-4.5-4.5" /></svg>
-        </button>
-        <IconButton Icon="@(_starred ? "starred" : "star")" On="_starred" Disabled="Busy" Title="@(_starred ? "Show everything, starred or not" : "Only what you've starred")"
-                    OnClick="ToggleStarredAsync" />
-        <SortMenu Options="SortMenuOptions" Value="@_sort.Key" Descending="_sort.Descending" DirectionHint="@DirectionHint" Disabled="Busy"
-                  OnChange="key => SortAsync(key, null)" OnReverse="() => SortAsync(_sort.Key, !_sort.Descending)" />
-        @if (_view != "artists")
-        {
-            <QualityMenu Value="_quality" Disabled="Busy" OnChange="FilterQualityAsync" />
-        }
-        @if (_view != "tracks")
-        {
-            <OwnershipFilter OnChange="StateHasChanged" Busy="Busy" OwnedHint="@(_view == "albums" ? "Only albums you have every track of" : "Only artists with nothing missing")"
-                             MissingHint="@(_view == "albums" ? "Only albums with tracks missing" : "Only artists with something missing")" />
-        }
-        else
-        {
-            <span class="spinner ownership-busy @(Busy ? "on" : "")" role="status" aria-label="@(Busy ? "Loading" : null)"></span>
-            @if (Store.Tracks is { Count: > 0 } tracks)
-            {
-                <span class="muted small count">@VisibleTracks.Count() of @tracks.Count</span>
-            }
-        }
-    </div>
-    @if (_filterOpen)
-    {
-        <div class="filter-drop">
-            <input type="search" placeholder="@FilterHint" aria-label="@FilterHint" disabled="@Busy" @ref="_filterDrop" @bind="_filter" @bind:event="oninput" />
+        <input class="filter" type="search" placeholder="@SearchHint" aria-label="@FilterHint" disabled="@Busy" @bind="_filter" @bind:event="oninput" />
+        <IconButton Icon="settings" Class="filters-toggle" On="_filtersOpen || Filtered" Disabled="Busy" Title="Starred only, sort, audio and what you have"
+                    OnClick="ToggleFiltersAsync" />
+        <div class="bar-filters @(_filtersOpen ? "open" : _filtersClosing ? "open closing" : "")">
+            <div class="bar-filters-inner">
+                <IconButton Icon="@(_starred ? "starred" : "star")" On="_starred" Disabled="Busy" Title="@(_starred ? "Show everything, starred or not" : "Only what you've starred")"
+                            OnClick="ToggleStarredAsync" />
+                <SortMenu Options="SortMenuOptions" Value="@_sort.Key" Descending="_sort.Descending" DirectionHint="@DirectionHint" Disabled="Busy"
+                          OnChange="key => SortAsync(key, null)" OnReverse="() => SortAsync(_sort.Key, !_sort.Descending)" />
+                @if (_view != "artists")
+                {
+                    <QualityMenu Value="_quality" Disabled="Busy" OnChange="FilterQualityAsync" />
+                }
+                @if (_view != "tracks")
+                {
+                    <OwnershipFilter OnChange="StateHasChanged" Busy="Busy" OwnedHint="@(_view == "albums" ? "Only albums you have every track of" : "Only artists with nothing missing")"
+                                     MissingHint="@(_view == "albums" ? "Only albums with tracks missing" : "Only artists with something missing")" />
+                }
+                else
+                {
+                    <span class="spinner ownership-busy @(Busy ? "on" : "")" role="status" aria-label="@(Busy ? "Loading" : null)"></span>
+                }
+            </div>
         </div>
-    }
+    </div>
 </div>
+@if (Counts is ({ } shown, { } total) && shown < total)
+{
+    <div class="muted small list-count">@shown.ToString("N0") of @total.ToString("N0")</div>
+}
 
 @if (_error is not null)
 {
@@ -289,10 +289,22 @@
     private string _view = "";
     // The view picked, which the picker shows at once while the view itself is drawn.
     private string _picked = "";
-    private bool _switching;
-    private bool _filterOpen;
-    private bool _focusFilter;
-    private ElementReference _filterDrop;
+    private bool _switching, _filtersClosing;
+
+    // The panel shrinks shut before it goes.
+    private async Task ToggleFiltersAsync()
+    {
+        if (_filtersClosing)
+            return;
+        _filtersOpen = !_filtersOpen;
+        if (_filtersOpen)
+            return;
+        _filtersClosing = true;
+        StateHasChanged();
+        await Task.Delay(250);
+        _filtersClosing = false;
+    }
+    private bool _filtersOpen;
     private string _filter = "";
     private string? _error;
     private (LibraryItemKind Kind, Guid Id, string Name)? _removing;
@@ -314,6 +326,23 @@
         "tracks" => "Filter by title, artist or album",
         _ => "Filter artists",
     };
+
+    // How many the view has, in the search box: "Search 3,523 tracks".
+    private string SearchHint => Counts is (_, { } total)
+        ? $"Search {total:N0} {(_view switch { "albums" => total == 1 ? "album" : "albums", "tracks" => total == 1 ? "track" : "tracks", _ => total == 1 ? "artist" : "artists" })}"
+        : FilterHint;
+
+    // How many the view shows, and has, once it's loaded.
+    private (int? Shown, int? Total) Counts => _view switch
+    {
+        "albums" when Store.Albums is { } albums => (VisibleAlbums.Count(), albums.Count),
+        "tracks" when Store.Tracks is { } tracks => (VisibleTracks.Count(), tracks.Count),
+        _ when Store.Artists is { } artists && _view is not ("albums" or "tracks") => (VisibleArtists.Count(), artists.Count),
+        _ => (null, null),
+    };
+
+    // Whether anything in the filters button's panel narrows the list, so the button shows it's on.
+    private bool Filtered => _starred || _view is "albums" or "tracks" && _quality != QualityFilter.Any || _view != "tracks" && Prefs.Ownership != OwnershipView.All;
 
     private bool Matches(params string?[] texts) =>
         _filter.Length == 0 || texts.Any(t => t?.Contains(_filter, StringComparison.OrdinalIgnoreCase) == true);
@@ -370,21 +399,6 @@
     }
 
     private static string Title(LibraryArtist a) => a.Disambiguation is null ? a.Name : $"{a.Name} ({a.Disambiguation})";
-
-    private void ToggleFilter()
-    {
-        _filterOpen = !_filterOpen;
-        _focusFilter = _filterOpen;
-    }
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (_focusFilter)
-        {
-            _focusFilter = false;
-            await _filterDrop.FocusAsync();
-        }
-    }
 
     protected override async Task OnInitializedAsync()
     {

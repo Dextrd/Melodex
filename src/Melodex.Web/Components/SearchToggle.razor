@@ -1,0 +1,58 @@
+@*
+    A page's filter box (#337): in its toolbar where there's room; on a phone, a button in its place that opens the box
+    on a line of its own below the toolbar's buttons, growing open, ready to type in. The toolbar it's in is marked
+    .search-later. While something's typed, the button stays lit and the box open.
+*@
+<input class="filter" type="search" placeholder="@Placeholder" aria-label="@Label" value="@Value" @oninput="ChangedAsync" />
+<IconButton Icon="search" Class="search-toggle" On="Open" Title="@Label" OnClick="Toggle" />
+@if (Open || _closing)
+{
+    <div class="search-drop @(_closing ? "closing" : "")">
+        <div class="search-drop-inner">
+            <input type="search" placeholder="@Placeholder" aria-label="@Label" value="@Value" @oninput="ChangedAsync" @ref="_drop" />
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    [Parameter] public string Placeholder { get; set; } = "Filter";
+    [Parameter] public string Label { get; set; } = "Filter";
+
+    private bool _open, _focus, _closing;
+    private ElementReference _drop;
+
+    private bool Open => _open || Value.Length > 0;
+
+    private async Task Toggle()
+    {
+        if (_closing)
+            return;
+        if (!Open)
+        {
+            _open = _focus = true;
+            return;
+        }
+        // It shrinks shut before it goes. Shut with something typed in it, it's cleared: nothing hidden goes on
+        // filtering the list.
+        _open = false;
+        _closing = true;
+        if (Value.Length > 0)
+            await ValueChanged.InvokeAsync("");
+        StateHasChanged();
+        await Task.Delay(250);
+        _closing = false;
+    }
+
+    private Task ChangedAsync(ChangeEventArgs e) => ValueChanged.InvokeAsync(e.Value as string ?? "");
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focus)
+        {
+            _focus = false;
+            await _drop.FocusAsync();
+        }
+    }
+}

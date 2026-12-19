@@ -36,6 +36,13 @@ a few, the oldest are grouped into one line. Work that runs on its own, such as 
 up. Turn each kind on or off under **Settings → Web app → Notifications**; like the rest of your look, it's kept with
 your account.
 
+On a phone, a row of tabs too wide for the screen scrolls sideways, faded at an edge with more beyond it, and the open
+tab is scrolled into view. On Browse, Artists / Albums / Tracks take a line of their own; below it the search box
+fills the line, beside one button that opens the rest: starred only, sort, audio and what you have. The box says how
+many there are to search, and when a search or filter narrows the list, how many it shows is above it, at any width.
+Listen now and Wishlist keep their button, filter box and sorting on one line; on Activity and Playlists the filter
+box is behind a button, and opens on a line of its own.
+
 Next: [Plugins](plugins.md).
 
 Long lists open as quickly as short ones, however many artists, albums or songs they hold: only what's near the screen

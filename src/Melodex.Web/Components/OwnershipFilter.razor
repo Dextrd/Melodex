@@ -7,6 +7,24 @@
     view transition, so the tiles that stay move into place rather than the page jumping.
 *@
 <Segmented T="OwnershipView" Value="Prefs.Ownership" Options="Options" OnChange="ChooseAsync" Disabled="_busy || Busy" Class="@($"ownership {Prefs.Ownership.ToString().ToLowerInvariant()}")" Label="Show" />
+@* The same choice as a button that opens the three, where a bar hasn't the room for the toggle on its line (#337). *@
+<div class="sort-menu ownership-menu">
+    <button class="@(Prefs.Ownership != OwnershipView.All ? "on" : "")" type="button" disabled="@(_busy || Busy)" title="Show: @Current"
+            aria-label="Show: @Current" aria-haspopup="menu" aria-expanded="@(_menuOpen ? "true" : "false")" @onclick="() => _menuOpen = !_menuOpen">
+        @Current<Icon Name="down" Class="menu-caret" />
+    </button>
+    @if (_menuOpen)
+    {
+        <div class="menu-backdrop" @onclick="() => _menuOpen = false"></div>
+        <div class="menu right" role="menu">
+            @foreach (var (view, label, hint) in Options)
+            {
+                <button type="button" role="menuitemradio" aria-checked="@(view == Prefs.Ownership ? "true" : "false")" class="@(view == Prefs.Ownership ? "selected" : "")"
+                        title="@hint" @onclick="() => PickAsync(view)">@label</button>
+            }
+        </div>
+    }
+</div>
 @* Shown only if the change takes more than a moment. *@
 <span class="spinner ownership-busy @(_busy || Busy ? "on" : "")" role="status" aria-label="@(_busy || Busy ? "Updating" : null)"></span>
 
@@ -24,7 +42,15 @@
         [(OwnershipView.Owned, "Owned", OwnedHint), (OwnershipView.All, "All", "Everything"), (OwnershipView.Missing, "Missing",
             Auth.Status?.Catalogue == false ? "Nothing can be missing without a catalogue: add one under Settings → Plugins" : MissingHint)];
 
-    private bool _busy;
+    private bool _busy, _menuOpen;
+
+    private string Current => Options.First(o => o.Item1 == Prefs.Ownership).Item2;
+
+    private Task PickAsync(OwnershipView view)
+    {
+        _menuOpen = false;
+        return ChooseAsync(view);
+    }
 
     protected override Task OnAfterRenderAsync(bool firstRender) => firstRender ? Transitions.PreloadAsync() : Task.CompletedTask;
 

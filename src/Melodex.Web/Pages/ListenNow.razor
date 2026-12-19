@@ -16,8 +16,9 @@
 <h1>Library</h1>
 <LibraryTabs Current="listen-now" />
 
-<div class="toolbar">
-    <button class="primary" disabled="@(Shown.Count == 0)" @onclick="() => PlayAsync(Shown, null)">Play all</button>
+<div class="toolbar fill-row">
+    <IconButton Icon="play" Requires="@UserPermissions.Listen" Primary="true" Label="Play" Title="Play them all, in the order shown" Disabled="@(Shown.Count == 0)"
+                OnClick="() => PlayAsync(Shown, null)" />
     <input class="filter" type="search" placeholder="Filter by song, album or artist" aria-label="Filter" @bind="_filter" @bind:event="oninput" />
     <SortMenu Options="SortOptions" Value="@_sort" Descending="_descending" DirectionHint="@DirectionHint"
               OnChange="@(key => SortAsync(key, key == "newest"))" OnReverse="() => SortAsync(_sort, !_descending)" />
