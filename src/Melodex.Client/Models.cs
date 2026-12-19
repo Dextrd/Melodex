@@ -186,7 +186,7 @@ public sealed record LibrarySettings
     /// <summary>Show covers from your files (an embedded picture, or one like folder.jpg beside them) rather than the catalogue's, wherever there's one.</summary>
     public bool PreferFileCovers { get; init; }
 
-    /// <summary>Find lyrics for songs in the library that have none, after each scan, through the lyrics plugins.</summary>
+    /// <summary>Find lyrics for songs in the library that have none, after each scan and each fetch, through the lyrics plugins.</summary>
     public bool FetchLyrics { get; init; } = true;
 
     /// <summary>Where lyrics that are found are written.</summary>

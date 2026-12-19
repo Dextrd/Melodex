@@ -8,6 +8,13 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 - A look through the library for upgrades no longer asks for more at a time than the settings allow, now and then,
   nor carries on for a moment after its window closes or it's stopped (#280).
+- On the settings pages, a note after a tick box no longer sits right against it, and the schedule note has a space
+  before its Scheduled tasks link (#396).
+- Songs fetched into the library come with their lyrics, when **Find lyrics for new songs** is on (it was called
+  Find lyrics after each scan), rather than waiting for the next scan or the lyrics schedule (#391).
+- A song still being fetched can be added to a playlist, as its menu offers: it holds its place until it's in your
+  library, as an imported playlist's songs do. It used to be left out, with a notice saying "Nothing to change"; the
+  notice now says when songs were already there or couldn't be found (#390).
 - Songs already played no longer shimmer on the Queue page, as if they hadn't loaded (#392).
 
 ## [2.0.9] - 2026-12-18
