@@ -8,11 +8,11 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 - Every page's buttons are laid out the same way (#335): one labelled button to play it, then three small ones, then a
   ⋮ menu with the rest. They're chosen in one order: shuffle, add to the queue, star, get, add to a playlist, start
-  radio, then the page's own. Albums, artists, local albums, local artists and mixes can be shuffled now, local artists
-  played and queued, and artists, local artists and mixes added to a playlist. Shuffling turns the player's shuffle
-  on, so the queue can be put back in order. A mix's Keep is now **Keep as playlist**, in its menu, and the page says
-  which playlist it's kept as. A playlist's Edit and Export are in its menu, getting the songs it waits on is a small
-  button, and Edit is no longer there twice.
+  radio, then the page's own. Albums, artists, local albums, local artists and mixes can be shuffled now, local
+  artists played and queued, and artists, local artists and mixes added to a playlist. Shuffling turns the player's
+  shuffle on, so the queue can be put back in order. A mix's Keep is now **Keep as playlist**, in its menu, and the
+  page says which playlist it's kept as, in its top corner. Pinning a playlist just says **Pin**. A playlist's Edit
+  and Export are in its menu, getting the songs it waits on is a small button, and Edit is no longer there twice.
 
 ### Fixed
 

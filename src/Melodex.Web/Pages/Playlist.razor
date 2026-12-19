@@ -91,7 +91,7 @@ else
                         {
                             <button type="button" role="menuitem" class="@HeadMenu.Fold(radio)" @onclick="() => Player.StartRadioAsync(summary.Id)"><Icon Name="radio" />Start radio</button>
                         }
-                        <button type="button" role="menuitem" @onclick="PinAsync"><Icon Name="pin" />@(summary.Pinned ? "Unpin" : "Pin, to show it first")</button>
+                        <button type="button" role="menuitem" @onclick="PinAsync"><Icon Name="pin" />@(summary.Pinned ? "Unpin" : "Pin")</button>
                         <button type="button" role="menuitem" title="Rename it, move it to another folder, change its comment, or choose where songs you add go" @onclick="StartRename"><Icon Name="rename" />Edit…</button>
                         <button type="button" role="menuitem" @onclick="() => _choosingCover = true"><Icon Name="image" />Change its picture…</button>
                         <button type="button" role="menuitem" title="Export it, as an M3U8 playlist or a CSV" @onclick="@(() => Nav.NavigateTo($"tools/export?playlist={Id}"))"><Icon Name="export" />Export…</button>

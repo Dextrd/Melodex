@@ -484,7 +484,8 @@ p.error { max-width: none; white-space: normal; }
 /* How much of an album or artist you have, as their Library tile shows it, beside the title with what it counts over it,
    as long as that needs (#251). */
 .head-top { display: flex; align-items: flex-start; gap: 1rem; }
-.head-top > h1 { flex: 1; min-width: 0; }
+.head-top > h1, .head-top > .title { flex: 1; min-width: 0; }
+.head-kept { flex: none; margin-top: .35rem; text-align: right; }
 .head-meter { flex: none; margin-top: .35rem; display: flex; flex-direction: column; align-items: flex-end; gap: .35rem; }
 .head-meter-text { text-align: right; white-space: nowrap; }
 /* The bar keeps its size however long what it counts is. */

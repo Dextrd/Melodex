@@ -15,7 +15,7 @@
             }
             @if (OnPin.HasDelegate)
             {
-                <button type="button" role="menuitem" @onclick="() => Do(OnPin)"><Icon Name="pin" />@(Pinned ? "Unpin" : "Pin, to show it first")</button>
+                <button type="button" role="menuitem" @onclick="() => Do(OnPin)"><Icon Name="pin" />@(Pinned ? "Unpin" : "Pin")</button>
             }
             @if (OnNew.HasDelegate)
             {
