@@ -74,7 +74,8 @@ public static class PlaylistEndpoints
         playlists.MapPost("/{id:guid}/songs", async (Guid id, AddToPlaylist body, HttpContext http, PlaylistService service, CancellationToken ct) =>
                 Owner(http) is { } user ? await service.AddAsync(user, id, body, ct) is { } added ? Results.Ok(added) : Results.NotFound() : NoOwner())
             .WithName("AddToPlaylist")
-            .WithSummary("Add songs from your library to the end of a playlist. Songs already in it are left out unless duplicates=true.")
+            .WithSummary("Add songs to the end of a playlist (or the top, if it adds there). A song you don't have yet, given by trackId, holds its "
+                         + "place until it's in your library. Songs already in it are left out unless duplicates=true.")
             .Produces<PlaylistAdded>().Produces(StatusCodes.Status404NotFound);
 
         playlists.MapPost("/holding", async (AddToPlaylist body, HttpContext http, PlaylistService service, CancellationToken ct) =>
