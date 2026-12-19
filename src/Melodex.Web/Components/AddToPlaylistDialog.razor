@@ -278,14 +278,20 @@ else
         {
             var into = new List<string>();
             var outOf = new List<string>();
+            var already = new List<string>();
+            var notFound = 0;
             foreach (var (id, wanted) in _wanted)
             {
                 var playlist = _playlists!.First(p => p.Id == id);
                 var name = PlaylistNames.Leaf(playlist.Name, Delimiter);
                 if (wanted)
                 {
-                    if ((await Api.AddToPlaylistAsync(id, new AddToPlaylist(Songs))).Added > 0)
+                    var added = await Api.AddToPlaylistAsync(id, new AddToPlaylist(Songs));
+                    if (added.Added > 0)
                         into.Add(name);
+                    else if (added.AlreadyThere > 0)
+                        already.Add(name);
+                    notFound = Math.Max(notFound, added.NotFound);
                 }
                 else if ((await Api.TakeOutOfPlaylistAsync(id, new AddToPlaylist(Songs))).Removed > 0)
                     outOf.Add(name);
@@ -296,6 +302,9 @@ else
             {
                 into.Count > 0 ? $"Added to {Names(into)}" : null,
                 outOf.Count > 0 ? $"Taken out of {Names(outOf)}" : null,
+                already.Count > 0 ? $"Already in {Names(already)}" : null,
+                // Said rather than a quiet "nothing to change" (#390).
+                notFound > 0 ? (Songs.Count == 1 ? "It couldn't be found to add" : $"{Format.Count(notFound, "song", "songs")} couldn't be found to add") : null,
             }.OfType<string>());
             Notices.Show(new Notice($"playlists:{Guid.NewGuid()}", NoticeKind.Action, Name, said.Length > 0 ? said : "Nothing to change",
                 only is { } one ? $"playlists/{one}" : "playlists", "playlist", only is null ? Art : _playlists!.FirstOrDefault(p => p.Id == only)?.Covers.FirstOrDefault() ?? Art), always: true);
