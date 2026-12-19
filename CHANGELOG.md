@@ -6,8 +6,8 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ### Fixed
 
-- Songs fetched into the library come with their lyrics, when Fetch lyrics is on, rather than waiting for the next
-  scan or the lyrics schedule (#391).
+- Songs fetched into the library come with their lyrics, when **Find lyrics for new songs** is on (it was called
+  Find lyrics after each scan), rather than waiting for the next scan or the lyrics schedule (#391).
 
 ## [2.0.9] - 2026-12-18
 

@@ -241,7 +241,7 @@ only into that song's files, so the rest of the album keeps the album's cover. C
 
 ## Lyrics
 
-After each scan, Melodex looks for lyrics for every song you have that has none, through the lyrics plugins (LRCLIB
+After each scan, and when a fetch brings songs in, Melodex looks for lyrics for every song you have that has none, through the lyrics plugins (LRCLIB
 out of the box). Each song's page says whether it has synced lyrics (each line with when it's sung, so the player can
 follow along), plain lyrics, or none, and where they're read from: an `.lrc` file beside the song, or its lyrics tag.
 Below that the lyrics are shown line by line, with when each is sung, in a box that scrolls past nine or so. With the
@@ -258,7 +258,7 @@ Below that the lyrics are shown line by line, with when each is sung, in a box t
 
 Whatever you save is written where the settings below say, replacing what was there.
 
-Set it up under **Settings → Library → Lyrics**: whether scans look for lyrics, and where they go.
+Set it up under **Settings → Library → Lyrics**: whether new songs get their lyrics looked for (**Find lyrics for new songs**), and where they go.
 
 - **Beside each song** (the default): an `.lrc` file with the song's name. Navidrome and most players read these, and
   the music files aren't changed.
