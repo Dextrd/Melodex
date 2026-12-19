@@ -17,7 +17,7 @@
 <LibraryTabs Current="listen-now" />
 
 <div class="toolbar">
-    <button class="primary" disabled="@(Shown.Count == 0)" @onclick="() => PlayAsync(Shown, 0)">Play all</button>
+    <button class="primary" disabled="@(Shown.Count == 0)" @onclick="() => PlayAsync(Shown, null)">Play all</button>
     <input class="filter" type="search" placeholder="Filter by song, album or artist" aria-label="Filter" @bind="_filter" @bind:event="oninput" />
     <SortMenu Options="SortOptions" Value="@_sort" Descending="_descending" DirectionHint="@DirectionHint"
               OnChange="@(key => SortAsync(key, key == "newest"))" OnReverse="() => SortAsync(_sort, !_descending)" />
@@ -73,7 +73,7 @@ else
                         <td class="num muted hide-narrow">@Format.Duration(group.Items.Sum(i => i.DurationSeconds ?? 0))</td>
                         <td class="muted small hide-narrow">@Left(group.Items.Min(i => i.ExpiresAt))</td>
                         <td class="num actions">
-                            <IconButton Icon="listen" Requires="@UserPermissions.Listen" Title="Play its songs, in order" OnClick="() => PlayAsync(group.Items, 0)" />@* no space: buttons line up from row to row *@<ItemMenu What="album" Name="@(first.AlbumTitle ?? "")" Entries="group.Items.Select(PlayerEntry.Listening).ToList()"
+                            <IconButton Icon="listen" Requires="@UserPermissions.Listen" Title="Play its songs, in order" OnClick="() => PlayAsync(group.Items, null)" />@* no space: buttons line up from row to row *@<ItemMenu What="album" Name="@(first.AlbumTitle ?? "")" Entries="group.Items.Select(PlayerEntry.Listening).ToList()"
                                       AlbumHref="@($"albums/{albumId}")" ArtistHref="@(first.ArtistId is { } a ? $"artists/{a}" : null)"
                                       OnAddToLibrary="@(Addable(group.Items).Count > 0 ? EventCallback.Factory.Create(this, () => EachAsync(Addable(group.Items), i => Api.AddListeningAsync(i.Id))) : default)"
                                       OnDelete="@EventCallback.Factory.Create(this, () => EachAsync(group.Items, i => Api.DiscardListeningAsync(i.Id)))" />
@@ -253,8 +253,9 @@ else
 
     private void Redraw() => InvokeAsync(StateHasChanged);
 
-    private Task PlayAsync(List<ListenNowInfo> items, int start) =>
-        Player.PlayAsync(items.Select(PlayerEntry.Listening).ToList(), Math.Max(start, 0));
+    // From the song picked, or from the top (null).
+    private Task PlayAsync(List<ListenNowInfo> items, int? start) =>
+        Player.PlayAsync(items.Select(PlayerEntry.Listening).ToList(), start is { } at ? Math.Max(at, 0) : null);
 
     // Every copy of the song, so one fetched more than once goes with it.
     private async Task EachAsync(List<ListenNowInfo> items, Func<ListenNowInfo, Task> action)
