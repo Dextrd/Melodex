@@ -1,0 +1,54 @@
+@implements IDisposable
+@inject AuthState Auth
+@inject RequestTracker Tracker
+@inject Notices Notices
+
+@*
+    Getting it into the library, as one of a page head's small buttons (#335), where its order puts it after others.
+    While it's being fetched it isn't there: the spinner in the play button's place says how it's going (FetchButton).
+*@
+@if (Auth.May(UserPermissions.Request) && Tracker.Find(Kind, Id) is not { Active: true })
+{
+    <IconButton Icon="@Icon" Large="true" Class="@Class" Title="@(ScanStatus.Reading ? FetchButton.WaitHint : Hint ?? Label)"
+                Disabled="@(_busy || ScanStatus.Reading)" OnClick="GetAsync" />
+}
+
+@code {
+    [Parameter, EditorRequired] public RequestKind Kind { get; set; }
+    [Parameter, EditorRequired] public Guid Id { get; set; }
+    [Parameter] public Guid? EditionId { get; set; }
+    [Parameter] public string Label { get; set; } = "Get";
+    [Parameter] public string? Hint { get; set; }
+    [Parameter] public string Icon { get; set; } = "get";
+    [Parameter] public string? Class { get; set; }
+
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Tracker.Changed += Redraw;
+        ScanStatus.ReadingChanged += Redraw;
+        await Tracker.EnsureLoadedAsync();
+    }
+
+    private void Redraw() => InvokeAsync(StateHasChanged);
+
+    private async Task GetAsync()
+    {
+        _busy = true;
+        try
+        {
+            await HeadMenu.AskAsync(Tracker, Notices, (Kind, Id, EditionId));
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    public void Dispose()
+    {
+        Tracker.Changed -= Redraw;
+        ScanStatus.ReadingChanged -= Redraw;
+    }
+}

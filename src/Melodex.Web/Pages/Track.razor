@@ -29,9 +29,9 @@ else if (_track is null && _glimpse is { } glimpse)
             </div>
             <fieldset class="row album-actions fold-bar" disabled style="margin-top: .5rem;">
                 <IconButton Icon="@(glimpse.Owned ? "play" : "listen")" Requires="@UserPermissions.Listen" Primary="@glimpse.Owned" Large="true" Label="@(glimpse.Owned ? "Play" : "Listen now")" Title="Play it" />
-                <IconButton Icon="@(glimpse.Owned ? "playlist" : "get")" Large="true" Class="fold-2" Title="@(glimpse.Owned ? "Add to a playlist" : "Get track")" />
-                <IconButton Icon="@(glimpse.Owned ? "star" : "radio")" Large="true" Class="fold-3" Title="@(glimpse.Owned ? "Star" : "Start radio")" />
-                <IconButton Icon="queue" Requires="@UserPermissions.Listen" Large="true" Class="fold-1" Title="Add to the queue" />
+                <IconButton Icon="queue" Requires="@UserPermissions.Listen" Large="true" Class="fold-3" Title="Add to the queue" />
+                <IconButton Icon="@(glimpse.Owned ? "star" : "get")" Large="true" Class="fold-2" Title="@(glimpse.Owned ? "Star" : "Get track")" />
+                <IconButton Icon="@(glimpse.Owned ? "playlist" : "radio")" Large="true" Class="fold-1" Title="@(glimpse.Owned ? "Add to a playlist" : "Start radio")" />
                 <IconButton Icon="more" Large="true" Title="More" />
             </fieldset>
         </div>
@@ -75,13 +75,18 @@ else
                 <ProviderIds Ids="track.Ids" Entity="recording" />
             </div>
             @*
-                Play it, then three small buttons and the rest in a menu, with its rating on the right (#251). As the row
-                narrows, adding to the queue goes into the menu first, then the first small button, then the second.
+                Play it, then three small buttons and the rest in a menu, with its rating on the right (#251, #335). As the
+                row narrows, the last small button goes into the menu first, then the one before it.
             *@
             @{
                 var listening = !owned && !track.Ignored;
-                Func<bool, Task>? queue = owned ? next => Player.AddAsync([Entry(track)], next)
+                Func<bool, Task>? onQueue = owned ? next => Player.AddAsync([Entry(track)], next)
                     : listening && Wishlist.CanFetch ? next => Player.QueueListenAsync(track.Id, next, edition?.EditionId) : null;
+                var listen = Auth.May(UserPermissions.Listen);
+                // A song ignored has its radio as its one thing to do, in the play button's place.
+                var slots = HeadMenu.Slots(onQueue is not null && listen, owned && Auth.May(UserPermissions.Read), listening && Auth.May(UserPermissions.Request),
+                    owned && listen, (owned || listening) && listen);
+                var (queue, star, get, playlist, radio) = (slots[0], slots[1], slots[2], slots[3], slots[4]);
             }
             <div class="row album-actions fold-bar" style="margin-top: .5rem;">
                 @if (owned)
@@ -90,46 +95,53 @@ else
                     <RequestSpinner Kind="RequestKind.Track" Id="track.Id" Large="true">
                         <IconButton Icon="play" Requires="@UserPermissions.Listen" Primary="true" Large="true" Label="Play" Title="Play it" OnClick="() => Player.PlayAsync([Entry(track)])" />
                     </RequestSpinner>
-                    <IconButton Icon="playlist" Requires="@UserPermissions.Listen" Large="true" Class="fold-2" Title="Add to a playlist" OnClick="() => _adding = (track.Title, [new PlaylistItem(track.Id)])" />
-                    <StarButton Kind="MarkKind.Song" Id="track.Id" Large="true" Class="fold-3" />
                 }
                 else if (listening)
                 {
-                    <FetchButton Kind="RequestKind.Track" Id="track.Id" EditionId="edition?.EditionId" Large="true" IconOnly="true" ButtonClass="fold-2" Label="Get track" Hint="Get it into your library">
+                    <FetchButton Kind="RequestKind.Track" Id="track.Id" EditionId="edition?.EditionId" Large="true" Button="false">
                         <WishButton Kind="RequestKind.Track" Id="track.Id" EditionId="edition?.EditionId" Large="true" Labelled="true">
                             <IconButton Icon="listen" Requires="@UserPermissions.Listen" Primary="true" Large="true" Label="Listen now" Title="Fetch it to play now, without adding it to your library"
                                         OnClick="() => Player.ListenAsync(track.Id, edition?.EditionId)" />
                         </WishButton>
                     </FetchButton>
                 }
-                @if (!owned)
+                else
                 {
-                    @* Beside getting it; for a song ignored, the one thing to do. *@
-                    <IconButton Icon="radio" Requires="@UserPermissions.Listen" Large="true" Primary="!listening" Class="@(listening ? "fold-3" : "")" Label="@(listening ? null : "Start radio")"
+                    <IconButton Icon="radio" Requires="@UserPermissions.Listen" Large="true" Primary="true" Label="Start radio"
                                 Title="Start radio: play it, then songs like it, without end" OnClick="() => Player.StartRadioAsync(track.Id)" />
                 }
-                @if (queue is not null)
+                @if (HeadMenu.IsButton(queue))
                 {
-                    <QueueButton Large="true" Left="true" Class="fold-1" Title="Add to the queue: play next, or play last" OnQueue="queue" />
+                    <QueueButton Large="true" Left="true" Class="@HeadMenu.Folds(queue)" Title="Add to the queue: play next, or play last" OnQueue="onQueue" />
+                }
+                @if (HeadMenu.IsButton(star))
+                {
+                    <StarButton Kind="MarkKind.Song" Id="track.Id" Large="true" Class="@HeadMenu.Folds(star)" />
+                }
+                @if (HeadMenu.IsButton(get))
+                {
+                    <GetButton Kind="RequestKind.Track" Id="track.Id" EditionId="edition?.EditionId" Class="@HeadMenu.Folds(get)" Label="Get track" Hint="Get it into your library" />
+                }
+                @if (HeadMenu.IsButton(playlist))
+                {
+                    <IconButton Icon="playlist" Large="true" Class="@HeadMenu.Folds(playlist)" Title="Add to a playlist" OnClick="() => _adding = (track.Title, [new PlaylistItem(track.Id)])" />
+                }
+                @if (HeadMenu.IsButton(radio))
+                {
+                    <IconButton Icon="radio" Large="true" Class="@HeadMenu.Folds(radio)" Title="Start radio: play it, then songs like it, without end" OnClick="() => Player.StartRadioAsync(track.Id)" />
                 }
                 <HeadMenu Large="true" Title="@($"More for {track.Title}")" Ids="track.Ids" Entity="recording"
-                          Get="@(listening ? (RequestKind.Track, track.Id, edition?.EditionId) : null)" GetLabel="Get track" GetFold="2"
-                          Star="@(owned ? (MarkKind.Song, track.Id) : null)" StarFold="3"
-                          OnQueue="queue" QueueFold="1"
-                          From="@HeadMenu.FirstStep(listening && Auth.May(UserPermissions.Request) ? 2 : null,
-                                                    owned && Auth.May(UserPermissions.Read) ? 3 : null,
-                                                    queue is not null && Auth.May(UserPermissions.Listen) ? 1 : null,
-                                                    owned && Auth.May(UserPermissions.Listen) ? 0 : listening && Auth.May(UserPermissions.Listen) ? 3 : null)">
-                    @if (Auth.May(UserPermissions.Listen))
+                          OnQueue="@(queue is null ? null : onQueue)" QueueFold="@(queue ?? 0)"
+                          Star="@(star is null ? null : (MarkKind.Song, track.Id))" StarFold="@(star ?? 0)"
+                          Get="@(get is null ? null : (RequestKind.Track, track.Id, edition?.EditionId))" GetLabel="Get track" GetFold="@(get ?? 0)"
+                          From="@HeadMenu.FirstStep(slots)">
+                    @if (playlist is not null)
                     {
-                        @if (owned || listening)
-                        {
-                            <button type="button" role="menuitem" class="@HeadMenu.Fold(listening ? 3 : 0)" @onclick="() => Player.StartRadioAsync(track.Id)"><Icon Name="radio" />Start radio</button>
-                        }
-                        @if (owned)
-                        {
-                            <button type="button" role="menuitem" class="unfold-2" @onclick="() => _adding = (track.Title, [new PlaylistItem(track.Id)])"><Icon Name="playlist" />Add to a playlist…</button>
-                        }
+                        <button type="button" role="menuitem" class="@HeadMenu.Fold(playlist)" @onclick="() => _adding = (track.Title, [new PlaylistItem(track.Id)])"><Icon Name="playlist" />Add to a playlist…</button>
+                    }
+                    @if (radio is not null)
+                    {
+                        <button type="button" role="menuitem" class="@HeadMenu.Fold(radio)" @onclick="() => Player.StartRadioAsync(track.Id)"><Icon Name="radio" />Start radio</button>
                     }
                 </HeadMenu>
                 @if (owned)

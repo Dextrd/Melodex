@@ -4,6 +4,8 @@
 @inject MelodexClient Api
 @inject Preferences Prefs
 @inject NavSections Sections
+@inject Player Player
+@inject AuthState Auth
 
 <PageTitle>@(_artist?.Name ?? "Artist") · Melodex</PageTitle>
 
@@ -26,12 +28,59 @@ else
                 <span>@Format.Count(_artist.Albums.Count, "album", "albums")</span>
                 <span class="badge neutral" title="No catalogue knows them: they're shown as their files' tags say">Your own files</span>
             </div>
-            <div class="row album-actions" style="margin-top: .5rem;">
-                <StarButton Kind="MarkKind.Artist" Id="_artist.Id" Labelled="true" />
+            @{
+                // Play them, then three small buttons and the rest in a menu, as every page head has (#335).
+                var listen = Auth.May(UserPermissions.Listen) && _artist.Albums.Count > 0;
+                var slots = HeadMenu.Slots(listen, listen, Auth.May(UserPermissions.Read), false, listen, false);
+                var (shuffle, queue, star, playlist) = (slots[0], slots[1], slots[2], slots[4]);
+            }
+            <div class="row album-actions fold-bar" style="margin-top: .5rem;">
+                <IconButton Icon="play" Requires="@UserPermissions.Listen" Primary="true" Large="true" Label="Play" Title="Play their albums, one after another"
+                            Disabled="@(_artist.Albums.Count == 0)" OnClick="PlayAsync" />
+                @if (HeadMenu.IsButton(shuffle))
+                {
+                    <IconButton Icon="shuffle" Large="true" Class="@HeadMenu.Folds(shuffle)" Title="Shuffle: play their albums, all in a random order" OnClick="ShuffleAsync" />
+                }
+                @if (HeadMenu.IsButton(queue))
+                {
+                    <QueueButton Large="true" Left="true" Class="@HeadMenu.Folds(queue)" Title="Add to the queue, to play next or last: their albums, in order" OnQueue="QueueAsync" />
+                }
+                @if (HeadMenu.IsButton(star))
+                {
+                    <StarButton Kind="MarkKind.Artist" Id="_artist.Id" Large="true" Class="@HeadMenu.Folds(star)" />
+                }
+                @if (HeadMenu.IsButton(playlist))
+                {
+                    <IconButton Icon="playlist" Large="true" Class="@HeadMenu.Folds(playlist)" Title="Add their songs to a playlist" OnClick="AddToPlaylistAsync" />
+                }
+                <HeadMenu Large="true" Title="@($"More for {_artist.Name}")"
+                          OnQueue="@(queue is null ? null : QueueAsync)" QueueFold="@(queue ?? 0)"
+                          Star="@(star is null ? null : (MarkKind.Artist, _artist.Id))" StarFold="@(star ?? 0)"
+                          From="@HeadMenu.FirstStep(slots)">
+                    <Before>
+                        @if (shuffle is not null)
+                        {
+                            <button type="button" role="menuitem" class="@HeadMenu.Fold(shuffle)" @onclick="ShuffleAsync"><Icon Name="shuffle" />Shuffle</button>
+                        }
+                    </Before>
+                    <ChildContent>
+                        @if (playlist is not null)
+                        {
+                            <button type="button" role="menuitem" class="@HeadMenu.Fold(playlist)" @onclick="AddToPlaylistAsync"><Icon Name="playlist" />Add to a playlist…</button>
+                        }
+                    </ChildContent>
+                </HeadMenu>
+                <span class="spacer"></span>
+                <RatingStars Kind="MarkKind.Artist" Id="_artist.Id" />
             </div>
         </div>
     </div>
     <AlbumTable Albums="_artist.Albums" />
+}
+
+@if (_adding is { } adding)
+{
+    <AddToPlaylistDialog Name="@adding.Name" Songs="adding.Songs" Art="@_artist?.ImageUrl" OnClose="() => _adding = null" />
 }
 
 @code {
@@ -39,6 +88,25 @@ else
 
     private LocalArtistDetail? _artist;
     private bool _notFound;
+    private (string Name, IReadOnlyList<PlaylistItem> Songs)? _adding;
+
+    // Their albums' songs, album by album, in the order they're listed (#335).
+    private async Task<List<LocalAlbumDetail>> AlbumsAsync() =>
+        (await Task.WhenAll(_artist!.Albums.Select(a => Api.GetLocalAlbumAsync(a.Id)))).OfType<LocalAlbumDetail>().ToList();
+
+    private async Task<List<PlayerEntry>> EntriesAsync() =>
+        (await AlbumsAsync()).SelectMany(own => own.Tracks.Select(t => PlayerEntry.Owned(t, own))).ToList();
+
+    private PlaySource From => new(PlaySourceKind.Artist, _artist!.Id, _artist.Name);
+
+    private async Task PlayAsync() => await Player.PlayAsync(await EntriesAsync(), from: From);
+
+    private async Task ShuffleAsync() => await Player.PlayShuffledAsync(await EntriesAsync(), From);
+
+    private async Task QueueAsync(bool next) => await Player.AddAsync(await EntriesAsync(), next, From);
+
+    private async Task AddToPlaylistAsync() =>
+        _adding = (_artist!.Name, (await AlbumsAsync()).SelectMany(own => own.Tracks).Select(t => new PlaylistItem(FileId: t.FileId)).ToList());
 
     protected override async Task OnParametersSetAsync()
     {

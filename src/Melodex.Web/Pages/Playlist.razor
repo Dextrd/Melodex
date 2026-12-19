@@ -47,25 +47,58 @@ else
                         break;
                 }
             </div>
-            <div class="row album-actions" style="margin-top: .5rem;">
+            @{
+                // Play it, then three small buttons and the rest in a menu, as every page head has (#335).
+                var listen = Auth.May(UserPermissions.Listen) && !none;
+                var slots = HeadMenu.Slots(listen, listen, false, awaiting.Count > 0 && Auth.May(UserPermissions.Request), false, listen);
+                var (shuffle, queue, get, radio) = (slots[0], slots[1], slots[3], slots[5]);
+                var getLabel = $"Get {awaiting.Count}";
+                var getHint = $"Get the {Format.Count(awaiting.Count, "song", "songs")} you don't have into your library; each fills its place as it arrives";
+            }
+            <div class="row album-actions fold-bar" style="margin-top: .5rem;">
                 <IconButton Icon="play" Requires="@UserPermissions.Listen" Primary="true" Large="true" Label="Play" Title="Play the playlist" Disabled="none"
                             OnClick="() => PlayAllAsync(shuffle: false)" />
-                <IconButton Icon="shuffle" Requires="@UserPermissions.Listen" Large="true" Title="Shuffle: play in a random order" Disabled="none"
-                            OnClick="() => PlayAllAsync(shuffle: true)" />
-                <QueueButton Large="true" Left="true" Title="Add to the queue: play next, or play last" Disabled="none"
-                            OnQueue="QueueAsync" />
-                <IconButton Icon="radio" Requires="@UserPermissions.Listen" Large="true" Title="Start radio: play songs like the playlist's, without end"
-                            Disabled="none" OnClick="() => Player.StartRadioAsync(summary.Id)" />
-                @if (awaiting.Count > 0 && Auth.May(UserPermissions.Request))
+                @if (HeadMenu.IsButton(shuffle))
                 {
-                    <IconButton Icon="get" Large="true" Label="@($"Get {awaiting.Count}")" Disabled="_busy"
-                                Title="@($"Get the {Format.Count(awaiting.Count, "song", "songs")} you don't have into your library; each fills its place as it arrives")"
-                                OnClick="GetAwaitingAsync" />
+                    <IconButton Icon="shuffle" Large="true" Class="@HeadMenu.Folds(shuffle)" Title="Shuffle: play in a random order" OnClick="() => PlayAllAsync(shuffle: true)" />
                 }
-                <IconButton Icon="rename" Large="true" Label="Edit" Title="Rename it, move it to another folder, change its comment, or choose where songs you add go" OnClick="StartRename" />
-                <IconButton Icon="export" Large="true" Title="Export it, as an M3U8 playlist or a CSV" OnClick="@(() => Nav.NavigateTo($"tools/export?playlist={Id}"))" />
-                <PlaylistMenu Large="true" Pinned="summary.Pinned" OnPin="PinAsync" OnEdit="StartRename" OnPicture="() => _choosingCover = true"
-                              OnRemove="() => _deleting = true" RemoveLabel="Delete the playlist…" />
+                @if (HeadMenu.IsButton(queue))
+                {
+                    <QueueButton Large="true" Left="true" Class="@HeadMenu.Folds(queue)" Title="Add to the queue: play next, or play last" OnQueue="QueueAsync" />
+                }
+                @if (HeadMenu.IsButton(get))
+                {
+                    <IconButton Icon="get" Large="true" Class="@HeadMenu.Folds(get)" Disabled="_busy" Title="@getHint" OnClick="GetAwaitingAsync" />
+                }
+                @if (HeadMenu.IsButton(radio))
+                {
+                    <IconButton Icon="radio" Large="true" Class="@HeadMenu.Folds(radio)" Title="Start radio: play songs like the playlist's, without end" OnClick="() => Player.StartRadioAsync(summary.Id)" />
+                }
+                <HeadMenu Large="true" Title="More for this playlist"
+                          OnQueue="@(queue is null ? null : QueueAsync)" QueueFold="@(queue ?? 0)">
+                    <Before>
+                        @if (shuffle is not null)
+                        {
+                            <button type="button" role="menuitem" class="@HeadMenu.Fold(shuffle)" @onclick="() => PlayAllAsync(shuffle: true)"><Icon Name="shuffle" />Shuffle</button>
+                        }
+                    </Before>
+                    <ChildContent>
+                        @if (get is not null)
+                        {
+                            <button type="button" role="menuitem" class="@HeadMenu.Fold(get)" title="@getHint" disabled="@_busy" @onclick="GetAwaitingAsync"><Icon Name="get" />@getLabel</button>
+                        }
+                        @if (radio is not null)
+                        {
+                            <button type="button" role="menuitem" class="@HeadMenu.Fold(radio)" @onclick="() => Player.StartRadioAsync(summary.Id)"><Icon Name="radio" />Start radio</button>
+                        }
+                        <button type="button" role="menuitem" @onclick="PinAsync"><Icon Name="pin" />@(summary.Pinned ? "Unpin" : "Pin, to show it first")</button>
+                        <button type="button" role="menuitem" title="Rename it, move it to another folder, change its comment, or choose where songs you add go" @onclick="StartRename"><Icon Name="rename" />Edit…</button>
+                        <button type="button" role="menuitem" @onclick="() => _choosingCover = true"><Icon Name="image" />Change its picture…</button>
+                        <button type="button" role="menuitem" title="Export it, as an M3U8 playlist or a CSV" @onclick="@(() => Nav.NavigateTo($"tools/export?playlist={Id}"))"><Icon Name="export" />Export…</button>
+                        <hr />
+                        <button type="button" role="menuitem" class="menu-danger menu-red" @onclick="() => _deleting = true"><Icon Name="remove" />Delete the playlist…</button>
+                    </ChildContent>
+                </HeadMenu>
             </div>
         </div>
     </div>
@@ -365,7 +398,10 @@ else
     {
         if (Partial)
             await CurrentAsync();
-        await Player.PlayAsync(shuffle ? _playable.OrderBy(_ => Random.Shared.Next()).ToList() : _playable, from: From);
+        if (shuffle)
+            await Player.PlayShuffledAsync(_playable, From);
+        else
+            await Player.PlayAsync(_playable, from: From);
     }
 
     private async Task QueueAsync(bool next)

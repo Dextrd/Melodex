@@ -167,10 +167,14 @@ next**, straight after the song playing, or at the end. Songs you don't have are
 **Play** on an artist's page plays the releases it shows, in the page's order: with **Owned** chosen, only the songs you
 have; otherwise the rest too, fetched to listen to.
 
-The top of an album's, artist's or song's page has one big button, **Play** (or **Listen now**, for one you don't have),
-then three small ones that say what they do when you point at them: getting it while some is missing (or adding it to a
-playlist, or its radio), its star, and adding it to the queue. Everything else is in **⋯**, and its rating is on the
-right. As the page narrows, the small buttons move into **⋯** one by one: the queue first, then the star last. A song's
+The top of every page you can play from (an album, artist, song, mix or playlist, or your own files') has one big
+button, **Play** (or **Listen now**, for one you don't have), then three small ones that say what they do when you point
+at them. Everything else is in **⋯**, and its rating is on the right. The small ones are the first three of these the
+page has, and the menu holds the rest in the same order: **Shuffle**, adding it to the queue, its star, getting it
+while some is missing, adding it to a playlist, and its radio, then what's the page's own, such as formatting it. So an
+album you have shows shuffle, the queue and its star; a song you don't, the queue, getting it and its radio. As the page
+narrows, the small buttons move into **⋯** one by one, the last first. **Shuffle** plays it all in a random order and
+turns the player's shuffle on, so turning it off puts the queue back in order. A song's
 **Lyrics** and **File** sections put all their buttons into a **⋯** of their own when they don't fit beside the title
 with their names.
 

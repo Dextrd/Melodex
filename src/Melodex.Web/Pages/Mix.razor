@@ -38,27 +38,77 @@ else
                 <span>@Format.Count(mix.Songs, "song", "songs")</span>
                 @if (mix.Artists.Count > 0) { <span>@string.Join(", ", mix.Artists)</span> }
             </div>
-            <div class="row album-actions" style="margin-top: .5rem;">
+            @{
+                // Play it, then three small buttons and the rest in a menu, as every page head has (#335).
+                var listen = Auth.May(UserPermissions.Listen);
+                var slots = HeadMenu.Slots(listen, listen, false, false, listen, listen);
+                var (shuffle, queue, playlist, radio) = (slots[0], slots[1], slots[4], slots[5]);
+            }
+            <div class="row album-actions fold-bar" style="margin-top: .5rem;">
                 <IconButton Icon="play" Requires="@UserPermissions.Listen" Primary="true" Large="true" Label="Play" Title="Play it from the start"
                             OnClick="() => Player.PlayMixAsync(detail)" />
-                @if (mix.Kept is { } kept)
+                @if (HeadMenu.IsButton(shuffle))
                 {
-                    <IconButton Icon="playlist" Requires="@UserPermissions.Listen" Large="true" Label="Kept" On="true"
-                                Title="@($"Kept as {kept.Name}: click to delete that playlist")" Disabled="_keeping" OnClick="() => _unkeeping = kept" />
+                    <IconButton Icon="shuffle" Large="true" Class="@HeadMenu.Folds(shuffle)" Title="Shuffle: play it in a random order" OnClick="() => Player.ShuffleMixAsync(detail)" />
                 }
-                else
+                @if (HeadMenu.IsButton(queue))
                 {
-                    <IconButton Icon="playlist" Requires="@UserPermissions.Listen" Large="true" Label="Keep" Title="Keep it as it is today, as a playlist of yours"
-                                Disabled="_keeping" OnClick="KeepAsync" />
+                    <QueueButton Large="true" Left="true" Class="@HeadMenu.Folds(queue)" Title="Add to the queue: play next, or play last" OnQueue="next => Player.QueueMixAsync(detail, next)" />
                 }
-                <IconButton Icon="radio" Requires="@UserPermissions.Listen" Large="true" Title="Start radio: songs like the mix's, without end"
-                            OnClick="() => Player.StartRadioAsync(mix.Id)" />
+                @if (HeadMenu.IsButton(playlist))
+                {
+                    <IconButton Icon="playlist" Large="true" Class="@HeadMenu.Folds(playlist)" Title="Add its songs to a playlist" OnClick="() => AddToPlaylist(detail)" />
+                }
+                @if (HeadMenu.IsButton(radio))
+                {
+                    <IconButton Icon="radio" Large="true" Class="@HeadMenu.Folds(radio)" Title="Start radio: songs like the mix's, without end" OnClick="() => Player.StartRadioAsync(mix.Id)" />
+                }
+                <HeadMenu Large="true" Title="@($"More for {mix.Name}")"
+                          OnQueue="@(queue is null ? null : next => Player.QueueMixAsync(detail, next))" QueueFold="@(queue ?? 0)"
+                          From="@HeadMenu.FirstStep([.. slots, listen ? 0 : null])">
+                    <Before>
+                        @if (shuffle is not null)
+                        {
+                            <button type="button" role="menuitem" class="@HeadMenu.Fold(shuffle)" @onclick="() => Player.ShuffleMixAsync(detail)"><Icon Name="shuffle" />Shuffle</button>
+                        }
+                    </Before>
+                    <ChildContent>
+                        @if (playlist is not null)
+                        {
+                            <button type="button" role="menuitem" class="@HeadMenu.Fold(playlist)" @onclick="() => AddToPlaylist(detail)"><Icon Name="playlist" />Add to a playlist…</button>
+                        }
+                        @if (radio is not null)
+                        {
+                            <button type="button" role="menuitem" class="@HeadMenu.Fold(radio)" @onclick="() => Player.StartRadioAsync(mix.Id)"><Icon Name="radio" />Start radio</button>
+                        }
+                        @if (listen)
+                        {
+                            @if (mix.Kept is { } kept)
+                            {
+                                <button type="button" role="menuitem" title="@($"Kept as {kept.Name}: delete that playlist")" disabled="@_keeping" @onclick="() => _unkeeping = kept"><Icon Name="remove" />Delete the playlist it's kept as…</button>
+                            }
+                            else
+                            {
+                                <button type="button" role="menuitem" title="Keep it as it is today, as a playlist of yours" disabled="@_keeping" @onclick="KeepAsync"><Icon Name="pin" />Keep as playlist</button>
+                            }
+                        }
+                    </ChildContent>
+                </HeadMenu>
             </div>
+            @if (mix.Kept is { } keptAs)
+            {
+                <div class="muted small">Kept as <a href="playlists/@keptAs.PlaylistId">@keptAs.Name</a>.</div>
+            }
             @if (_error is not null) { <div class="error small">@_error</div> }
         </div>
     </div>
 
     <SongList Songs="detail.Songs" PlayFrom="at => Player.PlayMixAsync(detail, at)" />
+}
+
+@if (_adding is { } adding)
+{
+    <AddToPlaylistDialog Name="@adding.Name" Songs="adding.Songs" OnClose="() => _adding = null" />
 }
 
 @if (_unkeeping is { } unkeeping)
@@ -122,6 +172,10 @@ else
 
     // The playlist it was kept as, while asking whether to delete it.
     private KeptMix? _unkeeping;
+    private (string Name, IReadOnlyList<PlaylistItem> Songs)? _adding;
+
+    // Its songs as they are today; those you don't have wait on the playlist until they're in your library.
+    private void AddToPlaylist(MixDetail detail) => _adding = (detail.Mix.Name, detail.Songs.Select(s => new PlaylistItem(s.TrackId)).ToList());
 
     protected override async Task OnParametersSetAsync()
     {

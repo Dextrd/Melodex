@@ -6,8 +6,9 @@
 @*
     The "more" button at the end of a row of buttons, such as a page head's (#251): everything the row has no room for.
     Its items are the page's own; the ones standing in for buttons that fold away as the row narrows are marked
-    .unfold-1 and so on, and show only once those buttons have gone (fold.js). Getting it, starring it and adding it to
-    the queue are here already, for the buttons most rows have. On a phone, it also has where the page's facts are from,
+    .unfold-1 and so on, and show only once those buttons have gone (fold.js). Adding it to the queue, starring it and
+    getting it are here already, for the buttons most rows have, in the order every row's actions go in (#335, Slots):
+    play, shuffle, the queue, star, get, add to a playlist, radio, then the page's own. On a phone, it also has where the page's facts are from,
     which have no room in its head.
 *@
 @if (From is not null || Ids is { Count: > 0 })
@@ -19,11 +20,11 @@
         <div class="menu-backdrop" @onclick="() => _open = false"></div>
         @* Any choice closes it, as it does what it says. *@
         <div class="menu right" role="menu" @onclick="() => _open = false" @onkeydown="Key">
-            @if (Get is { } get && Auth.May(UserPermissions.Request) && Tracker.Find(get.Kind, get.Id) is not { Active: true })
+            @Before
+            @if (OnQueue is { } queue && Auth.May(UserPermissions.Listen))
             {
-                <button type="button" role="menuitem" class="@Fold(GetFold)" disabled="@(_busy || ScanStatus.Reading)" @onclick="() => GetAsync(get)">
-                    <Icon Name="@GetIcon" />@GetLabel
-                </button>
+                <button type="button" role="menuitem" class="@Fold(QueueFold)" @onclick="() => queue(true)"><Icon Name="play-next" />Play next</button>
+                <button type="button" role="menuitem" class="@Fold(QueueFold)" @onclick="() => queue(false)"><Icon Name="play-last" />Play last</button>
             }
             @if (Star is { } star && Auth.May(UserPermissions.Read))
             {
@@ -32,10 +33,11 @@
                     <Icon Name="@(starred ? "starred" : "star")" />@(starred ? "Take the star off" : "Star")
                 </button>
             }
-            @if (OnQueue is { } queue && Auth.May(UserPermissions.Listen))
+            @if (Get is { } get && Auth.May(UserPermissions.Request) && Tracker.Find(get.Kind, get.Id) is not { Active: true })
             {
-                <button type="button" role="menuitem" class="@Fold(QueueFold)" @onclick="() => queue(true)"><Icon Name="play-next" />Play next</button>
-                <button type="button" role="menuitem" class="@Fold(QueueFold)" @onclick="() => queue(false)"><Icon Name="play-last" />Play last</button>
+                <button type="button" role="menuitem" class="@Fold(GetFold)" disabled="@(_busy || ScanStatus.Reading)" @onclick="() => GetAsync(get)">
+                    <Icon Name="@GetIcon" />@GetLabel
+                </button>
             }
             @ChildContent
             @if (Ids is { Count: > 0 })
@@ -66,7 +68,10 @@
 
     [Parameter] public string? Class { get; set; }
 
-    /// <summary>The page's own items.</summary>
+    /// <summary>The page's own items that come before the queue's: shuffling it.</summary>
+    [Parameter] public RenderFragment? Before { get; set; }
+
+    /// <summary>The page's own items, after getting it: adding it to a playlist, its radio, then the rest.</summary>
     [Parameter] public RenderFragment? ChildContent { get; set; }
 
     /// <summary>What to fetch into the library, while it isn't being fetched already.</summary>
@@ -110,10 +115,33 @@
     /// </summary>
     public static int? FirstStep(params int?[] items) => items.OfType<int>().DefaultIfEmpty(-1).Min() is var least and >= 0 ? least : null;
 
+    /// <summary>
+    /// Where a row's actions go, given which it has, in the order every row's go in after its play button (#335):
+    /// shuffle, the queue, star, get, add to a playlist, radio. The first three it has are icon buttons, and fold into
+    /// the menu as the row narrows, the last of them first: each is the step that folds it away, and shows its stand-in
+    /// in the menu. The rest are always in the menu (0), and those it doesn't have are null.
+    /// </summary>
+    public static int?[] Slots(params bool[] has)
+    {
+        var steps = new int?[has.Length];
+        var shown = 0;
+        for (var i = 0; i < has.Length; i++)
+            if (has[i])
+                steps[i] = shown < 3 ? 3 - shown++ : 0;
+        return steps;
+    }
+
+    /// <summary>Whether an action that has a step from <see cref="Slots"/> is a button in the row.</summary>
+    public static bool IsButton(int? step) => step is > 0;
+
+    /// <summary>The class for a button in the row, by the step that folds it away.</summary>
+    public static string Folds(int? step) => step is > 0 ? $"fold-{step}" : "";
+
+    /// <summary>The class for an item in the menu, by its step from <see cref="Slots"/>: shown once its button folds, or always.</summary>
+    public static string Fold(int? step) => step is > 0 ? $"unfold-{step}" : "";
+
     private bool _open, _busy, _sources;
 
-    /// <summary>The class for an item standing in for a button, by the step that folds the button away.</summary>
-    public static string Fold(int step) => step > 0 ? $"unfold-{step}" : "";
 
     private async Task ToggleAsync()
     {
@@ -133,17 +161,26 @@
         _busy = true;
         try
         {
-            var asked = await Tracker.CreateAsync(new CreateRequest(get.Kind, get.Id, get.EditionId));
-            Notices.Show(new Notice($"asked:{asked.Id}", NoticeKind.Download, asked.Title, "Asked for: follow it in Activity",
-                $"activity/fetches?open={asked.Id}", "get", asked.Target?.CoverUrl));
-        }
-        catch (Exception e) when (e is HttpRequestException or MelodexApiException)
-        {
-            Notices.Show(new Notice($"asked:{get.Id}", NoticeKind.Action, "Couldn't ask for it", e.Message, Icon: "attention", Failed: true), always: true);
+            await AskAsync(Tracker, Notices, get);
         }
         finally
         {
             _busy = false;
+        }
+    }
+
+    /// <summary>Asks for it to be fetched into the library, saying so, or why it couldn't be.</summary>
+    public static async Task AskAsync(RequestTracker tracker, Notices notices, (RequestKind Kind, Guid Id, Guid? EditionId) get)
+    {
+        try
+        {
+            var asked = await tracker.CreateAsync(new CreateRequest(get.Kind, get.Id, get.EditionId));
+            notices.Show(new Notice($"asked:{asked.Id}", NoticeKind.Download, asked.Title, "Asked for: follow it in Activity",
+                $"activity/fetches?open={asked.Id}", "get", asked.Target?.CoverUrl));
+        }
+        catch (Exception e) when (e is HttpRequestException or MelodexApiException)
+        {
+            notices.Show(new Notice($"asked:{get.Id}", NoticeKind.Action, "Couldn't ask for it", e.Message, Icon: "attention", Failed: true), always: true);
         }
     }
 }
