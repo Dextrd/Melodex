@@ -4,6 +4,10 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+### Fixed
+
+- Songs already played no longer shimmer on the Queue page, as if they hadn't loaded (#392).
+
 ## [2.0.9] - 2026-12-18
 
 ### Added
