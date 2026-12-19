@@ -23,6 +23,7 @@ public sealed class ListenNowTests(RequestFixture fixture, ITestOutputHelper out
     {
         if (!TestLibrary.Exists)
             return;
+        await fixture.SettleTasksAsync();
         await fixture.SettleRequestsAsync();
         await fixture.RemoveSourcesAsync();
     }

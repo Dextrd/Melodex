@@ -168,6 +168,24 @@ public sealed class RequestFixture : IAsyncLifetime
         }
     }
 
+    /// <summary>
+    /// Waits until no task is queued or running, such as the lyrics, bars and spectrum checks a scan queues after it,
+    /// so a test that scans or checks the library starts from a quiet server (#280). Says what was still going if not.
+    /// </summary>
+    public async Task SettleTasksAsync()
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromMinutes(3);
+        while (true)
+        {
+            var active = (await Api.ListTasksAsync(active: true)).Where(t => t.Active).ToList();
+            if (active.Count == 0)
+                return;
+            if (DateTime.UtcNow > deadline)
+                throw new TimeoutException("Tasks from an earlier test are still going: " + string.Join("; ", active.Select(t => $"{t.Kind} {t.Title} {t.State}: {t.Progress}")));
+            await Task.Delay(100);
+        }
+    }
+
     public async Task RemoveSourcesAsync()
     {
         foreach (var plugin in (await Api.ListPluginsAsync()).Where(p => p.Type == Contracts.Plugins.PluginType.Retrieval))
@@ -554,10 +572,11 @@ public sealed class RequestTests(RequestFixture fixture, ITestOutputHelper outpu
     public async Task The_librarys_lossless_files_are_checked_and_those_that_seem_lossy_listed()
     {
         fixture.Importer.Cutoffs["04. Da Funk.flac"] = 16000;
+        await fixture.SettleTasksAsync();
         try
         {
             var task = await Api.CheckSpectraAsync(again: true);
-            for (var deadline = DateTime.UtcNow.AddMinutes(1); task.Active && DateTime.UtcNow < deadline; task = (await Api.GetTaskAsync(task.Id))!)
+            for (var deadline = DateTime.UtcNow.AddMinutes(3); task.Active && DateTime.UtcNow < deadline; task = (await Api.GetTaskAsync(task.Id))!)
                 await Task.Delay(50);
             output.WriteLine(task.Progress);
 
@@ -576,7 +595,7 @@ public sealed class RequestTests(RequestFixture fixture, ITestOutputHelper outpu
             await Api.TrustLosslessAsync([suspect.Id]);
             Assert.Empty((await Api.GetSpectrumStatusAsync()).Suspects);
             task = await Api.CheckSpectraAsync(again: true);
-            for (var deadline = DateTime.UtcNow.AddMinutes(1); task.Active && DateTime.UtcNow < deadline; task = (await Api.GetTaskAsync(task.Id))!)
+            for (var deadline = DateTime.UtcNow.AddMinutes(3); task.Active && DateTime.UtcNow < deadline; task = (await Api.GetTaskAsync(task.Id))!)
                 await Task.Delay(50);
             Assert.Empty((await Api.GetSpectrumStatusAsync()).Suspects);
         }

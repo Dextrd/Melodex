@@ -68,7 +68,13 @@ public sealed class SettingsService(MelodexDbContext db)
     public Task SaveUpgradesAsync(UpgradeSettings value, CancellationToken ct) => SaveAsync(UpgradesKey, value, ct);
 
     /// <summary>Where the scheduled look for upgrades stands, in its latest window.</summary>
-    public Task<UpgradeRun> GetUpgradeRunAsync(CancellationToken ct) => GetAsync<UpgradeRun>(UpgradeRunKey, ct);
+    public async Task<UpgradeRun> GetUpgradeRunAsync(CancellationToken ct)
+    {
+        // Read afresh: the upgrade scheduler changes it from its own scope every few seconds.
+        if (db.Settings.Local.FirstOrDefault(s => s.Key == UpgradeRunKey) is { } seen)
+            await db.Entry(seen).ReloadAsync(ct);
+        return await GetAsync<UpgradeRun>(UpgradeRunKey, ct);
+    }
 
     public Task SaveUpgradeRunAsync(UpgradeRun run, CancellationToken ct) => SaveAsync(UpgradeRunKey, run, ct);
 

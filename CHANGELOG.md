@@ -6,6 +6,8 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ### Fixed
 
+- A look through the library for upgrades no longer asks for more at a time than the settings allow, now and then,
+  nor carries on for a moment after its window closes or it's stopped (#280).
 - Songs already played no longer shimmer on the Queue page, as if they hadn't loaded (#392).
 
 ## [2.0.9] - 2026-12-18

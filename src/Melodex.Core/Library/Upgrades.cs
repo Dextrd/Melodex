@@ -32,6 +32,23 @@ public sealed class Upgrades(
     /// <summary>Who scheduled upgrades are asked for by, on the Activity page.</summary>
     public const string ScheduledRequester = "Scheduled upgrades";
 
+    // One change to the run at a time, across the server: the scheduler tops it up every few seconds, and a top-up
+    // alongside another would ask for the same free places twice, or alongside the run's end carry on a run just ended.
+    private static readonly SemaphoreSlim RunLock = new(1, 1);
+
+    private static async Task<T> OneAtATimeAsync<T>(Func<Task<T>> change, CancellationToken ct)
+    {
+        await RunLock.WaitAsync(ct);
+        try
+        {
+            return await change();
+        }
+        finally
+        {
+            RunLock.Release();
+        }
+    }
+
     // Upgrades go after anything asked for by hand, made before or after them: they're never in a hurry.
     private const double Later = 1e10;
 
@@ -221,7 +238,7 @@ public sealed class Upgrades(
     /// the settings say, asking for the next as each finishes, until every upgradable song has been tried. One in a
     /// window ends when the window closes, and those not started yet are cancelled. Returns how many it asked for.
     /// </summary>
-    public async Task<int> RunScheduledAsync(DateTime utcNow, CancellationToken ct)
+    public Task<int> RunScheduledAsync(DateTime utcNow, CancellationToken ct) => OneAtATimeAsync(async () =>
     {
         var run = await settings.GetUpgradeRunAsync(ct);
         if (!run.Going)
@@ -233,20 +250,20 @@ public sealed class Upgrades(
         }
         var (queued, _) = await TopUpAsync(run, await settings.GetUpgradesAsync(ct), ct);
         return queued;
-    }
+    }, ct);
 
     /// <summary>
     /// Starts the scheduled look through the library, in a window that's open, until the window closes. While a look is
     /// going already, by hand or not, it carries on as it is. Returns how many it asked for first.
     /// </summary>
-    public async Task<int> StartScheduledAsync(DateTime opens, DateTime closes, DateTime utcNow, CancellationToken ct)
+    public Task<int> StartScheduledAsync(DateTime opens, DateTime closes, DateTime utcNow, CancellationToken ct) => OneAtATimeAsync(async () =>
     {
         var run = await settings.GetUpgradeRunAsync(ct);
         if (run.Going)
             return 0;
         var (queued, _) = await TopUpAsync(new UpgradeRun { Window = opens, Until = closes, StartedAt = utcNow }, await settings.GetUpgradesAsync(ct), ct);
         return queued;
-    }
+    }, ct);
 
     /// <summary>The scheduled look that started in a window, while it's going; null once it's over or if another's going.</summary>
     public async Task<UpgradeRun?> ScheduledRunAsync(DateTime opens, CancellationToken ct) =>
@@ -256,7 +273,7 @@ public sealed class Upgrades(
     /// Upgrade now: starts a run through the whole library by hand, which ends with the window upgrades are scheduled
     /// in if it starts in one. While a run's going already, it carries on as it is.
     /// </summary>
-    public async Task<UpgradeSearch> StartAsync(string requester, DateTime utcNow, CancellationToken ct)
+    public Task<UpgradeSearch> StartAsync(string requester, DateTime utcNow, CancellationToken ct) => OneAtATimeAsync(async () =>
     {
         var upgrades = await settings.GetUpgradesAsync(ct);
         var run = await settings.GetUpgradeRunAsync(ct);
@@ -267,17 +284,17 @@ public sealed class Upgrades(
         }
         var (queued, upgradable) = await TopUpAsync(run, upgrades, ct);
         return new UpgradeSearch(upgradable, queued);
-    }
+    }, ct);
 
     /// <summary>Stops the run that's going: those not started yet are cancelled. False if none is.</summary>
-    public async Task<bool> StopAsync(CancellationToken ct)
+    public Task<bool> StopAsync(CancellationToken ct) => OneAtATimeAsync(async () =>
     {
         var run = await settings.GetUpgradeRunAsync(ct);
         if (!run.Going)
             return false;
         await EndAsync(run, true, DateTime.UtcNow, ct);
         return true;
-    }
+    }, ct);
 
     /// <summary>Whether the run going has room for more upgrades, so it's worth topping up before the next minute.</summary>
     public async Task<bool> WantsMoreAsync(CancellationToken ct)
