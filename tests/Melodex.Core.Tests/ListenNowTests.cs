@@ -224,6 +224,32 @@ public sealed class ListenNowTests(RequestFixture fixture, ITestOutputHelper out
     }
 
     [TestLibraryFact]
+    public async Task A_song_fetched_into_the_library_comes_with_its_lyrics()
+    {
+        await fixture.AddSourceAsync(new FakeSource("fetched-lyrics"));
+        var track = (await Api.GetAlbumAsync((await fixture.TakeMissingAlbumAsync(1)).Id))!.Tracks.First(t => t.Status == TrackStatus.Missing);
+        string title;
+        using (var scope = fixture.Factory.Services.CreateScope())
+            title = await scope.ServiceProvider.GetRequiredService<MelodexDbContext>().Tracks.Where(t => t.Id == track.TrackId).Select(t => t.Title).SingleAsync();
+        fixture.Lyrics[title] = $"[00:01.00] {title} sung";
+        await SaveLyricsSettingAsync(true);
+        try
+        {
+            // Fetched, not played first: its lyrics are looked for as it's filed, not at the next scan (#391).
+            var request = await Api.CreateRequestAsync(new CreateRequest(RequestKind.Track, track.TrackId));
+            Assert.Equal(RequestState.InLibrary, (await fixture.WaitAsync(request.Id)).State);
+            var lyrics = await Api.GetTrackLyricsAsync(track.TrackId);
+            Assert.Equal(LyricsKind.Synced, lyrics.Kind);
+            Assert.EndsWith(" sung", Assert.Single(lyrics.Lines).Text);
+        }
+        finally
+        {
+            fixture.Lyrics.TryRemove(title, out _);
+            await SaveLyricsSettingAsync(false);
+        }
+    }
+
+    [TestLibraryFact]
     public async Task An_added_copy_below_its_cutoff_is_kept_only_if_nothing_better_is_found()
     {
         var source = new FakeSource("addbetter") { Candidates = 1, BitrateKbps = null, FileName = "better.wav" };

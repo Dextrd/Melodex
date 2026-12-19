@@ -541,11 +541,37 @@ public sealed class RequestPipeline(
             await db.SaveChangesAsync(ct);
         }
 
+        // Its lyrics, looked for now as a scan would, so they're there when it's said to be in the library (#391).
+        await FindLyricsAsync(request, files, ct);
+
         // Notify
         var detail = await NotifyAsync(request, files, ct) ?? $"Filed {Plural(files.Count, "file", "files")}";
         await SetAsync(request, RequestStatus.InLibrary, detail, ct);
         logger.LogInformation(Diagnostics.LogEvents.Success, "[{Request}] In the library: {Detail}", request.Title, detail);
         return Outcome.Imported;
+    }
+
+    // Looks for lyrics for the songs just filed that have none, when the settings say to. A failure leaves them for the
+    // lyrics task, as songs from a scan are; it doesn't stop the song reaching the library.
+    private async Task FindLyricsAsync(Request request, IReadOnlyList<LibraryFile> files, CancellationToken ct)
+    {
+        if (files.Count == 0 || !(await settings.GetLibraryAsync(ct)).FetchLyrics || !await lyricsFinder.HaveSourcesAsync(ct))
+            return;
+        var ids = files.Select(f => f.Id).ToList();
+        var wanting = await lyricsFinder.Wanting().Where(f => ids.Contains(f.Id)).Select(f => f.Id).ToListAsync(ct);
+        if (wanting.Count == 0)
+            return;
+        await SetAsync(request, RequestStatus.Importing, "Looking for its lyrics", ct);
+        try
+        {
+            var found = await lyricsFinder.FindAsync(wanting, again: false, ct);
+            if (found.Problem is { } problem)
+                logger.LogInformation("[{Request}] Its lyrics weren't all found: {Reason}", request.Title, problem);
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            logger.LogWarning("[{Request}] Couldn't look for its lyrics: {Reason}", request.Title, e.Message);
+        }
     }
 
     /// <summary>Whether a quality is better than another by the profile; null when it isn't known.</summary>

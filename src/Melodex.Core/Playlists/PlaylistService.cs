@@ -541,6 +541,29 @@ public sealed class PlaylistService(MelodexDbContext db, SettingsService setting
                   ?? (item.TrackId is { } song && others.TryGetValue(song, out var same) && same.FirstWith(o => files.Any(f => f.TrackId == o)) is { } other
                       ? files.First(f => f.TrackId == other) : null);
             var trackId = item.FileId is null ? item.TrackId : file?.TrackId;
+            if (file is null && item.FileId is null && trackId is { } awaited && tracks.TryGetValue(awaited, out var coming))
+            {
+                // A song you don't have yet, such as one being fetched, holds its place until it's filed, as an
+                // imported playlist's do (#390).
+                if (!duplicates && playlist.Entries.Any(e => e.TrackId == awaited))
+                {
+                    already++;
+                    continue;
+                }
+                var waiting = new PlaylistEntry
+                {
+                    Position = position++,
+                    TrackId = awaited,
+                    Title = coming.Title,
+                    Artist = coming.ArtistCredit,
+                    DurationSeconds = coming.Duration?.TotalSeconds,
+                    AwaitingFile = true,
+                };
+                playlist.Entries.Add(waiting);
+                db.PlaylistEntries.Add(waiting);
+                added++;
+                continue;
+            }
             if (file is null || trackId is { } t && !tracks.ContainsKey(t))
             {
                 missing++;

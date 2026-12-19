@@ -329,10 +329,14 @@ public sealed class PlaylistTests : IDisposable
             (takeId, otherId, studioId) = (take.Id, other.Id, studio.Id);
         }
 
-        // Added by the recording with no file of its own, it plays the other's, on the album that file is on.
+        // Added by the recording with no file of its own, it plays the other's, on the album that file is on. One with
+        // neither, such as a song still being fetched, holds its place until it's in the library (#390).
         var made = await _api.CreatePlaylistAsync(new CreatePlaylist("Covered", Songs: [new PlaylistItem(takeId), new PlaylistItem(otherId)]));
-        var shown = Assert.Single(made.Songs);
+        Assert.Equal(2, made.Songs.Count);
+        var shown = made.Songs[0];
         Assert.Equal((takeId, PlaylistSongState.Library, studioId), (shown.TrackId, shown.State, shown.AlbumId));
+        Assert.Equal((otherId, PlaylistSongState.Awaiting), (made.Songs[1].TrackId, made.Songs[1].State));
+        Assert.Equal(new PlaylistAdded(0, 1, 0), await _api.AddToPlaylistAsync(made.Playlist.Id, new AddToPlaylist([new PlaylistItem(otherId)])));
         Assert.NotEmpty(Assert.Single(await _api.ListPlaylistsAsync()).Covers);
         Assert.Equal(new PlaylistHolding(made.Playlist.Id, 1, 1), Assert.Single(await _api.GetPlaylistsHoldingAsync(new AddToPlaylist([new PlaylistItem(takeId)]))));
 
@@ -382,9 +386,9 @@ public sealed class PlaylistTests : IDisposable
             (songId, takeId) = (song.Id, take.Id);
         }
 
-        // Added, it's missing; brought in from elsewhere, it waits for a file.
+        // Added, or brought in from elsewhere, it waits for a file (#390).
         var made = await _api.CreatePlaylistAsync(new CreatePlaylist("Not yet", Songs: [new PlaylistItem(songId)]));
-        Assert.Empty(made.Songs);
+        Assert.Equal(PlaylistSongState.Awaiting, Assert.Single(made.Songs).State);
         Guid playlistId;
         using (var scope = _factory.Services.CreateScope())
         {

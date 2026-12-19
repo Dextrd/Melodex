@@ -92,8 +92,8 @@ else
         <label class="dialog-choice">
             <input type="checkbox" checked="@_settings.FetchLyrics" @onchange="e => Set(_settings with { FetchLyrics = (bool)e.Value! })" />
             <span>
-                <strong>Find lyrics after each scan</strong>
-                <span class="muted small">For songs without them. A song no source has lyrics for is asked about again after a month. Each song's page can look for them any time.</span>
+                <strong>Find lyrics for new songs</strong>
+                <span class="muted small">After each scan and each fetch, for songs without them. A song no source has lyrics for is asked about again after a month. Each song's page can look for them any time.</span>
             </span>
         </label>
         <ScheduleNote Task="ScheduledTask.Lyrics" />
