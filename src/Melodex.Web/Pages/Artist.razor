@@ -51,20 +51,24 @@ else
                 <ProviderIds Ids="_artist.Ids" Entity="artist" />
             </div>
             @*
-                Play them, then three small buttons and the rest in a menu, with their rating on the right (#251). As the
-                row narrows, adding to the queue goes into the menu first, then getting them (or their radio), then the
-                star. Until the whole discography is here, what's missing isn't known.
+                Play them, then three small buttons and the rest in a menu, with their rating on the right (#251, #335). As
+                the row narrows, the last small button goes into the menu first, then the one before it. Until the whole
+                discography is here, what's missing isn't known.
             *@
             @{
                 var getting = _glimpsed || Missing > 0 || _artist.Albums.Any(a => a.Status == AlbumStatus.Partial && !a.Ignored);
                 var playable = Playing.Count > 0 && (PlayOwned || Wishlist.CanFetch);
+                var listen = Auth.May(UserPermissions.Listen);
+                var slots = HeadMenu.Slots(playable && listen, playable && listen, _artist.InLibrary && Auth.May(UserPermissions.Read),
+                    getting && playable && Auth.May(UserPermissions.Request), _artist.InLibrary && listen, listen);
+                var (shuffle, queue, star, get, playlist, radio) = (slots[0], slots[1], slots[2], slots[3], slots[4], slots[5]);
+                const string getHint = "Get everything missing: the missing albums shown here, and the missing tracks of albums you partly own";
             }
             <fieldset class="row album-actions fold-bar" disabled="@(_glimpsed || _artist.Fetching)" style="margin-top: .5rem;">
                 @if (playable && getting)
                 {
                     @* While they're being fetched, a spinner takes the play button's place (#278). *@
-                    <FetchButton Kind="RequestKind.Artist" Id="_artist.Id" Icon="get-all" Large="true" IconOnly="true" ButtonClass="fold-2" Label="Get everything missing"
-                                 Hint="Get everything missing: the missing albums shown here, and the missing tracks of albums you partly own">
+                    <FetchButton Kind="RequestKind.Artist" Id="_artist.Id" Large="true" Button="false">
                         <IconButton Icon="@(PlayOwned ? "play" : "listen")" Requires="@UserPermissions.Listen" Primary="true" Large="true" Label="@(PlayOwned ? "Play" : "Listen now")"
                                     Title="@PlayHint" OnClick="PlayAsync" />
                     </FetchButton>
@@ -77,56 +81,69 @@ else
                 else
                 {
                     @* Nothing to play: getting them is what's to do. *@
-                    <FetchButton Kind="RequestKind.Artist" Id="_artist.Id" Icon="get-all" Large="true" Label="Get everything"
-                                 Hint="Get everything missing: the missing albums shown here, and the missing tracks of albums you partly own" />
+                    <FetchButton Kind="RequestKind.Artist" Id="_artist.Id" Icon="get-all" Large="true" Label="Get everything" Hint="@getHint" />
                 }
-                @if (!getting || !playable)
+                @if (HeadMenu.IsButton(shuffle))
                 {
-                    <IconButton Icon="radio" Requires="@UserPermissions.Listen" Large="true" Class="fold-2" Title="Start radio: play their songs and songs like them, without end"
+                    <IconButton Icon="shuffle" Large="true" Class="@HeadMenu.Folds(shuffle)" Title="Shuffle: play their releases shown here, all in a random order" OnClick="ShuffleAsync" />
+                }
+                @if (HeadMenu.IsButton(queue))
+                {
+                    <QueueButton Large="true" Left="true" Class="@HeadMenu.Folds(queue)" Title="Add to the queue, to play next or last: their releases shown here, in order" OnQueue="QueueAsync" />
+                }
+                @if (HeadMenu.IsButton(star))
+                {
+                    <StarButton Kind="MarkKind.Artist" Id="_artist.Id" Large="true" Class="@HeadMenu.Folds(star)" />
+                }
+                @if (HeadMenu.IsButton(get))
+                {
+                    <GetButton Kind="RequestKind.Artist" Id="_artist.Id" Icon="get-all" Class="@HeadMenu.Folds(get)" Label="Get everything missing" Hint="@getHint" />
+                }
+                @if (HeadMenu.IsButton(playlist))
+                {
+                    <IconButton Icon="playlist" Large="true" Class="@HeadMenu.Folds(playlist)" Title="Add their songs you have, from the releases shown here, to a playlist" OnClick="AddToPlaylistAsync" />
+                }
+                @if (HeadMenu.IsButton(radio))
+                {
+                    <IconButton Icon="radio" Large="true" Class="@HeadMenu.Folds(radio)" Title="Start radio: play their songs and songs like them, without end"
                                 OnClick="() => Player.StartRadioAsync(_artist.Id)" />
-                }
-                @if (_artist.InLibrary)
-                {
-                    <StarButton Kind="MarkKind.Artist" Id="_artist.Id" Large="true" Class="fold-3" />
-                }
-                else if (getting && playable)
-                {
-                    <IconButton Icon="radio" Requires="@UserPermissions.Listen" Large="true" Class="fold-3" Title="Start radio: play their songs and songs like them, without end"
-                                OnClick="() => Player.StartRadioAsync(_artist.Id)" />
-                }
-                @if (playable)
-                {
-                    <QueueButton Large="true" Left="true" Class="fold-1" Title="Add to the queue, to play next or last: their releases shown here, in order" OnQueue="QueueAsync" />
                 }
                 <HeadMenu Large="true" Title="@($"More for {_artist.Name}")" Ids="_artist.Ids" Entity="artist"
-                          Get="@(getting && playable ? (RequestKind.Artist, _artist.Id, null) : null)" GetLabel="Get everything missing" GetIcon="get-all" GetFold="2"
-                          Star="@(_artist.InLibrary ? (MarkKind.Artist, _artist.Id) : null)" StarFold="3"
-                          OnQueue="@(playable ? QueueAsync : null)" QueueFold="1"
-                          From="@HeadMenu.FirstStep(getting && playable && Auth.May(UserPermissions.Request) ? 2 : null,
-                                                    _artist.InLibrary && Auth.May(UserPermissions.Read) ? 3 : null,
-                                                    playable && Auth.May(UserPermissions.Listen) ? 1 : null,
-                                                    Auth.May(UserPermissions.Listen) ? (!getting || !playable ? 2 : !_artist.InLibrary ? 3 : 0) : null,
-                                                    Auth.May(UserPermissions.Settings) || _artist.InLibrary && Auth.May(UserPermissions.Format) ? 0 : null)">
-                    @if (Auth.May(UserPermissions.Listen))
-                    {
-                        <button type="button" role="menuitem" class="@HeadMenu.Fold(!getting || !playable ? 2 : !_artist.InLibrary ? 3 : 0)"
-                                @onclick="() => Player.StartRadioAsync(_artist.Id)"><Icon Name="radio" />Start radio</button>
-                    }
-                    @if (_artist.InLibrary && Auth.May(UserPermissions.Format))
-                    {
-                        <button type="button" role="menuitem" title="Rewrite this artist's files, their tags, covers and where they live" @onclick="() => _formatting = true"><Icon Name="format" />Format…</button>
-                        <button type="button" role="menuitem" title="Work out how loud this artist's songs are, and write it into their files as ReplayGain" @onclick="() => _levelling = true"><Icon Name="volume" />Even volume…</button>
-                    }
-                    @if (_artist.InLibrary && Auth.May(UserPermissions.Settings))
-                    {
-                        <button type="button" role="menuitem" title="Their own quality setting, or the one they follow" @onclick="() => _quality!.OpenAsync()"><Icon Name="quality" />Quality…</button>
-                    }
-                    @if (Auth.May(UserPermissions.Settings))
-                    {
-                        <button type="button" role="menuitem" class="@(_artist.OwnShowing ? "selected" : "")"
-                                title="@(_artist.OwnShowing ? "Their own choice of which kinds of release are listed" : "Which kinds of release are listed for them: the choices in Settings, or their own")"
-                                @onclick="() => _showingDialog = true"><Icon Name="hide" />Releases shown…</button>
-                    }
+                          OnQueue="@(queue is null ? null : QueueAsync)" QueueFold="@(queue ?? 0)"
+                          Star="@(star is null ? null : (MarkKind.Artist, _artist.Id))" StarFold="@(star ?? 0)"
+                          Get="@(get is null ? null : (RequestKind.Artist, _artist.Id, null))" GetLabel="Get everything missing" GetIcon="get-all" GetFold="@(get ?? 0)"
+                          From="@HeadMenu.FirstStep([.. slots, Auth.May(UserPermissions.Settings) || _artist.InLibrary && Auth.May(UserPermissions.Format) ? 0 : null])">
+                    <Before>
+                        @if (shuffle is not null)
+                        {
+                            <button type="button" role="menuitem" class="@HeadMenu.Fold(shuffle)" @onclick="ShuffleAsync"><Icon Name="shuffle" />Shuffle</button>
+                        }
+                    </Before>
+                    <ChildContent>
+                        @if (playlist is not null)
+                        {
+                            <button type="button" role="menuitem" class="@HeadMenu.Fold(playlist)" @onclick="AddToPlaylistAsync"><Icon Name="playlist" />Add to a playlist…</button>
+                        }
+                        @if (radio is not null)
+                        {
+                            <button type="button" role="menuitem" class="@HeadMenu.Fold(radio)" @onclick="() => Player.StartRadioAsync(_artist.Id)"><Icon Name="radio" />Start radio</button>
+                        }
+                        @if (_artist.InLibrary && Auth.May(UserPermissions.Format))
+                        {
+                            <button type="button" role="menuitem" title="Rewrite this artist's files, their tags, covers and where they live" @onclick="() => _formatting = true"><Icon Name="format" />Format…</button>
+                            <button type="button" role="menuitem" title="Work out how loud this artist's songs are, and write it into their files as ReplayGain" @onclick="() => _levelling = true"><Icon Name="volume" />Even volume…</button>
+                        }
+                        @if (_artist.InLibrary && Auth.May(UserPermissions.Settings))
+                        {
+                            <button type="button" role="menuitem" title="Their own quality setting, or the one they follow" @onclick="() => _quality!.OpenAsync()"><Icon Name="quality" />Quality…</button>
+                        }
+                        @if (Auth.May(UserPermissions.Settings))
+                        {
+                            <button type="button" role="menuitem" class="@(_artist.OwnShowing ? "selected" : "")"
+                                    title="@(_artist.OwnShowing ? "Their own choice of which kinds of release are listed" : "Which kinds of release are listed for them: the choices in Settings, or their own")"
+                                    @onclick="() => _showingDialog = true"><Icon Name="hide" />Releases shown…</button>
+                        }
+                    </ChildContent>
                 </HeadMenu>
                 <span class="spacer"></span>
                 @if (_artist.InLibrary)
@@ -230,6 +247,10 @@ else
     <SimilarArtists ArtistId="_artist.Id" />
 }
 
+@if (_adding is { } adding)
+{
+    <AddToPlaylistDialog Name="@adding.Name" Songs="adding.Songs" Art="@_artist?.ImageUrl" OnClose="() => _adding = null" />
+}
 @if (_formatting && _artist is not null)
 {
     <FormatDialog Scope="new FormatScope(FormatScopeKind.Artist, _artist.Id)" Name="@_artist.Name" OnClose="() => _formatting = false" />
@@ -284,6 +305,20 @@ else
     private Task PlayAsync() => Player.PlayAlbumsAsync(Playing, Prefs.Ownership == OwnershipView.Owned);
 
     private Task QueueAsync(bool next) => Player.QueueAlbumsAsync(Playing, next, Prefs.Ownership == OwnershipView.Owned);
+
+    private Task ShuffleAsync() => Player.ShuffleAlbumsAsync(Playing, Prefs.Ownership == OwnershipView.Owned);
+
+    private (string Name, IReadOnlyList<PlaylistItem> Songs)? _adding;
+
+    // The songs you have on the releases shown, in the order they'd play.
+    private async Task AddToPlaylistAsync()
+    {
+        var albums = await Task.WhenAll(Playing.Select(id => Api.GetAlbumAsync(id)));
+        var songs = albums.OfType<AlbumDetail>().SelectMany(a => a.Tracks)
+            .Where(t => t.Status is TrackStatus.Owned or TrackStatus.OwnedElsewhere).Select(t => t.TrackId).Distinct()
+            .Select(id => new PlaylistItem(id)).ToList();
+        _adding = (_artist!.Name, songs);
+    }
     private bool _showingDialog;
 
     [Parameter] public Guid Id { get; set; }

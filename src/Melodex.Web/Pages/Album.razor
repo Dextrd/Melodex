@@ -64,9 +64,12 @@ else
                 var playHint = missing ? $"{playLabel}: in order, fetching the tracks you don't have to listen to, without adding them to your library" : "Play the album";
                 var getting = album.Status is AlbumStatus.Missing or AlbumStatus.Partial;
                 var starring = album.Status is not AlbumStatus.Missing;
-                // The three small buttons: getting it, or adding it to a playlist, or its radio; its star, or its radio; the queue.
-                var first = getting ? "get" : hasOwned ? "playlist" : "radio";
-                var second = starring ? "star" : first == "radio" ? null : "radio";
+                var getLabel = album.Status == AlbumStatus.Partial ? "Get missing tracks" : "Get album";
+                var getHint = album.Status == AlbumStatus.Partial ? "Get the missing tracks into your library, as the edition shown below" : "Get the album into your library, as the edition shown below";
+                var listen = Auth.May(UserPermissions.Listen);
+                // Play it, then the first three it has of these as small buttons, and the rest in its menu (#335).
+                var slots = HeadMenu.Slots(listen, listen, starring && Auth.May(UserPermissions.Read), getting && Auth.May(UserPermissions.Request), hasOwned && listen, listen);
+                var (shuffle, queue, star, get, playlist, radio) = (slots[0], slots[1], slots[2], slots[3], slots[4], slots[5]);
                 RenderFragment play = @<text>
                     @if (playLabel == "Listen now")
                     {
@@ -79,74 +82,83 @@ else
                         <IconButton Icon="play" Requires="@UserPermissions.Listen" Primary="true" Large="true" Label="@playLabel" Title="@playHint" OnClick="() => Player.PlayAlbumAsync(_album!)" />
                     }
                 </text>;
-                RenderFragment radio(string fold) => @<IconButton Icon="radio" Requires="@UserPermissions.Listen" Large="true" Class="@fold" Title="Start radio: play songs like the album's, without end"
-                                                                  OnClick="() => Player.StartRadioAsync(album.Id)" />;
                 @*
-                    Play it, then three small buttons and the rest in a menu, with its rating on the right (#251). As the row
-                    narrows, adding to the queue goes into the menu first, then the first small button, then the second.
+                    Play it, then three small buttons and the rest in a menu, with its rating on the right (#251, #335). As
+                    the row narrows, the last small button goes into the menu first, then the one before it.
                 *@
                 <fieldset class="row album-actions fold-bar" disabled="@(!ready)" style="margin-top: .5rem;">
                     @if (getting)
                     {
-                        <FetchButton Kind="RequestKind.Album" Id="album.Id" EditionId="_album?.ShownEditionId" Large="true" IconOnly="true" ButtonClass="fold-2"
-                                     Label="@(album.Status == AlbumStatus.Partial ? "Get missing tracks" : "Get album")"
-                                     Hint="@(album.Status == AlbumStatus.Partial ? "Get the missing tracks into your library, as the edition shown below" : "Get the album into your library, as the edition shown below")">
+                        @* While it's being fetched, a spinner takes the play button's place (#278). *@
+                        <FetchButton Kind="RequestKind.Album" Id="album.Id" EditionId="_album?.ShownEditionId" Large="true" Button="false">
                             @play
                         </FetchButton>
                     }
                     else
                     {
                         @play
-                        @if (first == "playlist")
-                        {
-                            <IconButton Icon="playlist" Requires="@UserPermissions.Listen" Large="true" Class="fold-2" Title="Add the songs you have to a playlist" OnClick="AddToPlaylist" />
-                        }
-                        else
-                        {
-                            @radio("fold-2")
-                        }
                     }
-                    @if (second == "star")
+                    @if (HeadMenu.IsButton(shuffle))
                     {
-                        <StarButton Kind="MarkKind.Album" Id="album.Id" Large="true" Class="fold-3" />
+                        <IconButton Icon="shuffle" Large="true" Class="@HeadMenu.Folds(shuffle)" Title="@(missing ? "Shuffle: play it in a random order, fetching the tracks you don't have to listen to" : "Shuffle: play it in a random order")"
+                                    OnClick="() => Player.ShuffleAlbumAsync(_album!)" />
                     }
-                    else if (second == "radio")
+                    @if (HeadMenu.IsButton(queue))
                     {
-                        @radio("fold-3")
+                        <QueueButton Large="true" Left="true" Class="@HeadMenu.Folds(queue)" Title="@(missing ? "Add to the queue, to play next or last, fetching the tracks you don't have to listen to" : "Add to the queue: play next, or play last")"
+                                     OnQueue="next => Player.QueueAlbumAsync(_album!, next)" />
                     }
-                    <QueueButton Large="true" Left="true" Class="fold-1" Title="@(missing ? "Add to the queue, to play next or last, fetching the tracks you don't have to listen to" : "Add to the queue: play next, or play last")"
-                                 OnQueue="next => Player.QueueAlbumAsync(_album!, next)" />
+                    @if (HeadMenu.IsButton(star))
+                    {
+                        <StarButton Kind="MarkKind.Album" Id="album.Id" Large="true" Class="@HeadMenu.Folds(star)" />
+                    }
+                    @if (HeadMenu.IsButton(get))
+                    {
+                        <GetButton Kind="RequestKind.Album" Id="album.Id" EditionId="_album?.ShownEditionId" Class="@HeadMenu.Folds(get)" Label="@getLabel" Hint="@getHint" />
+                    }
+                    @if (HeadMenu.IsButton(playlist))
+                    {
+                        <IconButton Icon="playlist" Large="true" Class="@HeadMenu.Folds(playlist)" Title="Add the songs you have to a playlist" OnClick="AddToPlaylist" />
+                    }
+                    @if (HeadMenu.IsButton(radio))
+                    {
+                        <IconButton Icon="radio" Large="true" Class="@HeadMenu.Folds(radio)" Title="Start radio: play songs like the album's, without end"
+                                    OnClick="() => Player.StartRadioAsync(album.Id)" />
+                    }
                     <HeadMenu Large="true" Title="@($"More for {album.Title}")" Ids="album.Ids" Entity="release-group"
-                              Get="@(getting ? (RequestKind.Album, album.Id, _album?.ShownEditionId) : null)" GetFold="2"
-                              GetLabel="@(album.Status == AlbumStatus.Partial ? "Get missing tracks" : "Get album")"
-                              Star="@(starring ? (MarkKind.Album, album.Id) : null)" StarFold="3"
-                              OnQueue="next => Player.QueueAlbumAsync(_album!, next)" QueueFold="1"
-                              From="@HeadMenu.FirstStep(getting && Auth.May(UserPermissions.Request) ? 2 : null,
-                                                        starring && Auth.May(UserPermissions.Read) ? 3 : null,
-                                                        Auth.May(UserPermissions.Listen) ? (first == "radio" || second == "radio" ? 1 : 0) : null,
-                                                        Auth.May(UserPermissions.Format) || starring && Auth.May(UserPermissions.Settings) ? 0 : null)">
-                        @if (Auth.May(UserPermissions.Listen))
-                        {
-                            <button type="button" role="menuitem" class="@HeadMenu.Fold(first == "radio" ? 2 : second == "radio" ? 3 : 0)"
-                                    @onclick="() => Player.StartRadioAsync(album.Id)"><Icon Name="radio" />Start radio</button>
-                            @if (hasOwned && _album is not null)
+                              OnQueue="@(queue is null ? null : next => Player.QueueAlbumAsync(_album!, next))" QueueFold="@(queue ?? 0)"
+                              Star="@(star is null ? null : (MarkKind.Album, album.Id))" StarFold="@(star ?? 0)"
+                              Get="@(get is null ? null : (RequestKind.Album, album.Id, _album?.ShownEditionId))" GetFold="@(get ?? 0)" GetLabel="@getLabel"
+                              From="@HeadMenu.FirstStep([.. slots, Auth.May(UserPermissions.Format) || starring && Auth.May(UserPermissions.Settings) ? 0 : null])">
+                        <Before>
+                            @if (shuffle is not null)
                             {
-                                <button type="button" role="menuitem" class="@HeadMenu.Fold(first == "playlist" ? 2 : 0)" @onclick="AddToPlaylist"><Icon Name="playlist" />Add to a playlist…</button>
+                                <button type="button" role="menuitem" class="@HeadMenu.Fold(shuffle)" @onclick="() => Player.ShuffleAlbumAsync(_album!)"><Icon Name="shuffle" />Shuffle</button>
                             }
-                        }
-                        @if (Auth.May(UserPermissions.Format))
-                        {
-                            @if (album.Status is not AlbumStatus.Missing)
+                        </Before>
+                        <ChildContent>
+                            @if (playlist is not null && _album is not null)
                             {
-                                <button type="button" role="menuitem" title="Rewrite this album's files, their tags, cover and where they live" @onclick="() => _formatting = true"><Icon Name="format" />Format…</button>
-                                <button type="button" role="menuitem" title="Work out how loud this album's songs are, and write it into their files as ReplayGain" @onclick="() => _levelling = true"><Icon Name="volume" />Even volume…</button>
+                                <button type="button" role="menuitem" class="@HeadMenu.Fold(playlist)" @onclick="AddToPlaylist"><Icon Name="playlist" />Add to a playlist…</button>
                             }
-                            <button type="button" role="menuitem" title="Choose the album's cover, from any of its editions or a picture of your own" @onclick="() => _choosingCover = true"><Icon Name="image" />Cover…</button>
-                        }
-                        @if (album.Status is not AlbumStatus.Missing && Auth.May(UserPermissions.Settings))
-                        {
-                            <button type="button" role="menuitem" title="Its own quality setting, or the one it follows" @onclick="() => _quality!.OpenAsync()"><Icon Name="quality" />Quality…</button>
-                        }
+                            @if (radio is not null)
+                            {
+                                <button type="button" role="menuitem" class="@HeadMenu.Fold(radio)" @onclick="() => Player.StartRadioAsync(album.Id)"><Icon Name="radio" />Start radio</button>
+                            }
+                            @if (Auth.May(UserPermissions.Format))
+                            {
+                                @if (album.Status is not AlbumStatus.Missing)
+                                {
+                                    <button type="button" role="menuitem" title="Rewrite this album's files, their tags, cover and where they live" @onclick="() => _formatting = true"><Icon Name="format" />Format…</button>
+                                    <button type="button" role="menuitem" title="Work out how loud this album's songs are, and write it into their files as ReplayGain" @onclick="() => _levelling = true"><Icon Name="volume" />Even volume…</button>
+                                }
+                                <button type="button" role="menuitem" title="Choose the album's cover, from any of its editions or a picture of your own" @onclick="() => _choosingCover = true"><Icon Name="image" />Cover…</button>
+                            }
+                            @if (album.Status is not AlbumStatus.Missing && Auth.May(UserPermissions.Settings))
+                            {
+                                <button type="button" role="menuitem" title="Its own quality setting, or the one it follows" @onclick="() => _quality!.OpenAsync()"><Icon Name="quality" />Quality…</button>
+                            }
+                        </ChildContent>
                     </HeadMenu>
                     <span class="spacer"></span>
                     @if (starring)

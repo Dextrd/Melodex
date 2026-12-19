@@ -3,6 +3,7 @@
 @inject PageCache Pages
 @inject MelodexClient Api
 @inject Player Player
+@inject AuthState Auth
 
 <PageTitle>@(_album?.Title ?? "Album") · Melodex</PageTitle>
 
@@ -33,12 +34,48 @@ else
                               Mixed="FileQuality.Mixed(album.Tracks.Select(t => t.Quality).OfType<FileQuality>())" />
                 <span class="badge neutral" title="No catalogue knows it: it's shown as its files' tags say">Your own files</span>
             </div>
-            <div class="row album-actions" style="margin-top: .5rem;">
+            @{
+                // Play it, then three small buttons and the rest in a menu, as every page head has (#335).
+                var listen = Auth.May(UserPermissions.Listen);
+                var slots = HeadMenu.Slots(listen, listen, Auth.May(UserPermissions.Read), false, listen, false);
+                var (shuffle, queue, star, playlist) = (slots[0], slots[1], slots[2], slots[4]);
+            }
+            <div class="row album-actions fold-bar" style="margin-top: .5rem;">
                 <IconButton Icon="play" Requires="@UserPermissions.Listen" Primary="true" Large="true" Label="Play" Title="Play the album" OnClick="() => PlayFromAsync(0)" />
-                <QueueButton Large="true" Left="true" Title="Add to the queue: play next, or play last" OnQueue="next => Player.AddAsync(Entries(), next)" />
-                <IconButton Icon="playlist" Requires="@UserPermissions.Listen" Large="true" Title="Add to a playlist"
-                            OnClick="() => _adding = (album.Title, album.Tracks.Select(t => new PlaylistItem(FileId: t.FileId)).ToList())" />
-                <StarButton Kind="MarkKind.Album" Id="album.Id" Large="true" />
+                @if (HeadMenu.IsButton(shuffle))
+                {
+                    <IconButton Icon="shuffle" Large="true" Class="@HeadMenu.Folds(shuffle)" Title="Shuffle: play it in a random order" OnClick="ShuffleAsync" />
+                }
+                @if (HeadMenu.IsButton(queue))
+                {
+                    <QueueButton Large="true" Left="true" Class="@HeadMenu.Folds(queue)" Title="Add to the queue: play next, or play last" OnQueue="QueueAsync" />
+                }
+                @if (HeadMenu.IsButton(star))
+                {
+                    <StarButton Kind="MarkKind.Album" Id="album.Id" Large="true" Class="@HeadMenu.Folds(star)" />
+                }
+                @if (HeadMenu.IsButton(playlist))
+                {
+                    <IconButton Icon="playlist" Large="true" Class="@HeadMenu.Folds(playlist)" Title="Add to a playlist" OnClick="AddToPlaylist" />
+                }
+                <HeadMenu Large="true" Title="@($"More for {album.Title}")"
+                          OnQueue="@(queue is null ? null : QueueAsync)" QueueFold="@(queue ?? 0)"
+                          Star="@(star is null ? null : (MarkKind.Album, album.Id))" StarFold="@(star ?? 0)"
+                          From="@HeadMenu.FirstStep(slots)">
+                    <Before>
+                        @if (shuffle is not null)
+                        {
+                            <button type="button" role="menuitem" class="@HeadMenu.Fold(shuffle)" @onclick="ShuffleAsync"><Icon Name="shuffle" />Shuffle</button>
+                        }
+                    </Before>
+                    <ChildContent>
+                        @if (playlist is not null)
+                        {
+                            <button type="button" role="menuitem" class="@HeadMenu.Fold(playlist)" @onclick="AddToPlaylist"><Icon Name="playlist" />Add to a playlist…</button>
+                        }
+                    </ChildContent>
+                </HeadMenu>
+                <span class="spacer"></span>
                 <RatingStars Kind="MarkKind.Album" Id="album.Id" />
             </div>
         </div>
@@ -126,6 +163,12 @@ else
         _album!.Tracks.Select(t => PlayerEntry.Owned(t, _album)).Select(e => { e.From = new PlaySource(PlaySourceKind.Album, _album.Id, _album.Title); return e; }).ToList();
 
     private Task PlayFromAsync(int index) => Player.PlayAsync(Entries(), index);
+
+    private Task ShuffleAsync() => Player.PlayShuffledAsync(Entries());
+
+    private Task QueueAsync(bool next) => Player.AddAsync(Entries(), next);
+
+    private void AddToPlaylist() => _adding = (_album!.Title, _album.Tracks.Select(t => new PlaylistItem(FileId: t.FileId)).ToList());
 
     public void Dispose()
     {

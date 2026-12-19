@@ -320,6 +320,24 @@ public sealed class Player : IAsyncDisposable
         await PlayAsync(entries, start);
     }
 
+    /// <summary>
+    /// Plays them all in a random order, a page's Shuffle (#335): shuffle is turned on, so the queue can be put back in
+    /// their order from the player.
+    /// </summary>
+    public async Task PlayShuffledAsync(IReadOnlyList<PlayerEntry> entries, PlaySource? from = null)
+    {
+        await LoadModesAsync();
+        if (!Shuffle)
+        {
+            Shuffle = true;
+            await _prefs.SetAsync("player.shuffle", true);
+        }
+        await PlayAsync(entries, 0, from);
+    }
+
+    /// <summary>Plays an album in a random order, fetching tracks you don't have to listen to.</summary>
+    public async Task ShuffleAlbumAsync(AlbumDetail album) => await PlayShuffledAsync((await AlbumEntriesAsync(album, null)).Entries);
+
     /// <summary>Adds an album to the end of the queue, or next, fetching tracks you don't have to listen to.</summary>
     public async Task QueueAlbumAsync(AlbumDetail album, bool next = false) => await AddAsync((await AlbumEntriesAsync(album, null)).Entries, next);
 
@@ -337,6 +355,9 @@ public sealed class Player : IAsyncDisposable
     /// (#251). With <paramref name="ownedOnly"/>, only the songs you have.
     /// </summary>
     public async Task PlayAlbumsAsync(IReadOnlyList<Guid> albumIds, bool ownedOnly = false) => await PlayAsync(await AlbumsEntriesAsync(albumIds, ownedOnly));
+
+    /// <summary>Plays albums' songs all together in a random order: an artist's, from their page (#335).</summary>
+    public async Task ShuffleAlbumsAsync(IReadOnlyList<Guid> albumIds, bool ownedOnly = false) => await PlayShuffledAsync(await AlbumsEntriesAsync(albumIds, ownedOnly));
 
     /// <summary>Adds albums to the queue, next or at the end, in the order given.</summary>
     public async Task QueueAlbumsAsync(IReadOnlyList<Guid> albumIds, bool next, bool ownedOnly = false) => await AddAsync(await AlbumsEntriesAsync(albumIds, ownedOnly), next);
@@ -540,6 +561,14 @@ public sealed class Player : IAsyncDisposable
     /// <summary>Plays a mix made for you (#5) from the song at this place; those you don't have are fetched to listen to.</summary>
     public Task PlayMixAsync(MixDetail mix, int start = 0) =>
         PlayAsync(mix.Songs.Select(PlayerEntry.Discovered).ToList(), start, new PlaySource(PlaySourceKind.Mix, mix.Mix.Id, mix.Mix.Name));
+
+    /// <summary>Plays a mix's songs in a random order (#335).</summary>
+    public Task ShuffleMixAsync(MixDetail mix) =>
+        PlayShuffledAsync(mix.Songs.Select(PlayerEntry.Discovered).ToList(), new PlaySource(PlaySourceKind.Mix, mix.Mix.Id, mix.Mix.Name));
+
+    /// <summary>Adds a mix's songs to the queue, next or at the end (#335).</summary>
+    public Task QueueMixAsync(MixDetail mix, bool next) =>
+        AddAsync(mix.Songs.Select(PlayerEntry.Discovered).ToList(), next, new PlaySource(PlaySourceKind.Mix, mix.Mix.Id, mix.Mix.Name));
 
     /// <summary>
     /// Replaces the queue with a radio started from a song, album, artist or playlist, and plays it. It keeps itself
