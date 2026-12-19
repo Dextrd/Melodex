@@ -6,6 +6,8 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ### Fixed
 
+- On the settings pages, a note after a tick box no longer sits right against it, and the schedule note has a space
+  before its Scheduled tasks link (#396).
 - Songs already played no longer shimmer on the Queue page, as if they hadn't loaded (#392).
 
 ## [2.0.9] - 2026-12-18
