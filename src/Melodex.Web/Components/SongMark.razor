@@ -16,7 +16,7 @@
         @switch (entry.ListenState)
         {
             case ListenNowState.Playable when Auth.May(UserPermissions.Request):
-                <button type="button" class="song-mark listen keep" title="Listen now: it isn't in your library. Keep it: add it to your library"
+                <button type="button" class="song-mark listen keep" title="Keep it: add it to your library"
                         aria-label="Keep it: add it to your library" @onclick="KeepAsync" @onclick:stopPropagation="true">
                     <Icon Name="listen" Class="mark-listen" /><Icon Name="add" Class="mark-keep" />
                 </button>

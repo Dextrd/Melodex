@@ -1389,6 +1389,9 @@ public sealed class Player : IAsyncDisposable
             return;
         }
         IReadOnlyList<ListenNowInfo> items;
+        // Events come close together as a song is filed: an answer overtaken by a later one is dropped, so an older
+        // "being added" can't land after "in the library" and stay.
+        var asked = ++_listenAsked;
         try
         {
             _listeningAt = DateTime.UtcNow;
@@ -1398,6 +1401,8 @@ public sealed class Player : IAsyncDisposable
         {
             return;
         }
+        if (asked != _listenAsked)
+            return;
         var byId = items.ToDictionary(i => i.Id);
         var wasWaiting = Now?.Waiting == true;
         foreach (var entry in _queue)
@@ -1410,7 +1415,7 @@ public sealed class Player : IAsyncDisposable
             Announced(item);
         // Kept polling while anything's still on its way, in case events are down: a queue picked up here, whose song
         // is still being fetched, wasn't polled for at all, and showed what it knew when it was picked up (#309).
-        if (_announcing.Count == 0 && !_queue.Any(e => e.ListenId is not null && e.Waiting))
+        if (_announcing.Count == 0 && !_queue.Any(e => e.ListenId is not null && (e.Waiting || e.ListenState == ListenNowState.Importing)))
             StopPolling();
         else
             Poll();
@@ -1428,8 +1433,9 @@ public sealed class Player : IAsyncDisposable
             _ = RefreshListeningAsync();
     }, null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
 
-    // When listen-now tracks were last asked for.
+    // When listen-now tracks were last asked for, and how many times.
     private DateTime _listeningAt;
+    private int _listenAsked;
 
     private void StopPolling()
     {
