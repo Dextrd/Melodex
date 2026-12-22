@@ -140,7 +140,8 @@ in the player at the bottom of the page beside the music you have, and is delete
 hour by default; change it under **Settings → Fetching → Listen now**). **Keep** files the same file without fetching it
 again: in either player, the green Listen now glyph beside the song's title marks a song that isn't in your library,
 and it turns into Keep as you point at the bar; the full-screen player has Keep opposite the title. A song you have
-has a star there instead: filled once you've starred it, and in the bar, shown empty as you point at it.
+has a star there instead: filled once you've starred it, and in the bar, shown empty as you point at it. **Get** on a
+song you've fetched to listen to, and that's still ready to play, files that copy too.
 
 A Listen now song can go straight into a playlist, from either player or its menu: it holds its place there like any
 song you don't have, and **Get this song into your library too**, ticked to begin with, keeps it as well (once it's

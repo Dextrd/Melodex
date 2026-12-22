@@ -39,6 +39,21 @@ public sealed class RequestService(MelodexDbContext db, RequestSignal signal, Re
         if (create.EditionId is { } editionId && !await EditionFitsAsync(kind, create.Id, editionId, ct))
             throw new ArgumentException("That edition isn't one of this album's, or doesn't have this track.");
 
+        // A song fetched with Listen now and ready to play is kept, as Add to library does, rather than looked for and
+        // downloaded again (#325): its request becomes this one, and the pipeline files its file, lyrics and all.
+        if (kind == EntityKind.Track && await ListenedCopyAsync(create, ct) is var (listened, item))
+        {
+            listened.Mode = RequestMode.Permanent;
+            listened.Status = RequestStatus.Queued;
+            listened.Detail = "Adding to the library";
+            listened.Requester = requester;
+            listened.UpdatedAt = DateTime.UtcNow;
+            item.State = Data.ListenNowState.Importing;
+            await db.SaveChangesAsync(ct);
+            signal.Wake();
+            return (listened, true);
+        }
+
         var request = new Request
         {
             TargetKind = kind,
@@ -52,6 +67,22 @@ public sealed class RequestService(MelodexDbContext db, RequestSignal signal, Re
         await db.SaveChangesAsync(ct);
         signal.Wake();
         return (request, true);
+    }
+
+    // The newest Listen now copy of the track that's ready to play, of the edition asked for if one was, with its file.
+    private async Task<(Request Request, ListenNowItem Item)?> ListenedCopyAsync(CreateRequest create, CancellationToken ct)
+    {
+        var copies = await db.ListenNowItems
+            .Where(i => i.TrackId == create.Id && i.FilePath != null && (create.EditionId == null || i.EditionId == create.EditionId)
+                        && (i.State == Data.ListenNowState.Playable || i.State == Data.ListenNowState.Importing))
+            .Join(db.Requests, i => i.RequestId, r => r.Id, (i, r) => new { Item = i, Request = r })
+            .OrderByDescending(c => c.Item.CreatedAt).ToListAsync(ct);
+        var store = Path.GetFullPath(options.Value.ListenNowPath);
+        foreach (var copy in copies)
+            if (Listening.ListenNowService.StateOf(copy.Item, copy.Request) == Data.ListenNowState.Playable
+                && Listening.ListenNowService.PathIn(store, copy.Item) is { } file && File.Exists(file))
+                return (copy.Request, copy.Item);
+        return null;
     }
 
     /// <summary>Cancels a request and its unfinished parts. False if it's already finished.</summary>

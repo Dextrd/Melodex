@@ -250,12 +250,15 @@ public sealed class ListenNowService(
     /// <summary>Where the item's lyrics go, if any are found: an .lrc file beside it.</summary>
     public string? LyricsPath(ListenNowItem item) => FullPath(item) is { } file ? LyricsFiles.SidecarOf(file) : null;
 
-    public string? FullPath(ListenNowItem item)
+    public string? FullPath(ListenNowItem item) => PathIn(Store, item);
+
+    /// <summary>Where the item's file is in the store, or null if it has none or its path would leave the store.</summary>
+    public static string? PathIn(string store, ListenNowItem item)
     {
         if (item.FilePath is null)
             return null;
-        var full = Path.GetFullPath(Path.Combine(Store, item.FilePath));
-        return full.StartsWith(Store + Path.DirectorySeparatorChar, StringComparison.Ordinal) ? full : null;
+        var full = Path.GetFullPath(Path.Combine(store, item.FilePath));
+        return full.StartsWith(store + Path.DirectorySeparatorChar, StringComparison.Ordinal) ? full : null;
     }
 
     /// <summary>

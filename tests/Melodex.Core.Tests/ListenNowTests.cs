@@ -225,6 +225,24 @@ public sealed class ListenNowTests(RequestFixture fixture, ITestOutputHelper out
     }
 
     [TestLibraryFact]
+    public async Task Getting_a_song_already_fetched_to_listen_to_files_that_copy_without_fetching_again()
+    {
+        var source = new FakeSource("get-listened");
+        await fixture.AddSourceAsync(source);
+        var track = (await Api.GetAlbumAsync((await fixture.TakeMissingAlbumAsync(1)).Id))!.Tracks.First(t => t.Status == TrackStatus.Missing);
+        var item = (await WaitAsync(await Api.StartListeningAsync(new StartListen(RequestKind.Track, track.TrackId)), ListenNowState.Playable))[0];
+        var fetches = source.Fetches;
+
+        // Get it, as a Get button does: its listen-now request becomes the request, and files the file it has (#325).
+        var request = await Api.CreateRequestAsync(new CreateRequest(RequestKind.Track, track.TrackId));
+        Assert.Equal(item.RequestId, request.Id);
+        Assert.Equal(RequestState.InLibrary, (await fixture.WaitAsync(request.Id)).State);
+        Assert.Equal(fetches, source.Fetches);
+        Assert.Equal(ListenNowState.InLibrary, (await Api.GetListeningAsync(item.Id))!.State);
+        Assert.NotNull(await Api.GetPlayInfoAsync(track.TrackId));
+    }
+
+    [TestLibraryFact]
     public async Task A_song_fetched_into_the_library_comes_with_its_lyrics()
     {
         await fixture.AddSourceAsync(new FakeSource("fetched-lyrics"));
