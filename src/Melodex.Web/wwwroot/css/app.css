@@ -846,8 +846,8 @@ h2.section-title { margin: 1.5rem 0 0; }
 .player-title, .player-title a { color: var(--text); font-weight: 600; }
 /* Beside the playing song's title in both players (SongMark, #266, #323): the Listen now glyph, turning into Keep, or the
    star. In the mini player Keep and an empty star show on hovering over the player, where a pointer can hover. */
-/* As tall as the title's line and aligned to its top, so the glyph sits centred on the text. */
-.song-mark { display: inline-flex; align-items: center; justify-content: center; vertical-align: top; width: 1.5em; height: 1lh;
+/* As tall as the glyph, its middle lowered to the middle of the title's capitals, whatever the font (cap: their height). */
+.song-mark { display: inline-flex; align-items: center; justify-content: center; vertical-align: calc(.5cap - .575em); width: 1.5em; height: 1.15em;
              margin-left: .3rem; padding: 0; border: none; border-radius: 50%; background: none; color: var(--muted); font-size: inherit; }
 button.song-mark { cursor: pointer; }
 .song-mark .glyph { width: 1.15em; height: 1.15em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
