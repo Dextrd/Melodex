@@ -848,10 +848,11 @@ h2.section-title { margin: 1.5rem 0 0; }
    star. In the mini player Keep and an empty star show on hovering over the player, where a pointer can hover. */
 /* As tall as the glyph, its middle lowered to the middle of the title's capitals, whatever the font (cap: their height). */
 .song-mark { display: inline-flex; align-items: center; justify-content: center; vertical-align: calc(.5cap - .575em); width: 1.5em; height: 1.15em;
-             margin-left: .3rem; padding: 0; border: none; border-radius: 50%; background: none; color: var(--muted); font-size: inherit; }
+             margin-left: .5rem; padding: 0; border: none; border-radius: 50%; background: none; color: var(--muted); font-size: inherit; }
 button.song-mark { cursor: pointer; }
 .song-mark .glyph { width: 1.15em; height: 1.15em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.song-mark .glyph .fill { fill: currentColor; stroke: none; }
+/* Filled and still outlined, so a starred star is the same size as an empty one. */
+.song-mark .glyph .fill { fill: currentColor; }
 .song-mark .spinner { width: .9em; height: .9em; }
 .song-mark.listen { color: var(--owned-fill); }
 .song-mark.star.on { color: var(--accent); }
