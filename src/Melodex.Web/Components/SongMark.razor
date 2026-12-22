@@ -29,7 +29,8 @@
                 break;
         }
     }
-    else if (entry is { FileId: null, Missing: false, HeldId: null })
+    // A song queued with its album, not yet had, stays Missing once it's fetched: filed through Listen now, it's yours.
+    else if (entry is { FileId: null, HeldId: null } && (!entry.Missing || entry.ListenState == ListenNowState.InLibrary))
     {
         var starred = Marks.IsStarred(MarkKind.Song, entry.TrackId);
         <button type="button" class="song-mark star @(starred ? "on" : "")" title="@(starred ? "Take the star off" : "Star it")"
