@@ -140,7 +140,9 @@ in the player at the bottom of the page beside the music you have, and is delete
 hour by default; change it under **Settings → Fetching → Listen now**). **Keep** files the same file without fetching it
 again: in either player, the green Listen now glyph beside the song's title marks a song that isn't in your library,
 and it turns into Keep as you point at the bar; the full-screen player has Keep opposite the title. A song you have
-has a star there instead: filled once you've starred it, and in the bar, shown empty as you point at it. A notification says it's being fetched, and another when it's ready to play or couldn't be fetched; click either
+has a star there instead: filled once you've starred it, and in the bar, shown empty as you point at it.
+
+A notification says it's being fetched, and another when it's ready to play or couldn't be fetched; click either
 to see the fetch in Activity.
 
 Playing an album you don't have all of puts the whole album in the queue, but only the songs you don't have near the
