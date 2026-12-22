@@ -844,6 +844,35 @@ h2.section-title { margin: 1.5rem 0 0; }
 .player-art:hover > svg, .player-art:focus-visible > svg { opacity: 1; }
 .player-text { min-width: 0; }
 .player-title, .player-title a { color: var(--text); font-weight: 600; }
+/* Beside the playing song's title in both players (SongMark, #266, #323): the Listen now glyph, turning into Keep, or the
+   star. In the mini player Keep and an empty star show on hovering over the player, where a pointer can hover. */
+/* As tall as the glyph, its middle lowered to the middle of the title's capitals, whatever the font (cap: their height). */
+.song-mark { display: inline-flex; align-items: center; justify-content: center; vertical-align: calc(.5cap - .575em); width: 1.5em; height: 1.15em;
+             margin-left: .5rem; padding: 0; border: none; border-radius: 50%; background: none; color: var(--muted); font-size: inherit; }
+button.song-mark { cursor: pointer; }
+.song-mark .glyph { width: 1.15em; height: 1.15em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* Filled and still outlined, so a starred star is the same size as an empty one. */
+.song-mark .glyph .fill { fill: currentColor; }
+.song-mark .spinner { width: .9em; height: .9em; }
+.song-mark.listen { color: var(--owned-fill); }
+.song-mark.star.on { color: var(--accent); }
+button.song-mark:hover { color: var(--accent); }
+.song-mark .mark-keep { display: none; }
+.player .song-mark.star:not(.on) { visibility: hidden; }
+@media (hover: hover) {
+    .player:hover .song-mark.keep .mark-listen { display: none; }
+    .player:hover .song-mark.keep .mark-keep { display: block; }
+    .player:hover .song-mark.star:not(.on) { visibility: visible; }
+}
+/* On a touch screen a tap on the mini player opens the big player, where Keep and the star are: here they only mark it. */
+@media (hover: none) { .player .song-mark { pointer-events: none; } }
+/* The big player: opposite the title, like a favourite button, and always Keep or the star, there being no hover on a phone. */
+.np-title-row { display: flex; align-items: center; gap: .75rem; }
+.np-title-row > .np-title { flex: 1; min-width: 0; }
+.np-title-row > .song-mark { flex: none; width: 2.25rem; height: 2.25rem; margin: 0; font-size: 1.4rem; }
+.np-title-row > .song-mark.keep .mark-listen { display: none; }
+.np-title-row > .song-mark.keep .mark-keep { display: block; }
+.np-title-row > button.song-mark:hover { background: var(--surface); }
 .player-centre { display: flex; flex-direction: column; align-items: center; gap: .1rem; min-width: 0; }
 .player-centre .player-seek { width: 100%; max-width: 40rem; }
 .player-controls, .player-end { display: flex; gap: .35rem; align-items: center; }

@@ -116,6 +116,13 @@ else
                 }
             </ul>
         }
+        @if (GetIt is not null)
+        {
+            <label class="check get-it">
+                <input type="checkbox" @bind="_getIt" disabled="@_busy" />
+                Get this song into your library too
+            </label>
+        }
         @if (_error is not null) { <p class="error small">@_error</p> }
         <div class="toolbar dialog-buttons">
             <IconButton Icon="plus" Label="New playlist" Disabled="_busy || _playlists is null" Title="Make a playlist, in this folder" OnClick="() => StartNaming(Naming.Playlist)" />
@@ -138,6 +145,14 @@ else
     /// <summary>Their cover, for the notice when they've gone into or out of more than one playlist.</summary>
     [Parameter] public string? Art { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }
+
+    /// <summary>
+    /// For a song fetched with Listen now: keeps it, as Add to library does. Offers "Get this song into your library
+    /// too", ticked, done once it's been added to a playlist (#348).
+    /// </summary>
+    [Parameter] public Func<Task>? GetIt { get; set; }
+
+    private bool _getIt = true;
 
     private enum Naming { Playlist, Folder }
 
@@ -296,6 +311,9 @@ else
                 else if ((await Api.TakeOutOfPlaylistAsync(id, new AddToPlaylist(Songs))).Removed > 0)
                     outOf.Add(name);
             }
+            var getting = GetIt is not null && _getIt && (into.Count > 0 || already.Count > 0);
+            if (getting)
+                await GetIt!();
             // One playlist changed: its cover and its page. Several: the songs' cover, as the notice is named for them.
             var only = _wanted.Count == 1 ? _wanted.Keys.First() : (Guid?)null;
             var said = string.Join("; ", new[]
@@ -303,6 +321,7 @@ else
                 into.Count > 0 ? $"Added to {Names(into)}" : null,
                 outOf.Count > 0 ? $"Taken out of {Names(outOf)}" : null,
                 already.Count > 0 ? $"Already in {Names(already)}" : null,
+                getting ? "Getting it into your library" : null,
                 // Said rather than a quiet "nothing to change" (#390).
                 notFound > 0 ? (Songs.Count == 1 ? "It couldn't be found to add" : $"{Format.Count(notFound, "song", "songs")} couldn't be found to add") : null,
             }.OfType<string>());

@@ -1,0 +1,58 @@
+@inject Player Player
+@inject MarkStore Marks
+@inject AuthState Auth
+@implements IDisposable
+
+@*
+    Beside the playing song's title in both players (#266, #323): what it is and what can be done with it, in one place.
+    A song fetched with Listen now shows the green Listen now glyph, which turns into Keep (add it to your library) on
+    hovering over the mini player, and is Keep in the big player; while it's being added, a spinner; a song you have, a
+    star, which in the mini player shows unstarred only on hovering over the player.
+*@
+@if (Entry is { } entry)
+{
+    @if (entry.ListenId is not null && entry.ListenState != ListenNowState.InLibrary)
+    {
+        @switch (entry.ListenState)
+        {
+            case ListenNowState.Playable when Auth.May(UserPermissions.Request):
+                <button type="button" class="song-mark listen keep" title="Keep it: add it to your library"
+                        aria-label="Keep it: add it to your library" @onclick="KeepAsync" @onclick:stopPropagation="true">
+                    <Icon Name="listen" Class="mark-listen" /><Icon Name="add" Class="mark-keep" />
+                </button>
+                break;
+            case ListenNowState.Importing:
+                <span class="song-mark listen" role="status" title="Adding it to your library…" aria-label="Adding it to your library"><span class="spinner"></span></span>
+                break;
+            case ListenNowState.Requested or ListenNowState.Fetching or ListenNowState.Playable:
+                <span class="song-mark listen" title="Listen now: it isn't in your library"><Icon Name="listen" Class="mark-listen" /></span>
+                break;
+        }
+    }
+    // A song queued with its album, not yet had, stays Missing once it's fetched: filed through Listen now, it's yours.
+    else if (entry is { FileId: null, HeldId: null } && (!entry.Missing || entry.ListenState == ListenNowState.InLibrary))
+    {
+        var starred = Marks.IsStarred(MarkKind.Song, entry.TrackId);
+        <button type="button" class="song-mark star @(starred ? "on" : "")" title="@(starred ? "Take the star off" : "Star it")"
+                aria-label="@(starred ? "Take the star off" : "Star it")" aria-pressed="@(starred ? "true" : "false")"
+                @onclick="() => Marks.StarAsync(MarkKind.Song, entry.TrackId, !starred)" @onclick:stopPropagation="true">
+            <Icon Name="@(starred ? "starred" : "star")" />
+        </button>
+    }
+}
+
+@code {
+    [Parameter] public PlayerEntry? Entry { get; set; }
+
+    protected override void OnInitialized()
+    {
+        Marks.Changed += Redraw;
+        _ = Marks.EnsureLoadedAsync();
+    }
+
+    private void Redraw() => InvokeAsync(StateHasChanged);
+
+    private Task KeepAsync() => Player.AddToLibraryAsync(Entry!);
+
+    public void Dispose() => Marks.Changed -= Redraw;
+}
