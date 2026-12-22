@@ -24,11 +24,9 @@ public static class PlaylistNames
     public static string Length(int count, double seconds) =>
         $"{count} {(count == 1 ? "song" : "songs")}{(seconds > 0 ? $" · {Format.Total(seconds)}" : "")}";
 
-    /// <summary>The song as something to add to a playlist, or null for one fetched only to listen to.</summary>
-    public static PlaylistItem? ItemOf(PlayerEntry entry) =>
-        entry.FileId is { } file ? new PlaylistItem(FileId: file)
-        : entry.ListenId is null || entry.ListenState == ListenNowState.InLibrary ? new PlaylistItem(entry.TrackId)
-        : null;
+    /// <summary>The song as something to add to a playlist: a file of your own as the file, else the catalogue's song, which a playlist holds whether you have it or not (#348).</summary>
+    public static PlaylistItem ItemOf(PlayerEntry entry) =>
+        entry.FileId is { } file ? new PlaylistItem(FileId: file) : new PlaylistItem(entry.TrackId);
 
     /// <summary>The songs that can be played, ready for the player.</summary>
     public static IReadOnlyList<PlayerEntry> Playable(IEnumerable<PlaylistSong> songs) => songs
