@@ -42,32 +42,19 @@
                     else
                     {
                         <div class="ticker player-title">
-                            @if (now.AlbumHref is { } album) { <a href="@album">@now.Title</a> } else { @now.Title }
+                            @if (now.AlbumHref is { } album) { <a href="@album">@now.Title</a> } else { @now.Title }<SongMark Entry="now" />
                         </div>
                         <div class="muted small ticker">
                             @if (now.ArtistId is { } artist) { <a class="muted" href="artists/@artist">@now.ArtistCredit</a> } else { @now.ArtistCredit }
-                            @if (now.ListenId is not null)
+                            @* What the glyph beside the title can't say: that it's on its way, or why it couldn't come. *@
+                            @switch (now.ListenId is null ? null : now.ListenState)
                             {
-                                <span> · </span>
-                                @switch (now.ListenState)
-                                {
-                                    case ListenNowState.Requested or ListenNowState.Fetching:
-                                        <span title="@now.Detail">Fetching to listen…</span>
-                                        break;
-                                    case ListenNowState.Playable:
-                                        <span title="Fetched to listen to; it's deleted if you don't play it for a while">Not in library</span>
-                                        <button class="link small" @onclick="() => Player.AddToLibraryAsync(now)">Add to library</button>
-                                        break;
-                                    case ListenNowState.Importing:
-                                        <span>Adding to library…</span>
-                                        break;
-                                    case ListenNowState.InLibrary:
-                                        <span>In library</span>
-                                        break;
-                                    default:
-                                        <span class="error" title="@now.Detail">@(now.Detail ?? "Couldn't fetch it")</span>
-                                        break;
-                                }
+                                case ListenNowState.Requested or ListenNowState.Fetching:
+                                    <span> · </span><span title="@now.Detail">Fetching to listen…</span>
+                                    break;
+                                case ListenNowState.Failed or ListenNowState.Expired:
+                                    <span> · </span><span class="error" title="@now.Detail">@(now.Detail ?? "Couldn't fetch it")</span>
+                                    break;
                             }
                         </div>
                     }
