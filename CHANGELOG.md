@@ -6,6 +6,10 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ### Added
 
+- Keep or star the song playing, from either player (#266, #323). A Listen now song has a small green glyph beside its
+  title in the bar, which turns into Keep (add it to your library) as you point at the bar; the full-screen player
+  has Keep opposite the title. A song you have gets a star there instead. The "Not in library · Add to library" text
+  goes.
 - Menus everywhere (#336). Right-click, or press and hold on a touch screen: fetches and tasks on Activity (play it once
   it's in, pause, move, cancel or try again, go to its song, album or artist or what it's working on, show it in the
   log, copy what was asked for), files in Review (play, match, hide, exclude or defer, go to the suggestion, copy its
