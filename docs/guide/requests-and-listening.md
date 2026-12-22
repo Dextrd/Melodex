@@ -138,7 +138,9 @@ upgrade settings, and while scheduled upgrades are on the web app says so once e
 Press **Listen** to hear something before deciding. It's fetched to a separate store, never your music folder, plays
 in the player at the bottom of the page beside the music you have, and is deleted a while after you last play it (an
 hour by default; change it under **Settings → Fetching → Listen now**). **Add to library** files the same file without fetching it
-again. A notification says it's being fetched, and another when it's ready to play or couldn't be fetched; click either
+again. A Listen now song can go straight into a playlist, from either player or its menu: it holds its place there
+like any song you don't have, and **Get this song into your library too**, ticked to begin with, keeps it as well
+(once it's fetched, if it's still on its way and you keep it in the queue). A notification says it's being fetched, and another when it's ready to play or couldn't be fetched; click either
 to see the fetch in Activity.
 
 Playing an album you don't have all of puts the whole album in the queue, but only the songs you don't have near the

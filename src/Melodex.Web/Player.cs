@@ -27,6 +27,9 @@ public sealed class PlayerEntry
     /// <summary>The listen-now track, for a track you don't have.</summary>
     public Guid? ListenId { get; set; }
 
+    /// <summary>Asked to be kept while it was still being fetched: added to the library once it's ready (#348).</summary>
+    public bool KeepWhenReady { get; set; }
+
     /// <summary>The ReplayGain of the file it plays, once it's been asked for (#23).</summary>
     public SongGain? Gain { get; set; }
 
@@ -910,8 +913,29 @@ public sealed class Player : IAsyncDisposable
     }
 
     /// <summary>Adds a listen-now track to the library, from the file it already has.</summary>
+    /// <summary>A listen-now song that can still be kept: ready to play, or on its way.</summary>
+    public static bool Keepable(PlayerEntry entry) => entry.ListenId is not null
+        && entry.ListenState is ListenNowState.Playable or ListenNowState.Requested or ListenNowState.Fetching;
+
+    /// <summary>
+    /// Keeps a listen-now song: added to the library now if it's ready to play, else as soon as it is, while this
+    /// browser has it in the queue (#348).
+    /// </summary>
+    public Task KeepAsync(PlayerEntry entry)
+    {
+        if (entry.ListenState == ListenNowState.Playable)
+            return AddToLibraryAsync(entry);
+        if (Keepable(entry))
+        {
+            entry.KeepWhenReady = true;
+            Changed?.Invoke();
+        }
+        return Task.CompletedTask;
+    }
+
     public async Task AddToLibraryAsync(PlayerEntry entry)
     {
+        entry.KeepWhenReady = false;
         if (entry.ListenId is not { } id)
             return;
         try
@@ -1402,7 +1426,13 @@ public sealed class Player : IAsyncDisposable
         var wasWaiting = Now?.Waiting == true;
         foreach (var entry in _queue)
             if (entry.ListenId is { } id && byId.TryGetValue(id, out var item))
+            {
                 Update(entry, item);
+                if (entry.KeepWhenReady && entry.ListenState == ListenNowState.Playable)
+                    _ = AddToLibraryAsync(entry);
+                else if (entry.KeepWhenReady && !Keepable(entry))
+                    entry.KeepWhenReady = false;
+            }
         // One no longer listed can't be told of.
         foreach (var id in _announcing.Keys.Where(id => !byId.ContainsKey(id)).ToList())
             _announcing.Remove(id);

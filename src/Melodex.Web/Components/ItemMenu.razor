@@ -129,7 +129,7 @@
 
 @if (_adding && Keeping is not null)
 {
-    <AddToPlaylistDialog Name="@Name" Songs="Keeping" Art="@((Entry ?? Entries?.FirstOrDefault())?.CoverUrl)" OnClose="() => _adding = false" />
+    <AddToPlaylistDialog Name="@Name" Songs="Keeping" GetIt="@(OnAddToLibrary.HasDelegate ? () => OnAddToLibrary.InvokeAsync() : null)" Art="@((Entry ?? Entries?.FirstOrDefault())?.CoverUrl)" OnClose="() => _adding = false" />
 }
 
 @code {
