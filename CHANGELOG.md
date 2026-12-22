@@ -6,6 +6,8 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ### Added
 
+- Getting a song you've fetched with Listen now files that copy, lyrics and all, instead of looking for it and
+  downloading it again (#325).
 - Menus everywhere (#336). Right-click, or press and hold on a touch screen: fetches and tasks on Activity (play it once
   it's in, pause, move, cancel or try again, go to its song, album or artist or what it's working on, show it in the
   log, copy what was asked for), files in Review (play, match, hide, exclude or defer, go to the suggestion, copy its
