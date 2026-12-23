@@ -1,7 +1,8 @@
 # Plugins
 
 Melodex is pluggable in six ways. Manage them under **Settings → Plugins**, where **Add** offers what's available and
-**Test** checks each one.
+**Test** checks each one. Those that come with Melodex, running inside it, carry a **Built-in** badge; the rest run as
+containers of their own.
 
 | Kind | Does | Comes with Melodex |
 | --- | --- | --- |
