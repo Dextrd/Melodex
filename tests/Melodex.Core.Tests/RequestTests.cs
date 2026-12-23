@@ -452,6 +452,100 @@ public sealed class RequestTests(RequestFixture fixture, ITestOutputHelper outpu
         Assert.Contains("Said to be FLAC, but it's PCM", done.Jobs![0].Log);
     }
 
+    // A missing song of an album no other test takes.
+    private async Task<Guid> FreshTrackAsync() =>
+        (await Api.GetAlbumAsync((await fixture.TakeMissingAlbumAsync(1)).Id))!.Tracks.First(t => t.Status == TrackStatus.Missing).TrackId;
+
+    [TestLibraryFact]
+    public async Task Listen_now_asks_the_next_source_only_when_the_ones_before_found_nothing()
+    {
+        var first = new FakeSource("listen-first") { Candidates = 1 };
+        var second = new FakeSource("listen-second") { Candidates = 1 };
+        await fixture.AddSourceAsync(first);
+        await fixture.AddSourceAsync(second);
+
+        // The first finds it: the second isn't asked (#268).
+        var heard = (await Api.StartListeningAsync(new StartListen(RequestKind.Track, await FreshTrackAsync())))[0];
+        Assert.Equal(RequestState.Playable, (await fixture.WaitAsync(heard.RequestId)).State);
+        Assert.Equal((1, 0), (first.Searches, second.Searches));
+
+        // The first finds nothing: the second is asked.
+        first.Finds = false;
+        var next = (await Api.StartListeningAsync(new StartListen(RequestKind.Track, await FreshTrackAsync())))[0];
+        var done = await fixture.WaitAsync(next.RequestId);
+        Dump(done);
+        Assert.Equal(RequestState.Playable, done.State);
+        Assert.Equal(["listen-second"], done.Jobs!.Select(j => j.Plugin));
+    }
+
+    [TestLibraryFact]
+    public async Task Each_list_has_its_own_order_and_a_source_turned_off_for_it_is_not_asked()
+    {
+        var first = new FakeSource("order-first") { Candidates = 1 };
+        var second = new FakeSource("order-second") { Candidates = 1 };
+        var a = await fixture.AddSourceAsync(first);
+        var b = await fixture.AddSourceAsync(second);
+        var fetch = await Api.GetFetchSettingsAsync();
+        // Library additions: the second first, the first off. Listen now keeps their own order.
+        await Api.SaveFetchSettingsAsync(fetch with { LibrarySources = [new SourceTurn(b.Id), new SourceTurn(a.Id, On: false)] });
+        try
+        {
+            var done = await fixture.WaitAsync((await Api.CreateRequestAsync(new CreateRequest(RequestKind.Track, await FreshTrackAsync()))).Id);
+            Dump(done);
+            Assert.Equal(RequestState.InLibrary, done.State);
+            Assert.Equal(["order-second"], done.Jobs!.Select(j => j.Plugin));
+            Assert.Equal(0, first.Searches);
+        }
+        finally
+        {
+            await Api.SaveFetchSettingsAsync(fetch);
+        }
+    }
+
+    [TestLibraryFact]
+    public async Task A_library_addition_asks_the_next_source_while_what_it_has_is_below_the_cutoff()
+    {
+        var lossy = new FakeSource("cutoff-lossy") { Format = "mp3", BitrateKbps = 320, Candidates = 1 };
+        var lossless = new FakeSource("cutoff-lossless") { Format = "flac", BitrateKbps = null, Candidates = 1 };
+        var never = new FakeSource("cutoff-never") { Format = "flac", BitrateKbps = null, Candidates = 1 };
+        await fixture.AddSourceAsync(lossy);
+        await fixture.AddSourceAsync(lossless);
+        await fixture.AddSourceAsync(never);
+
+        var done = await fixture.WaitAsync((await Api.CreateRequestAsync(new CreateRequest(RequestKind.Track, await FreshTrackAsync()))).Id);
+        Dump(done);
+
+        // The lossy copy isn't enough, so the next is asked; its copy reaches the cutoff, so the list stops there.
+        Assert.Equal(RequestState.InLibrary, done.State);
+        Assert.Equal(["cutoff-lossless"], done.Jobs!.Select(j => j.Plugin));
+        Assert.Equal((1, 1, 0), (lossy.Searches, lossless.Searches, never.Searches));
+    }
+
+    [TestLibraryFact]
+    public async Task A_source_slower_than_the_time_limit_counts_as_finding_nothing()
+    {
+        var stuck = new TaskCompletionSource();
+        var slow = new FakeSource("limit-slow") { Candidates = 1, Hold = stuck.Task };
+        var quick = new FakeSource("limit-quick") { Candidates = 1 };
+        await fixture.AddSourceAsync(slow);
+        await fixture.AddSourceAsync(quick);
+        var fetch = await Api.GetFetchSettingsAsync();
+        await Api.SaveFetchSettingsAsync(fetch with { ListenNowSearchSeconds = 5 });
+        try
+        {
+            var heard = (await Api.StartListeningAsync(new StartListen(RequestKind.Track, await FreshTrackAsync())))[0];
+            var done = await fixture.WaitAsync(heard.RequestId);
+            Dump(done);
+            Assert.Equal(RequestState.Playable, done.State);
+            Assert.Equal(["limit-quick"], done.Jobs!.Select(j => j.Plugin));
+        }
+        finally
+        {
+            stuck.TrySetResult();
+            await Api.SaveFetchSettingsAsync(fetch);
+        }
+    }
+
     [TestLibraryFact]
     public async Task A_file_in_a_quality_the_profile_turns_off_is_refused_whatever_it_was_said_to_be()
     {

@@ -106,8 +106,9 @@ switch to. Turning another on asks first, then turns the one in use off. Switchi
 Turning the only media server off asks first too: music is still filed, but no server is told about it and playlists
 stop syncing. Removing a media server forgets everyone's login for it.
 
-Retrieval plugins are all searched at once, and the [quality profile](requests-and-listening.md#quality) chooses
-between what they find. Artwork and lyrics plugins are tried in order; move them up and down to change it. A retrieval
+Retrieval plugins are searched one after another, in an order of your own for each of Listen now and library additions,
+under [Settings → Fetching](requests-and-listening.md#sources), and the [quality profile](requests-and-listening.md#quality)
+chooses between what they find. Artwork and lyrics plugins are tried in order; move them up and down to change it. A retrieval
 plugin is a separate service that speaks a small HTTP contract, so anyone can write one: see
 [the plugin contracts](../contracts/README.md).
 

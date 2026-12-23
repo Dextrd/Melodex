@@ -162,6 +162,12 @@ public static class RequestEndpoints
                     errors["listenNowBehind"] = ["Must be between 0 and 20."];
                 if (value.RadioMissingPercent is < 0 or > 100)
                     errors["radioMissingPercent"] = ["Must be between 0 and 100."];
+                if (value.ListenNowSearchSeconds is < 5 or > 120)
+                    errors["listenNowSearchSeconds"] = ["Must be between 5 and 120."];
+                if (value.LibrarySearchSeconds is < 10 or > 600)
+                    errors["librarySearchSeconds"] = ["Must be between 10 and 600."];
+                if (value.ListenNowSources.Count > 100 || value.LibrarySources.Count > 100)
+                    errors["sources"] = ["Too many sources listed."];
                 if (errors.Count > 0)
                     return Results.ValidationProblem(errors);
                 await s.SaveFetchAsync(value, ct);

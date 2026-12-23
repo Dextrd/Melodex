@@ -1,5 +1,6 @@
 @page "/settings/fetching"
 @layout SettingsLayout
+@using Melodex.Contracts.Plugins
 @inject MelodexClient Api
 
 <PageTitle>Fetching · Melodex</PageTitle>
@@ -9,7 +10,7 @@
     listen now's, and matching what's fetched or scanned to the catalogue. Where it goes is the library format, under
     Library.
 *@
-@if (_fetch is null || _library is null || _schedules is null)
+@if (_fetch is null || _library is null || _schedules is null || _sources is null)
 {
     <Loading />
 }
@@ -33,13 +34,39 @@ else
         <div class="setting-line">
             Try
             <NumberField Min="1" Max="5" Label="Results per source" Value="_fetch.CandidatesPerPlugin" ValueChanged="n => SetFetch(_fetch with { CandidatesPerPlugin = n })" />
-            of each source's best results, best first whichever source they're from
+            of each source's best results before asking the next
         </div>
         <div class="muted small">
             Where fetched albums go is the <a href="settings#format">library format</a>, under Library; which qualities are kept, under
             <a href="settings/quality">Quality</a>.
         </div>
     </div>
+
+    <h2 id="sources">Sources</h2>
+    @if (_sources.Count == 0)
+    {
+        <div class="card settings-card muted small">No sources yet. Add one under <a href="settings/plugins">Plugins</a>.</div>
+    }
+    else
+    {
+        <div class="source-lists">
+            @SourceList("Listen now", _fetch.ListenNowSources, list => _fetch with { ListenNowSources = list },
+                "Asked in this order, the next only when those before found nothing that fits or nothing that fetched.",
+                @<div class="setting-line">
+                    Give each
+                    <NumberField Min="5" Max="120" Label="Seconds" Value="_fetch.ListenNowSearchSeconds" ValueChanged="n => SetFetch(_fetch with { ListenNowSearchSeconds = n })" />
+                    seconds to answer
+                </div>)
+            @SourceList("Library additions", _fetch.LibrarySources, list => _fetch with { LibrarySources = list },
+                "Asked in this order, the next also while the best copy found is below the quality cutoff; with none reaching it, the best found is kept.",
+                @<div class="setting-line">
+                    Give each
+                    <NumberField Min="10" Max="600" Label="Seconds" Value="_fetch.LibrarySearchSeconds" ValueChanged="n => SetFetch(_fetch with { LibrarySearchSeconds = n })" />
+                    seconds to answer
+                </div>)
+        </div>
+        <div class="muted small">A source that doesn't answer in time counts as finding nothing. Downloading a copy has a limit of its own.</div>
+    }
 
     <h2>Scheduled fetches</h2>
     <div class="card settings-card">
@@ -106,6 +133,8 @@ else
 
 @code {
     private FetchSettings? _fetch;
+    // The sources set up, in their own order.
+    private List<PluginInfo>? _sources;
     private LibrarySettings? _library;
     private ScheduleSettings? _schedules;
     // What's changed since it was last saved; each is kept with settings of its own.
@@ -117,7 +146,44 @@ else
         var fetch = Api.GetFetchSettingsAsync();
         var library = Api.GetLibrarySettingsAsync();
         var schedules = Api.GetSchedulesAsync();
+        var plugins = Api.ListPluginsAsync();
         (_fetch, _library, _schedules) = (await fetch, await library, (await schedules).Settings);
+        _sources = (await plugins).Where(p => p.Type == PluginType.Retrieval).OrderBy(p => p.Priority).ToList();
+    }
+
+    // One of the two lists (#268): each source in its place, on or off for it, moved up or down.
+    private RenderFragment SourceList(string title, IReadOnlyList<SourceTurn> stored, Func<IReadOnlyList<SourceTurn>, FetchSettings> with, string note,
+        RenderFragment limit) => __builder =>
+    {
+        var turns = FetchSettings.Arrange(stored, _sources!.Select(s => s.Id)).ToList();
+        <div class="card settings-card source-list">
+            <h3>@title</h3>
+            <ol class="source-turns">
+                @for (var i = 0; i < turns.Count; i++)
+                {
+                    var at = i;
+                    var turn = turns[i];
+                    var source = _sources!.First(s => s.Id == turn.PluginId);
+                    <li class="@(turn.On ? "" : "off")" @key="turn.PluginId">
+                        <span class="plugin-order">@(at + 1)</span>
+                        <span class="ellipsis source-name">@source.Name@(source.Enabled ? "" : " (turned off under Plugins)")</span>
+                        <IconButton Icon="up" Title="Ask earlier" Disabled="@(at == 0)" OnClick="() => SetFetch(with(Moved(turns, at, -1)))" />
+                        <IconButton Icon="down" Title="Ask later" Disabled="@(at == turns.Count - 1)" OnClick="() => SetFetch(with(Moved(turns, at, 1)))" />
+                        <IconButton Icon="power" On="turn.On" Title="@(turn.On ? $"Asked for {title.ToLowerInvariant()}: click to leave it out" : $"Left out of {title.ToLowerInvariant()}: click to ask it")"
+                                    OnClick="() => SetFetch(with([.. turns.Select((t, j) => j == at ? t with { On = !t.On } : t)]))" />
+                    </li>
+                }
+            </ol>
+            <div class="muted small">@note</div>
+            @limit
+        </div>
+    };
+
+    private static List<SourceTurn> Moved(List<SourceTurn> turns, int at, int by)
+    {
+        var moved = turns.ToList();
+        (moved[at], moved[at + by]) = (moved[at + by], moved[at]);
+        return moved;
     }
 
     // Each change is saved in a moment, with whatever else changes meanwhile.

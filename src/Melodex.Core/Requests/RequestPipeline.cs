@@ -165,33 +165,61 @@ public sealed class RequestPipeline(
             return;
         }
 
-        // Every plugin is searched at once, and their candidates tried in one order: the right song, then the quality
-        // the profile likes best, then each plugin's own confidence.
+        // The sources are searched one after another, in the order Fetching's list for this kind of request gives, each
+        // with a time limit of its own (#268). Listen now asks the next only when those before found nothing that fits,
+        // or nothing that fetched. A library addition also asks the next while the best copy so far is below the quality
+        // cutoff; it tries what it has once one reaches it, or once the list runs out. What's found is tried in one order:
+        // the right song, then the quality the profile likes best, then each source's own confidence.
         var tried = new List<string>();
-        await SetAsync(request, RequestStatus.Searching, chain.Count == 1 ? $"Searching {chain[0].Instance.Name}" : $"Searching {chain.Count} plugins", ct);
-        var searches = await Task.WhenAll(chain.Select(async plugin =>
-        {
-            try
-            {
-                return (plugin, Candidates: await plugin.Plugin.SearchAsync(target.ToRetrieval(), 10, ct), Error: (string?)null);
-            }
-            catch (Exception e) when (e is RetrievalException or HttpRequestException or JsonException or TaskCanceledException && !ct.IsCancellationRequested)
-            {
-                return (plugin, Candidates: (IReadOnlyList<Candidate>)[], Error: e.Message);
-            }
-        }));
-
         var profile = await settings.GetQualityAsync(ct);
         var listenNow = request.Mode == RequestMode.ListenNow;
+        var turns = FetchSettings.Arrange(listenNow ? fetch.ListenNowSources : fetch.LibrarySources, chain.Select(p => p.Instance.Id));
+        var ordered = turns.Where(t => t.On).Select(t => chain.First(p => p.Instance.Id == t.PluginId)).ToList();
+        if (ordered.Count == 0)
+            tried.Add($"every source is turned off for {(listenNow ? "Listen now" : "library additions")} under Settings → Fetching");
+        var searchLimit = TimeSpan.FromSeconds(listenNow ? fetch.ListenNowSearchSeconds : fetch.LibrarySearchSeconds);
+        // What a library addition aims for: an upgrade's cutoff, or the song's own setting, or the profile's.
+        var aim = upgrading is not null ? cutoff : listenNow ? null : await upgrades.SettingAsync(request.TargetId, request.EditionId, ct);
+        bool Enough(Candidate candidate) => listenNow || aim == QualitySettings.Never || Reaches(profile, CandidateRanking.QualityOf(candidate), aim);
+
         var found = new List<(RetrievalPlugins.Entry Plugin, Candidate Candidate)>();
-        foreach (var (plugin, candidates, error) in searches)
+        var searched = new Dictionary<Guid, IReadOnlyList<Candidate>>();
+        // Tries what's been found and not yet tried, best first: true once one is filed, or the request stops.
+        async Task<bool> TryFoundAsync()
         {
-            if (error is not null)
+            var next = CandidateRanking.Order(found, profile, listenNow, c => LengthOff(c, target)).ToList();
+            found.Clear();
+            foreach (var (plugin, candidate) in next)
             {
-                logger.LogWarning("[{Request}] {Plugin} couldn't search: {Reason}", request.Title, plugin.Instance.Name, error);
-                tried.Add($"{plugin.Instance.Name} couldn't search ({error})");
-                continue;
+                var job = await StartJobAsync(plugin, candidate, searched[plugin.Instance.Id]);
+                var outcome = await TryCandidateAsync(request, target, plugin, job, candidate, fetch, ct, listened is null ? null : upgrading);
+                if (outcome is Outcome.Imported or Outcome.Stop)
+                    return true;
+                tried.Add($"{plugin.Instance.Name}: {job.VerificationDetail ?? LastLine(job.Log)}");
             }
+            return false;
+        }
+
+        foreach (var plugin in ordered)
+        {
+            await SetAsync(request, RequestStatus.Searching, $"Searching {plugin.Instance.Name}", ct);
+            IReadOnlyList<Candidate> candidates;
+            using (var limit = CancellationTokenSource.CreateLinkedTokenSource(ct))
+            {
+                limit.CancelAfter(searchLimit);
+                try
+                {
+                    candidates = await plugin.Plugin.SearchAsync(target.ToRetrieval(), 10, limit.Token);
+                }
+                catch (Exception e) when (e is RetrievalException or HttpRequestException or JsonException or OperationCanceledException && !ct.IsCancellationRequested)
+                {
+                    var why = limit.IsCancellationRequested ? $"didn't answer within {Seconds(searchLimit)}" : $"couldn't search ({e.Message})";
+                    logger.LogWarning("[{Request}] {Plugin} {Why}", request.Title, plugin.Instance.Name, why);
+                    tried.Add($"{plugin.Instance.Name} {why}");
+                    continue;
+                }
+            }
+            searched[plugin.Instance.Id] = candidates;
             var ranked = Rank(candidates, target, fetch).Select(c => (plugin, c)).ToList();
             var fitting = ranked.Where(f => !passOver.Contains((plugin.Instance.Id, f.c.CandidateId))).ToList();
             // An upgrade only fetches what may be better, and reach the cutoff: said to, or not saying. A plugin that can
@@ -210,16 +238,19 @@ public sealed class RequestPipeline(
                 continue;
             }
             found.AddRange(wanted);
-        }
-
-        foreach (var (plugin, candidate) in CandidateRanking.Order(found, profile, listenNow, c => LengthOff(c, target)).ToList())
-        {
-            var job = await StartJobAsync(plugin, candidate, searches.First(s => s.plugin == plugin).Candidates);
-            var outcome = await TryCandidateAsync(request, target, plugin, job, candidate, fetch, ct, listened is null ? null : upgrading);
-            if (outcome is Outcome.Imported or Outcome.Stop)
+            // Good enough to stop looking: what's found is tried, and the list goes on only if none of it fetches.
+            if (!found.Any(f => Enough(f.Candidate)))
+            {
+                logger.LogInformation("[{Request}] {Plugin} found nothing that reaches the {Cutoff} cutoff, so the next source is asked too",
+                    request.Title, plugin.Instance.Name, CutoffName(profile, aim));
+                continue;
+            }
+            if (await TryFoundAsync())
                 return;
-            tried.Add($"{plugin.Instance.Name}: {job.VerificationDetail ?? LastLine(job.Log)}");
         }
+        // The list has run out: the best of what was found below the cutoff.
+        if (await TryFoundAsync())
+            return;
 
         if (whole)
         {
@@ -578,6 +609,8 @@ public sealed class RequestPipeline(
     /// <summary>Whether a candidate may reach an upgrade's cutoff: it says it does, or doesn't say.</summary>
     private static bool Reaches(QualityProfile profile, FileQuality? quality, string? cutoff) =>
         profile.Position(quality) is null || profile.Meets(quality, cutoff);
+
+    private static string Seconds(TimeSpan span) => span.TotalSeconds == 1 ? "a second" : $"{span.TotalSeconds:0} seconds";
 
     private static string CutoffName(QualityProfile profile, string? cutoff) =>
         QualityStep.Parse(cutoff ?? profile.Cutoff) is { } step ? step.Name : "quality";

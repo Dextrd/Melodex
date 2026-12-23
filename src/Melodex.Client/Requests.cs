@@ -205,4 +205,39 @@ public sealed record FetchSettings
 
     /// <summary>When a queue runs out, the web player carries on with a radio from its last song, for every account.</summary>
     public bool RadioAutoplay { get; init; } = true;
+
+    /// <summary>
+    /// The sources Listen now searches, in order, each on or off for it (#268). Searching goes down the list, asking the
+    /// next only when those before found nothing that fits, or nothing that fetched. A source not listed (a new one) comes
+    /// after those that are, on; one listed that's gone is passed over. Empty: every source, in their order, on.
+    /// </summary>
+    public IReadOnlyList<SourceTurn> ListenNowSources { get; init; } = [];
+
+    /// <summary>
+    /// The sources library additions search, in order, each on or off for them, as <see cref="ListenNowSources"/>; but the
+    /// next is also asked while the best copy found so far is below the quality cutoff.
+    /// </summary>
+    public IReadOnlyList<SourceTurn> LibrarySources { get; init; } = [];
+
+    /// <summary>How long a source has to answer a Listen now search before the next is asked, from 5 to 120 seconds.</summary>
+    public int ListenNowSearchSeconds { get; init; } = 15;
+
+    /// <summary>How long a source has to answer a library addition's search before the next is asked, from 10 to 600 seconds.</summary>
+    public int LibrarySearchSeconds { get; init; } = 60;
+
+    /// <summary>
+    /// A list of sources as it stands: those listed that are still set up, in the list's order, then the others in
+    /// <paramref name="sources"/>' order, on.
+    /// </summary>
+    /// <param name="sources">The sources set up, in their own order.</param>
+    public static IReadOnlyList<SourceTurn> Arrange(IReadOnlyList<SourceTurn> list, IEnumerable<Guid> sources)
+    {
+        var all = sources.ToList();
+        var listed = (list ?? []).Where(t => all.Contains(t.PluginId)).DistinctBy(t => t.PluginId).ToList();
+        return [.. listed, .. all.Where(id => listed.All(t => t.PluginId != id)).Select(id => new SourceTurn(id))];
+    }
 }
+
+/// <summary>A source's place in one of Fetching's lists, and whether it's searched for that list.</summary>
+/// <param name="PluginId">The source's plugin instance, as <see cref="PluginInfo.Id"/>.</param>
+public sealed record SourceTurn(Guid PluginId, bool On = true);
