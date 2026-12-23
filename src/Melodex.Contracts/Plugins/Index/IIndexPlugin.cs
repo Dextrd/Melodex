@@ -3,7 +3,7 @@ using Melodex.Contracts.Catalogue;
 namespace Melodex.Contracts.Plugins.Index;
 
 /// <summary>
-/// Index plugin contract (version 1.1): answers what exists. All IDs passed in and returned are in the
+/// Index plugin contract (version 1.2): answers what exists. All IDs passed in and returned are in the
 /// plugin's own scheme. Caching and rate limiting live in the core, so implementations should call their
 /// upstream service directly and not cache on their own.
 /// </summary>

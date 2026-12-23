@@ -131,7 +131,11 @@ public sealed class DeezerIndex(PluginContext context) : IIndexPlugin, IIsrcLook
 
     // ---- Mapping ----
 
-    public static IndexArtist MapArtist(JsonElement artist) => new(Id(artist), Name(artist));
+    public static IndexArtist MapArtist(JsonElement artist) => new(Id(artist), Name(artist),
+        Popularity: Long(artist, "nb_fan") is { } fans ? Math.Clamp(Math.Log10(fans + 1) / 7, 0, 1) : null);
+
+    // A whole number Deezer gives, such as an artist's fans or a track's rank.
+    private static long? Long(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.TryGetInt64(out var n) ? n : null;
 
     /// <param name="owner">The artist whose discography this is, when the answer doesn't name one.</param>
     public static IndexAlbum MapAlbum(JsonElement album, ArtistRef? owner)
@@ -165,7 +169,9 @@ public sealed class DeezerIndex(PluginContext context) : IIndexPlugin, IIsrcLook
         return new IndexTrack(Id(track), String(track, "title") ?? "", artist, main.Count > 1 ? string.Join(" & ", main) : artist.Name,
             seconds is > 0 ? TimeSpan.FromSeconds(seconds.Value) : null,
             String(track, "isrc") is { Length: > 0 } isrc ? [isrc] : [],
-            Album: album is null ? from : null);
+            Album: album is null ? from : null,
+            // Deezer ranks tracks up to a million by how much they're played.
+            Popularity: Long(track, "rank") is { } rank ? Math.Clamp(rank / 1_000_000.0, 0, 1) : null);
     }
 
     private static ProviderId Id(JsonElement e) =>
