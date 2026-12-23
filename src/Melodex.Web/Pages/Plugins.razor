@@ -92,7 +92,7 @@ else
                     }
                     else if (!Templates(type).Any())
                     {
-                        <p class="muted small">@(type == PluginType.Retrieval ? "No other source is running beside Melodex." : "Nothing that comes with Melodex is left to add here.")</p>
+                        <p class="muted small">@(type == PluginType.Retrieval ? "No sources are running beside Melodex yet." : "Nothing that comes with Melodex is left to add here.")</p>
                     }
                     @foreach (var template in Templates(type))
                     {
@@ -107,14 +107,6 @@ else
                         </button>
                     }
                 </div>
-                @if (type == PluginType.Retrieval && NotRunning is { Count: > 0 } missing)
-                {
-                    @* Only the sources whose containers answer are offered (#252). *@
-                    <p class="muted small not-running">
-                        Not running: @string.Join(", ", missing.Select(m => m.Name)). To add one, put its service in the compose file you
-                        run Melodex with, as its README shows, and start it; see <a href="settings/help/plugins#retrieval-plugins">retrieval plugins</a>.
-                    </p>
-                }
                 <div class="toolbar dialog-buttons">
                     <button class="link own-plugin" @onclick="() => Pick(OwnPlugin(type))">Add your own plugin…</button>
                     <span class="spacer"></span>
@@ -281,10 +273,9 @@ else
 
     private async Task LoadAsync() => _plugins = await Api.ListPluginsAsync();
 
-    // The known sources whose containers answered, asked each time the dialog opens; null while they're being asked.
+    // The known sources whose containers answered, asked each time the dialog opens; null while they're being asked. Those
+    // that didn't aren't mentioned at all (#252): a source you haven't installed isn't yours to hear about.
     private HashSet<string>? _running;
-
-    private List<Template> NotRunning => _running is null ? [] : KnownSources.Where(s => !_running.Contains(s.Key)).ToList();
 
     private IEnumerable<Template> Templates(PluginType type) => type == PluginType.Retrieval
         ? KnownSources.Where(s => _running?.Contains(s.Key) == true)

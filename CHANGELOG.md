@@ -7,7 +7,7 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 ### Added
 
 - Adding a source offers only those running beside Melodex (#252): each known source's container is asked at its
-  usual address, and the rest are listed as not running, with how to add one. Plugins that come with Melodex carry a
+  usual address, and the rest aren't mentioned. Plugins that come with Melodex carry a
   **Built-in** badge, on their cards and when adding one.
 - Keep or star the song playing, from either player (#266, #323). A Listen now song has a small green glyph beside its
   title in the bar, which turns into Keep (add it to your library) as you point at the bar; the full-screen player
