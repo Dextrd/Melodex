@@ -88,7 +88,8 @@ starts it.
 | [Soulseek](https://github.com/dextrd/melodex-retriever-soulseek) | What Soulseek's users share, through slskd | Your own [slskd](https://github.com/slskd/slskd) |
 
 Once it's running, add it under **Add**, where each is a template with its **plugin address** filled in, and fill in
-its settings. That's the address of the plugin's own container, such as `http://retriever-soulseek:8080`, not of the
+its settings. Only the sources whose containers answer at their usual address are offered: Melodex asks each when
+**Add** opens, and lists the others below as not running, so one you've just started shows up the next time. That's the address of the plugin's own container, such as `http://retriever-soulseek:8080`, not of the
 service it uses: slskd's, Prowlarr's or qBittorrent's address goes in the plugin's settings once it's added. Each
 plugin has its own releases: `latest` follows them, or name a version such as `2` to choose when it changes.
 

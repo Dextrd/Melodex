@@ -86,16 +86,20 @@ else
             else
             {
                 <div class="templates">
-                    @if (!Templates(type).Any())
+                    @if (type == PluginType.Retrieval && _running is null)
                     {
-                        <p class="muted small">Nothing that comes with Melodex is left to add here.</p>
+                        <Loading Inline="true" Text="Looking for the sources running beside Melodex…" />
+                    }
+                    else if (!Templates(type).Any())
+                    {
+                        <p class="muted small">@(type == PluginType.Retrieval ? "No other source is running beside Melodex." : "Nothing that comes with Melodex is left to add here.")</p>
                     }
                     @foreach (var template in Templates(type))
                     {
                         var added = Added(template);
                         var needs = Needs(template);
                         <button class="template" disabled="@(added || needs is not null)" @onclick="() => Pick(template)">
-                            <strong>@template.Name</strong>
+                            <span class="template-name"><strong>@template.Name</strong>@if (template.BuiltIn is not null) { <span class="badge neutral">Built-in</span> }</span>
                             <span class="muted small">@template.Description</span>
                             @if (added) { <span class="badge owned">Added</span> }
                             else if (needs is not null) { <span class="small plugin-message">Set up @needs as your media server first.</span> }
@@ -103,6 +107,14 @@ else
                         </button>
                     }
                 </div>
+                @if (type == PluginType.Retrieval && NotRunning is { Count: > 0 } missing)
+                {
+                    @* Only the sources whose containers answer are offered (#252). *@
+                    <p class="muted small not-running">
+                        Not running: @string.Join(", ", missing.Select(m => m.Name)). To add one, put its service in the compose file you
+                        run Melodex with, as its README shows, and start it; see <a href="settings/help/plugins#retrieval-plugins">retrieval plugins</a>.
+                    </p>
+                }
                 <div class="toolbar dialog-buttons">
                     <button class="link own-plugin" @onclick="() => Pick(OwnPlugin(type))">Add your own plugin…</button>
                     <span class="spacer"></span>
@@ -269,8 +281,13 @@ else
 
     private async Task LoadAsync() => _plugins = await Api.ListPluginsAsync();
 
+    // The known sources whose containers answered, asked each time the dialog opens; null while they're being asked.
+    private HashSet<string>? _running;
+
+    private List<Template> NotRunning => _running is null ? [] : KnownSources.Where(s => !_running.Contains(s.Key)).ToList();
+
     private IEnumerable<Template> Templates(PluginType type) => type == PluginType.Retrieval
-        ? KnownSources
+        ? KnownSources.Where(s => _running?.Contains(s.Key) == true)
         : _available.Where(a => a.Manifest.Type == type && a.Problem is null)
             .Select(a => new Template(a.Manifest.Id, a.Manifest.Name, a.Manifest.Description ?? "", type, BuiltIn: a));
 
@@ -342,6 +359,7 @@ else
                     <span class="plugin-order" title="Asked @(Ordinal(index + 1))">@(index + 1)</span>
                 }
                 <strong class="ellipsis" title="@plugin.Name">@plugin.Name</strong>
+                @if (plugin.Endpoint is null) { <span class="badge neutral" title="Comes with Melodex, running inside it">Built-in</span> }
                 <span class="spacer"></span>
                 @if (plugin.Enabled)
                 {
@@ -438,11 +456,24 @@ else
         _error = null;
     }
 
-    private void Choose(PluginType type)
+    private async Task Choose(PluginType type)
     {
         _choosing = type;
         _adding = null;
         _error = null;
+        if (type != PluginType.Retrieval)
+            return;
+        _running = null;
+        StateHasChanged();
+        try
+        {
+            _running = (await Api.ListRunningSourcesAsync(KnownSources.Select(s => s.Key))).ToHashSet();
+        }
+        catch (Exception e) when (e is HttpRequestException or MelodexApiException)
+        {
+            // Not known: all are offered, as before.
+            _running = KnownSources.Select(s => s.Key).ToHashSet();
+        }
     }
 
     private void Pick(Template template)

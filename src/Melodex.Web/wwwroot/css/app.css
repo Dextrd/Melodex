@@ -822,6 +822,8 @@ h2.section-title { margin: 1.5rem 0 0; }
 .template:disabled { cursor: default; opacity: .7; }
 .dialog.wide { width: min(44rem, 100%); }
 .dialog .templates { margin: 0; }
+.template-name { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+.not-running { margin: .6rem 0 0; }
 .template { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; }
 
 /* The player: fixed along the bottom, with the queue opening above it. The spacer keeps it off the page's end. What's
