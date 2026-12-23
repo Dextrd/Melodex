@@ -1532,16 +1532,21 @@ svg.flip { transform: scaleY(-1); }
 .chip-remove svg { width: .85rem; height: .85rem; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
 .chip-remove:hover { color: var(--missing); background: var(--missing-bg); }
 .toolbar.one-line .search-box { max-width: none; }
-/* The search page has more to fit: its box becomes a button sooner, and when even the rest won't fit on one line, the
-   box takes the first line to itself and the rest wrap below it, rather than a lone button. */
-@container (max-width: 900px) {
-    .search-bar .toolbar.one-line .filter { display: none; }
-    .search-bar .toolbar.one-line .filter-toggle { display: inline-flex; }
-    .search-bar .filter-drop { display: block; }
-}
+/* The search box with its button at the end, inside it (#302). */
+.search-field { position: relative; display: flex; align-items: center; min-width: 0; flex: 1; }
+.search-field > input[type=search] { flex: 1; min-width: 0; max-width: none; padding-right: 2.4rem; }
+.search-go { position: absolute; right: .25rem; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center;
+             justify-content: center; width: 1.9rem; height: 1.9rem; padding: 0; border: none; border-radius: 50%;
+             background: var(--accent); color: var(--accent-text); }
+.search-go:disabled { background: none; color: var(--muted); }
+.search-go svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.search-go .spinner { width: .9rem; height: .9rem; }
+/* Searching is what the page is for, so its box is never folded into a button: where the row won't fit, the box takes
+   the first line to itself and the rest wrap below it. */
+.search-bar .toolbar.one-line .filter { max-width: 560px; }
 @container (max-width: 760px) {
     .search-bar .toolbar.one-line { flex-wrap: wrap; }
-    .search-bar .toolbar.one-line .filter { display: block; flex: 1 1 100%; max-width: none; }
+    .search-bar .toolbar.one-line .filter { display: flex; flex: 1 1 100%; max-width: none; }
     .search-bar .toolbar.one-line .filter-toggle, .search-bar .filter-drop { display: none; }
     /* It would wrap to a line of its own; "Searching MusicBrainz…" below says as much. */
     .search-bar .ownership-busy { display: none; }

@@ -6,6 +6,9 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ### Added
 
+- A neutral Search page (#302). Its Owned/All/Missing toggle goes, as finding what's missing is Browse's job; results
+  still say what you have. Typing shows what Melodex holds; Enter or the new button at the end of the box searches the
+  catalogue, and the page waits for its answers and shows them once, instead of redrawing under you.
 - Keep or star the song playing, from either player (#266, #323). A Listen now song has a small green glyph beside its
   title in the bar, which turns into Keep (add it to your library) as you point at the bar; the full-screen player
   has Keep opposite the title. A song you have gets a star there instead. The "Not in library · Add to library" text

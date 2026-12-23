@@ -8,7 +8,7 @@ public sealed class SearchMemory
 {
     /// <summary>A search as it was left.</summary>
     /// <param name="Busy">MusicBrainz hadn't answered everything yet, so it's asked again on coming back.</param>
-    public sealed record Kept(string Query, Guid? FileId, string Kind, string Owned, string Sort, bool Descending, Melodex.Client.SearchResults Results,
+    public sealed record Kept(string Query, Guid? FileId, string Kind, string Sort, bool Descending, Melodex.Client.SearchResults Results,
         bool Busy, double ScrollY);
 
     private Kept? _kept;

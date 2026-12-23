@@ -33,30 +33,22 @@ else if (_song is not null)
 
 <div class="library-bar search-bar">
     <div class="toolbar one-line">
-        <input class="filter search-box" type="search" placeholder="@SearchHint" aria-label="Search" @bind="_query" @bind:event="oninput" @bind:after="TypedAsync"
-               @onkeydown="KeyAsync" />
-        <button class="icon-button filter-toggle @(_searchOpen ? "on" : "")" type="button" title="Search" aria-label="Search"
-                aria-expanded="@(_searchOpen ? "true" : "false")" @onclick="ToggleSearch">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6" /><path d="M20 20l-4.5-4.5" /></svg>
-        </button>
+        <span class="search-field search-box filter">
+            <input type="search" placeholder="@SearchHint" aria-label="Search" @bind="_query" @bind:event="oninput" @bind:after="TypedAsync"
+                   @onkeydown="KeyAsync" />
+            @SearchButton
+        </span>
         <Segmented T="string" Value="_kind" Options="Kinds" OnChange="KindAsync" Label="Show" />
-        @* Coloured like the library's owned, all and missing, in the same order. *@
-        <Segmented T="string" Value="_owned" Options="OwnedOptions" OnChange="v => _owned = v" Label="In your library" Class="@($"ownership {(_owned == "" ? "all" : _owned)}")" />
         <SortMenu Options="SortOptions" Value="@_sort" Descending="_descending" CanReverse="@(_sort != "relevance")" DirectionHint="@DirectionHint"
                   OnChange="key => _sort = key" OnReverse="() => _descending = !_descending" />
-        <span class="spinner ownership-busy @(_remoteBusy || _localBusy ? "on" : "")" role="status" aria-label="@(_remoteBusy || _localBusy ? "Searching" : null)"></span>
     </div>
-    @* Where there's no room for the box in the row, it shows below it, open to start with: searching is what the page is for. *@
-    @if (_searchOpen)
-    {
-        <div class="filter-drop">
-            <input type="search" placeholder="@SearchHint" aria-label="Search" @ref="_searchDrop" @bind="_query" @bind:event="oninput" @bind:after="TypedAsync"
-                   @onkeydown="KeyAsync" />
-        </div>
-    }
 </div>
 
-@if (_results is null)
+@if (_waiting)
+{
+    <Loading Inline="true" Text="@(Catalogue ? "Searching the catalogue…" : "Searching…")" />
+}
+else if (_results is null)
 {
     @if (_searchError is not null)
     {
@@ -129,16 +121,16 @@ else
     <div class="search-results" @onclick="UsedResultsAsync">
     @if (_remoteBusy)
     {
-        <Loading Inline="true" Text="@(_localOnly ? "Showing what Melodex already knows; searching the catalogue…" : "Searching the catalogue…")" />
+        <Loading Inline="true" Text="The catalogue is taking a while: here's what Melodex already holds, with its answers to follow below." />
     }
     else if (_localOnly && Catalogue)
     {
-        <div class="muted small search-note">From what Melodex already holds. Press Enter to search the catalogue.</div>
+        <div class="muted small search-note">From what Melodex already holds. Press Enter or the search button to search the catalogue.</div>
     }
     @if (_searchError is not null) { <div class="notice error">@_searchError</div> }
     @if (Artists.Count + Albums.Count + Tracks.Count == 0 && !_remoteBusy)
     {
-        <div class="empty card">No results@(_owned != "" || _kind != "" ? " with these filters" : "").</div>
+        <div class="empty card">No results@(_kind != "" ? " of this kind" : "").</div>
     }
     @if ((_file is not null || _song is not null) && Tracks.Count > 0)
     {
@@ -273,10 +265,17 @@ else
     private static readonly IReadOnlyList<(string Value, string Label, string? Hint)> Kinds =
         [("", "All", null), ("artists", "Artists", "Only artists, which is quicker"), ("albums", "Albums", "Only albums, which is quicker"), ("tracks", "Tracks", "Only tracks, which is quicker")];
 
-    private static readonly IReadOnlyList<(string Value, string Label, string? Hint)> OwnedOptions =
-        [("owned", "Owned", "Only what you have"), ("", "All", "Whether you have it or not"), ("missing", "Missing", "Only what you don't have")];
-
     private const string SearchHint = "Artist, album or track";
+
+    // At the end of the search box: searches as Enter does, and spins while it does.
+    private RenderFragment SearchButton => __builder =>
+    {
+        <button type="button" class="search-go" title="@(Catalogue ? "Search the catalogue (Enter)" : "Search (Enter)")" aria-label="Search"
+                disabled="@(_query.Trim().Length == 0)" @onclick="SubmitAsync">
+            @if (_remoteBusy) { <span class="spinner"></span> }
+            else { <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg> }
+        </button>
+    };
 
     /// <summary>An artist opened from the search results, kept to open again.</summary>
     public sealed record RecentArtist(Guid Id, string Name, string? Disambiguation, string? ImageUrl, bool Local = false);
@@ -296,25 +295,25 @@ else
     public const string RecentArtistsKey = "recentArtists";
     private const int RecentCount = 12;
 
-    /// <summary>How long typing pauses before MusicBrainz is asked, too: long enough not to ask about half a word.</summary>
+    /// <summary>How long typing pauses before the address follows it.</summary>
     private static readonly TimeSpan RemotePause = TimeSpan.FromMilliseconds(700);
 
     private List<RecentArtist> _recentArtists = [];
-    private bool _searchOpen = true;
-    private bool _focusSearch;
-    private ElementReference _searchDrop;
 
     // The search the page has run itself, as you typed: its address changing needn't run it again.
     private string? _shown;
 
     private string _query = "";
     private string _kind = "";
-    private string _owned = "";
     private string _sort = "relevance";
     private bool _descending;
     private SearchResults? _results;
     private bool _localOnly;
     private bool _remoteBusy;
+    // Asked and not yet shown: the page says it's searching rather than drawing results it would redraw.
+    private bool _waiting;
+    // The search the catalogue last answered in full, so Enter again only remembers it.
+    private string? _catalogued;
     private bool _localBusy;
     private List<string> _recent = [];
     private ReviewItem? _file;
@@ -332,8 +331,6 @@ else
 
     private IReadOnlyList<string>? KindList => _kind.Length == 0 ? null : [_kind];
 
-    private bool Shows(bool owned) => _owned switch { "owned" => owned, "missing" => !owned, _ => true };
-
     private IEnumerable<T> Sort<T>(IEnumerable<T> items, Func<T, string> name, Func<T, string?> year)
     {
         var text = StringComparer.CurrentCultureIgnoreCase;
@@ -345,12 +342,12 @@ else
         };
     }
 
-    private List<SearchArtist> Artists => _results is null ? [] : Sort(_results.Artists.Where(a => Shows(a.InLibrary)), a => a.Name, _ => null).ToList();
+    private List<SearchArtist> Artists => _results is null ? [] : Sort(_results.Artists, a => a.Name, _ => null).ToList();
 
     private List<AlbumSummary> Albums => _results is null ? [] :
-        Sort(_results.Albums.Where(a => Shows(a.Status is AlbumStatus.Complete or AlbumStatus.Partial)), a => a.Title, a => a.FirstReleaseDate).ToList();
+        Sort(_results.Albums, a => a.Title, a => a.FirstReleaseDate).ToList();
 
-    private List<SearchTrack> Tracks => _results is null ? [] : Sort(_results.Tracks.Where(t => Shows(t.Owned)), t => t.Title, _ => null).ToList();
+    private List<SearchTrack> Tracks => _results is null ? [] : Sort(_results.Tracks, t => t.Title, _ => null).ToList();
 
     private IDisposable? _leaving;
     private double _scrollY;
@@ -377,7 +374,6 @@ else
             // Back to the last search, as it was left: the address is put back to say so.
             _query = kept.Query;
             _kind = kept.Kind;
-            _owned = kept.Owned;
             _sort = kept.Sort;
             _descending = kept.Descending;
             _results = kept.Results;
@@ -436,18 +432,19 @@ else
         return null;
     }
 
-    // Matches from what Melodex already holds show at once. MusicBrainz is asked for artists, albums and tracks
-    // separately, and each answer is added as it comes, so quick ones (artists, usually) needn't wait for the slowest:
-    // what's shown keeps its place, with MusicBrainz's newer details, and the rest follows.
+    // A search, from Enter, the search button or the address: the catalogue is asked for artists, albums and tracks at
+    // once, and the page waits, showing that it's searching, until it has all of them, then shows them once, in their
+    // order, with what only Melodex holds after (#302). A catalogue that's slow to answer leaves what Melodex already
+    // holds on show after a few seconds, with its answers added below as they come.
     private async Task SearchAsync(string text, bool remember = true)
     {
         var search = ++_searches;
         _remoteBusy = true;
+        _waiting = true;
         _searchError = null;
         if (remember)
             await RememberAsync(text);
-        // Without a catalogue, what Melodex holds is all there is.
-        // The same search asked again, as Enter after typing paused, shares the one under way on the server.
+        // The same search asked again shares the one under way on the server.
         if (_remote is null || _remoteText != text)
         {
             _remote?.Cancel();
@@ -455,35 +452,44 @@ else
             _remoteText = text;
         }
         var remote = _remote;
+        // Without a catalogue, what Melodex holds is all there is.
         var pending = Catalogue ? (KindList ?? AllKinds).Select(kind => Api.SearchAsync(text, [kind], ct: remote.Token)).ToList() : [];
-        // What's shown may still be the last search's, kept so the page doesn't flash: the first answer replaces it.
-        var ours = false;
+        SearchResults local = new([], [], []);
         try
         {
-            var local = await Api.SearchAsync(text, KindList, local: true);
-            if (search == _searches)
-            {
-                _results = local;
-                _localOnly = ours = true;
-                StateHasChanged();
-            }
+            local = await Api.SearchAsync(text, KindList, local: true);
         }
         catch (HttpRequestException)
         {
         }
+        if (search != _searches)
+            return;
 
+        var found = new List<SearchResults>();
+        Task? slow = Task.Delay(SlowCatalogue);
         while (pending.Count > 0)
         {
-            var done = await Task.WhenAny(pending);
-            pending.Remove(done);
+            List<Task> waitingOn = [.. pending];
+            if (slow is not null)
+                waitingOn.Add(slow);
+            var done = await Task.WhenAny(waitingOn);
             if (search != _searches)
                 return;
+            if (done == slow)
+            {
+                // Taking a while: what Melodex holds, for now.
+                slow = null;
+                _results = local;
+                _localOnly = true;
+                _waiting = false;
+                StateHasChanged();
+                continue;
+            }
+            var answer = (Task<SearchResults>)done;
+            pending.Remove(answer);
             try
             {
-                var found = await done;
-                _results = ours && _results is { } shown ? Merge(shown, found) : found;
-                ours = true;
-                _localOnly = false;
+                found.Add(await answer);
             }
             catch (OperationCanceledException)
             {
@@ -495,19 +501,44 @@ else
                     ? "The catalogue is busy right now, so some results may be missing. Try again in a moment."
                     : "Searching the catalogue failed, so some results may be missing. Try again in a moment.";
             }
-            if (pending.Count > 0)
-                StateHasChanged();
+            if (!_waiting && _results is { } shown && found.Count > 0)
+            {
+                _results = Merge(shown, found[^1]);
+                if (pending.Count > 0)
+                    StateHasChanged();
+            }
         }
+        if (_waiting)
+            _results = Settle(found, local);
+        if (Catalogue && _searchError is null)
+            _catalogued = text;
+        _waiting = false;
         _localOnly = false;
         _remoteBusy = false;
     }
 
-    private static readonly IReadOnlyList<string> AllKinds = ["artists", "albums", "tracks"];
+    /// <summary>How long the catalogue has before what Melodex already holds is shown meanwhile.</summary>
+    private static readonly TimeSpan SlowCatalogue = TimeSpan.FromSeconds(5);
+
+    // The catalogue's answers in its order, then what only Melodex holds: songs of your own no catalogue knows, say.
+    private static SearchResults Settle(List<SearchResults> found, SearchResults local)
+    {
+        var artists = found.SelectMany(f => f.Artists).DistinctBy(a => a.Id).ToList();
+        var albums = found.SelectMany(f => f.Albums).DistinctBy(a => a.Id).ToList();
+        var tracks = found.SelectMany(f => f.Tracks).DistinctBy(TrackKey).ToList();
+        return new(
+            [.. artists, .. local.Artists.Where(l => artists.All(a => a.Id != l.Id))],
+            [.. albums, .. local.Albums.Where(l => albums.All(a => a.Id != l.Id))],
+            [.. tracks, .. local.Tracks.Where(l => tracks.All(t => TrackKey(t) != TrackKey(l)))]);
+    }
 
     // A song is the same one on the same album with the same title and artist, though it may be another copy of it.
+    private static (string, string, Guid?) TrackKey(SearchTrack t) => (t.Title.Trim().ToLowerInvariant(), t.ArtistCredit.Trim().ToLowerInvariant(), t.AlbumId);
+
+    private static readonly IReadOnlyList<string> AllKinds = ["artists", "albums", "tracks"];
+
     private static SearchResults Merge(SearchResults shown, SearchResults found) => new(
-        Merge(shown.Artists, found.Artists, a => a.Id), Merge(shown.Albums, found.Albums, a => a.Id),
-        Merge(shown.Tracks, found.Tracks, t => (t.Title.Trim().ToLowerInvariant(), t.ArtistCredit.Trim().ToLowerInvariant(), t.AlbumId)));
+        Merge(shown.Artists, found.Artists, a => a.Id), Merge(shown.Albums, found.Albums, a => a.Id), Merge(shown.Tracks, found.Tracks, TrackKey));
 
     private static List<T> Merge<T, TKey>(IReadOnlyList<T> shown, IReadOnlyList<T> found, Func<T, TKey> key) where TKey : notnull
     {
@@ -515,8 +546,8 @@ else
         return [.. shown.Select(s => newer.GetValueOrDefault(key(s), s)), .. found.Where(f => shown.All(s => !Equals(key(s), key(f))))];
     }
 
-    // As you type, what Melodex already holds; when typing pauses a little longer, MusicBrainz too, and the address
-    // follows. Enter asks MusicBrainz at once.
+    // As you type, what Melodex already holds, and when typing pauses a little longer the address follows. The
+    // catalogue is only asked on Enter or the search button, so what's shown isn't redrawn under you (#302).
     private async Task TypedAsync()
     {
         _typing?.Cancel();
@@ -527,7 +558,7 @@ else
             ++_searches;
             _results = null;
             _searchError = null;
-            _remoteBusy = _localBusy = false;
+            _remoteBusy = _localBusy = _waiting = false;
             _shown = "";
             Navigation.NavigateTo(SearchLink(""), replace: true);
             return;
@@ -546,7 +577,7 @@ else
                 return;
             _results = local;
             _localOnly = true;
-            _remoteBusy = false;
+            _remoteBusy = _waiting = false;
             _searchError = null;
             _localBusy = false;
             StateHasChanged();
@@ -554,7 +585,6 @@ else
             await Task.Delay(RemotePause, typing.Token);
             _shown = text;
             Navigation.NavigateTo(SearchLink(text), replace: true);
-            await SearchAsync(text, remember: false);
         }
         catch (OperationCanceledException)
         {
@@ -575,12 +605,6 @@ else
             await SubmitAsync();
     }
 
-    private void ToggleSearch()
-    {
-        _searchOpen = !_searchOpen;
-        _focusSearch = _searchOpen;
-    }
-
     // The results shown last, kept for the pages they lead to.
     private SearchResults? _glimpsed;
 
@@ -598,11 +622,6 @@ else
             catch (JSException)
             {
             }
-        }
-        if (_focusSearch)
-        {
-            _focusSearch = false;
-            await _searchDrop.FocusAsync();
         }
     }
 
@@ -711,7 +730,7 @@ else
             return Task.CompletedTask;
         // The same search again (a press of Enter after typing) doesn't change the address, so run it here.
         if (text == (Query ?? "").Trim())
-            return _shown == text && !_remoteBusy && _searchError is null ? RememberAsync(text) : SearchAsync(text);
+            return _catalogued == text && !_remoteBusy && _searchError is null ? RememberAsync(text) : SearchAsync(text);
         Navigation.NavigateTo(SearchLink(text));
         return Task.CompletedTask;
     }
@@ -722,7 +741,7 @@ else
         _remote?.Cancel();
         _leaving?.Dispose();
         if (_results is not null && _query.Trim().Length > 0)
-            Memory.Keep(new SearchMemory.Kept(_query.Trim(), _file?.FileId, _kind, _owned, _sort, _descending, _results, _remoteBusy, _scrollY));
+            Memory.Keep(new SearchMemory.Kept(_query.Trim(), _file?.FileId, _kind, _sort, _descending, _results, _remoteBusy, _scrollY));
         else
             Memory.Forget();
     }
