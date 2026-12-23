@@ -164,9 +164,14 @@ else
                     var at = i;
                     var turn = turns[i];
                     var source = _sources!.First(s => s.Id == turn.PluginId);
-                    <li class="@(turn.On ? "" : "off")" @key="turn.PluginId">
+                    <li class="@(turn.On ? "" : "off") @(source.Enabled ? "" : "disabled")" @key="turn.PluginId"
+                        title="@(source.Enabled ? null : "Turned off under Plugins, so not asked for anything")">
                         <span class="plugin-order">@(at + 1)</span>
-                        <span class="ellipsis source-name">@source.Name@(source.Enabled ? "" : " (turned off under Plugins)")</span>
+                        <span class="ellipsis source-name">@source.Name</span>
+                        @if (!source.Enabled)
+                        {
+                            <span class="badge neutral">Off</span>
+                        }
                         <IconButton Icon="up" Title="Ask earlier" Disabled="@(at == 0)" OnClick="() => SetFetch(with(Moved(turns, at, -1)))" />
                         <IconButton Icon="down" Title="Ask later" Disabled="@(at == turns.Count - 1)" OnClick="() => SetFetch(with(Moved(turns, at, 1)))" />
                         <IconButton Icon="power" On="turn.On" Title="@(turn.On ? $"Asked for {title.ToLowerInvariant()}: click to leave it out" : $"Left out of {title.ToLowerInvariant()}: click to ask it")"
