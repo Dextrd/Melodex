@@ -1514,9 +1514,9 @@ svg.flip { transform: scaleY(-1); }
 }
 
 /* Recent artists and searches on the Search page, before anything's typed. */
-.recent-artists { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); margin: .75rem 0 1.5rem; }
-@media (max-width: 640px) { .recent-artists { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: .6rem; } .recent-artists .tile { padding: .5rem; } }
-.recent-searches { display: flex; flex-wrap: wrap; gap: .5rem; margin: .75rem 0 1.5rem; }
+.carousel.recent-artists { margin: .75rem 0 1.5rem; }
+/* Two rows of recent searches at most, newest first: those that don't fit aren't shown. */
+.recent-searches { display: flex; flex-wrap: wrap; gap: .5rem; margin: .75rem 0 1.5rem; max-height: calc(2 * 2.25rem + .5rem); overflow: hidden; }
 .chip {
     display: inline-flex; align-items: center; gap: .25rem; height: 2.25rem; box-sizing: border-box; max-width: 100%;
     padding: 0 .3rem 0 .8rem; border: 1px solid var(--border); border-radius: 999px; background: var(--surface);
@@ -1534,24 +1534,34 @@ svg.flip { transform: scaleY(-1); }
 .toolbar.one-line .search-box { max-width: none; }
 /* The search box with its button at the end, inside it (#302). */
 .search-field { position: relative; display: flex; align-items: center; min-width: 0; flex: 1; }
-.search-field > input[type=search] { flex: 1; min-width: 0; max-width: none; padding-right: 2.4rem; }
-.search-go { position: absolute; right: .25rem; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center;
-             justify-content: center; width: 1.9rem; height: 1.9rem; padding: 0; border: none; border-radius: 50%;
-             background: var(--accent); color: var(--accent-text); }
-.search-go:disabled { background: none; color: var(--muted); }
+.search-field > input[type=search] { flex: 1; min-width: 0; max-width: none; padding-right: calc(var(--control) + .4rem); }
+/* A square button filling the end of the box, its corners those of the box. */
+.search-go { position: absolute; right: 0; top: 0; bottom: 0; display: inline-flex; align-items: center; justify-content: center;
+             width: var(--control); height: auto; padding: 0; border: 1px solid var(--accent); border-radius: 0 6px 6px 0;
+             background: var(--accent); color: var(--accent-text); cursor: pointer; }
+.search-go:disabled { background: var(--bg); border-color: var(--border); color: var(--muted); cursor: default; }
 .search-go svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .search-go .spinner { width: .9rem; height: .9rem; }
 /* Searching is what the page is for, so its box is never folded into a button: where the row won't fit, the box takes
    the first line to itself and the rest wrap below it. */
 .search-bar .toolbar.one-line .filter { max-width: 560px; }
+/* On a phone: the box and the sort buttons share the first line, the box taking what's left; the kinds take the line
+   below, each an equal share of it. */
 @container (max-width: 760px) {
     .search-bar .toolbar.one-line { flex-wrap: wrap; }
-    .search-bar .toolbar.one-line .filter { display: flex; flex: 1 1 100%; max-width: none; }
+    .search-bar .toolbar.one-line .filter { display: flex; flex: 1 1 0; max-width: none; order: 1; }
+    .search-bar .toolbar.one-line .sort-menu { order: 2; }
+    .search-bar .toolbar.one-line .segmented { order: 3; flex: 1 1 100%; display: flex; }
+    .search-bar .toolbar.one-line .segmented button { flex: 1; padding-left: .4rem; padding-right: .4rem; }
     .search-bar .toolbar.one-line .filter-toggle, .search-bar .filter-drop { display: none; }
     /* It would wrap to a line of its own; "Searching MusicBrainz…" below says as much. */
     .search-bar .ownership-busy { display: none; }
 }
 .search-note { margin-bottom: .5rem; }
+/* All's sections (#302): a title that opens and shuts it, and Show all in the corner. */
+.search-section-head .spacer { flex: 1; }
+.search-section-head h2.section { margin: 0; }
+.search-section { padding-bottom: .25rem; }
 
 /* Review's toolbar has more buttons: its filter box becomes a button sooner, then the buttons drop their names and keep
    to their icons, and only on the narrowest screens does the row wrap. */

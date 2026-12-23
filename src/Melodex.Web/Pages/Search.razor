@@ -62,7 +62,7 @@ else if (_results is null)
                 <h2>Recent artists</h2>
                 <button class="link small muted" @onclick="ClearRecentArtistsAsync">Clear</button>
             </div>
-            <div class="tiles recent-artists">
+            <Carousel Class="recent-artists">
                 @foreach (var artist in _recentArtists)
                 {
                     <div class="tile-wrap" @key="artist.Id">
@@ -75,7 +75,7 @@ else if (_results is null)
                         <IconButton Icon="cancel" Class="remove tile-corner" Title="@($"Forget {artist.Name}")" OnClick="() => ForgetArtistAsync(artist)" />
                     </div>
                 }
-            </div>
+            </Carousel>
         }
         @if (_recent.Count > 0)
         {
@@ -140,30 +140,170 @@ else
     }
 @if (Artists.Count > 0)
     {
-        <h2>Artists</h2>
-        <div class="tiles">
-            @foreach (var artist in Artists)
-            {
-                <div class="tile-wrap arrives">
-                    <a class="tile" href="@(artist.Local ? "local/artists" : "artists")/@artist.Id" title="@(artist.Disambiguation is null ? artist.Name : $"{artist.Name} ({artist.Disambiguation})")"
-                       @onclick="() => RememberArtistAsync(new RecentArtist(artist.Id, artist.Name, artist.Disambiguation, artist.ImageUrl, artist.Local))">
-                        <Cover Url="@artist.ImageUrl" Artist="true" Width="160" />
-                        <div class="tile-name">@artist.Name</div>
-                        @if (artist.Disambiguation is not null) { <div class="muted small tile-sub">@artist.Disambiguation</div> }
-                        @if (artist.InLibrary) { <div><span class="badge owned">In library</span></div> }
-                    </a>
-                    <ItemMenu What="artist" Class="tile-menu" Name="@artist.Name" ArtistHref="@($"{(artist.Local ? "local/artists" : "artists")}/{artist.Id}")"
-                              RadioFrom="@(artist.Local ? null : artist.Id)"
-                              Get="@(artist.Local ? null : (RequestKind.Artist, artist.Id))" GetLabel="Get everything missing"
-                              Upgrade="@(artist.InLibrary && !artist.Local ? new FormatScope(FormatScopeKind.Artist, artist.Id) : null)" />
-                </div>
-            }
-        </div>
+        @SectionHead(ArtistsKey, "Artists", Artists.Count)
+        <Collapsible Open="IsOpen(ArtistsKey)">
+            <div class="search-section" @ref="_artistsBox">
+                @if (Whole(ArtistsKey))
+                {
+                    <div class="tiles">@foreach (var artist in Artists) { @ArtistTile(artist) }</div>
+                }
+                else
+                {
+                    <Carousel Class="search-carousel">@foreach (var artist in Artists) { @ArtistTile(artist) }</Carousel>
+                }
+            </div>
+        </Collapsible>
     }
     @if (Albums.Count > 0)
     {
-        <h2>Albums</h2>
-        <div class="card">
+        @SectionHead(AlbumsKey, "Albums", Albums.Count)
+        <Collapsible Open="IsOpen(AlbumsKey)">
+            <div class="search-section" @ref="_albumsBox">
+                @if (Whole(AlbumsKey))
+                {
+                    <div class="card">
+                        @AlbumRows
+                    </div>
+                }
+                else
+                {
+                    <Carousel Class="search-carousel">@foreach (var album in Albums) { @AlbumTile(album) }</Carousel>
+                }
+            </div>
+        </Collapsible>
+    }
+    @if (_file is null && _song is null && Tracks.Count > 0)
+    {
+        @SectionHead(TracksKey, "Tracks", Tracks.Count)
+        <Collapsible Open="IsOpen(TracksKey)">
+        @TrackList(track => @<text>
+                @if (track.Owned)
+                {
+                    <RequestSpinner Kind="RequestKind.Track" Id="track.Id"><IconButton Icon="play" Requires="@UserPermissions.Listen" Title="Play" OnClick="() => Player.PlayAsync([PlayerEntry.Owned(track)])" /></RequestSpinner>@* no space: buttons line up from row to row *@<ItemMenu Entry="PlayerEntry.Owned(track)" Keep="[new PlaylistItem(track.Id)]" Name="@track.Title" UpgradeTrackId="track.Id"
+                              AlbumHref="@(track.AlbumId is { } albumId ? $"albums/{albumId}" : null)" ArtistHref="@(track.ArtistId is { } artistId ? $"artists/{artistId}" : null)" />
+                }
+                else
+                {
+                    <FetchButton Kind="RequestKind.Track" Id="track.Id" Button="false">
+                        <ChildContent>
+                            <WishButton Kind="RequestKind.Track" Id="track.Id">
+                                <IconButton Icon="listen" Requires="@UserPermissions.Listen" Title="Listen: fetch it to play now, without adding it to your library" OnClick="() => Player.ListenAsync(track.Id)" />
+                            </WishButton>
+                        </ChildContent>
+                        <Menu>
+                            <ItemMenu ListenTrackId="track.Id" Name="@track.Title" Get="(RequestKind.Track, track.Id)" Wish="(RequestKind.Track, track.Id)"
+                                      AlbumHref="@(track.AlbumId is { } albumId ? $"albums/{albumId}" : null)" ArtistHref="@(track.ArtistId is { } artistId ? $"artists/{artistId}" : null)" />
+                        </Menu>
+                    </FetchButton>
+                }
+            </text>)
+        </Collapsible>
+    }
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "q")] public string? Query { get; set; }
+
+    /// <summary>A file from the Review page to choose the song for.</summary>
+    [SupplyParameterFromQuery(Name = "file")] public Guid? FileId { get; set; }
+
+    /// <summary>An import's song to choose the song for, before the import is applied: the import and the line.</summary>
+    [SupplyParameterFromQuery(Name = "import")] public Guid? ImportId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "line")] public Guid? LineId { get; set; }
+
+    /// <summary>An imported song nothing was found for, from Review, to choose the song for.</summary>
+    [SupplyParameterFromQuery(Name = "unmatched")] public Guid? UnmatchedId { get; set; }
+
+    private static readonly IReadOnlyList<(string Value, string Label, string? Hint)> Kinds =
+        [("", "All", null), ("artists", "Artists", "Only artists, which is quicker"), ("albums", "Albums", "Only albums, which is quicker"), ("tracks", "Tracks", "Only tracks, which is quicker")];
+
+    private const string SearchHint = "Artist, album or track";
+
+    // At the end of the search box: searches as Enter does, and spins while it does.
+    private RenderFragment SearchButton => __builder =>
+    {
+        <button type="button" class="search-go" title="@(Catalogue ? "Search the catalogue (Enter)" : "Search (Enter)")" aria-label="Search"
+                disabled="@(_query.Trim().Length == 0)" @onclick="SubmitAsync">
+            @if (_remoteBusy) { <span class="spinner"></span> }
+            else { <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg> }
+        </button>
+    };
+
+    // A section of the results (#302). On All, its title opens and shuts it, and artists and albums show as one row that
+    // scrolls sideways until Show all opens them out; on a kind of its own, it's always all of them, as a list.
+    private RenderFragment SectionHead(string key, string title, int count) => __builder =>
+    {
+        @if (_kind != "")
+        {
+            <h2>@title</h2>
+        }
+        else
+        {
+            <div class="section-head search-section-head">
+                <h2 class="section"><SectionToggle Open="IsOpen(key)" OnToggle="() => ToggleSectionAsync(key)">@title</SectionToggle></h2>
+                @if (key != "tracks" && IsOpen(key) && count > 1)
+                {
+                    <span class="spacer"></span>
+                    <button class="link small" @onclick="() => ShowAllAsync(key)">@(_whole.Contains(key) ? "Show less" : "Show all")</button>
+                }
+            </div>
+        }
+    };
+
+    private const string ArtistsKey = "artists", AlbumsKey = "albums", TracksKey = "tracks";
+
+    private bool IsOpen(string key) => _kind != "" || !_shut.Contains(key);
+
+    private bool Whole(string key) => _kind != "" || _whole.Contains(key);
+
+    private RenderFragment<SearchArtist> ArtistTile => artist => __builder =>
+    {
+        <div class="tile-wrap arrives" @key="artist.Id">
+            <a class="tile" href="@(artist.Local ? "local/artists" : "artists")/@artist.Id" title="@(artist.Disambiguation is null ? artist.Name : $"{artist.Name} ({artist.Disambiguation})")"
+               @onclick="() => RememberArtistAsync(new RecentArtist(artist.Id, artist.Name, artist.Disambiguation, artist.ImageUrl, artist.Local))">
+                <Cover Url="@artist.ImageUrl" Artist="true" Width="160" />
+                <div class="tile-name">@artist.Name</div>
+                @if (artist.Disambiguation is not null) { <div class="muted small tile-sub">@artist.Disambiguation</div> }
+                @if (artist.InLibrary) { <div><span class="badge owned">In library</span></div> }
+            </a>
+            <ItemMenu What="artist" Class="tile-menu" Name="@artist.Name" ArtistHref="@($"{(artist.Local ? "local/artists" : "artists")}/{artist.Id}")"
+                      RadioFrom="@(artist.Local ? null : artist.Id)"
+                      Get="@(artist.Local ? null : (RequestKind.Artist, artist.Id))" GetLabel="Get everything missing"
+                      Upgrade="@(artist.InLibrary && !artist.Local ? new FormatScope(FormatScopeKind.Artist, artist.Id) : null)" />
+        </div>
+    };
+
+    // An album as a tile, for the row that scrolls sideways: its menu has what the list's buttons do.
+    private RenderFragment<AlbumSummary> AlbumTile => album => __builder =>
+    {
+        var missing = album.Status == AlbumStatus.Missing;
+        <div class="tile-wrap arrives" @key="album.Id">
+            <a class="tile" href="@Format.AlbumHref(album)" title="@album.Title">
+                <Cover Url="@album.CoverUrl" Width="160" />
+                <div class="tile-name">@album.Title</div>
+                <div class="muted small tile-sub">@album.ArtistCredit@(Format.Year(album.FirstReleaseDate) is { Length: > 0 } year ? $" · {year}" : "")</div>
+                <div><StatusBadge Album="album.Status" PartlyCovered="album.PartlyCovered" /></div>
+            </a>
+            @if (album.Local)
+            {
+                <ItemMenu What="album" Class="tile-menu" AlbumId="album.Id" AlbumStatus="album.Status" Name="@album.Title" NoRadio="true" />
+            }
+            else
+            {
+                <ItemMenu What="album" Class="tile-menu" AlbumId="album.Id" AlbumStatus="album.Status" Name="@album.Title"
+                          Wish="@(missing || album.Status == AlbumStatus.Partial ? (RequestKind.Album, album.Id) : null)"
+                          Upgrade="@(album.Status is AlbumStatus.Complete or AlbumStatus.Partial ? new FormatScope(FormatScopeKind.Album, album.Id) : null)"
+                          ArtistHref="@($"artists/{album.ArtistId}")"
+                          Get="@(album.Status is AlbumStatus.Missing or AlbumStatus.Partial ? (RequestKind.Album, album.Id) : null)"
+                          GetLabel="@(missing ? "Get it into your library" : "Get the tracks you're missing")" />
+            }
+        </div>
+    };
+
+    private RenderFragment AlbumRows => __builder =>
+    {
             <table class="table track-list narrow-status">
                 <colgroup><col class="cover-col" /><col /><col class="status-col" /><col class="wide-action-col" /></colgroup>
                 <tbody>
@@ -218,63 +358,6 @@ else
                     }
                 </tbody>
             </table>
-        </div>
-    }
-    @if (_file is null && _song is null && Tracks.Count > 0)
-    {
-        <h2>Tracks</h2>
-        @TrackList(track => @<text>
-            @if (track.Owned)
-            {
-                <RequestSpinner Kind="RequestKind.Track" Id="track.Id"><IconButton Icon="play" Requires="@UserPermissions.Listen" Title="Play" OnClick="() => Player.PlayAsync([PlayerEntry.Owned(track)])" /></RequestSpinner>@* no space: buttons line up from row to row *@<ItemMenu Entry="PlayerEntry.Owned(track)" Keep="[new PlaylistItem(track.Id)]" Name="@track.Title" UpgradeTrackId="track.Id"
-                          AlbumHref="@(track.AlbumId is { } albumId ? $"albums/{albumId}" : null)" ArtistHref="@(track.ArtistId is { } artistId ? $"artists/{artistId}" : null)" />
-            }
-            else
-            {
-                <FetchButton Kind="RequestKind.Track" Id="track.Id" Button="false">
-                    <ChildContent>
-                        <WishButton Kind="RequestKind.Track" Id="track.Id">
-                            <IconButton Icon="listen" Requires="@UserPermissions.Listen" Title="Listen: fetch it to play now, without adding it to your library" OnClick="() => Player.ListenAsync(track.Id)" />
-                        </WishButton>
-                    </ChildContent>
-                    <Menu>
-                        <ItemMenu ListenTrackId="track.Id" Name="@track.Title" Get="(RequestKind.Track, track.Id)" Wish="(RequestKind.Track, track.Id)"
-                                  AlbumHref="@(track.AlbumId is { } albumId ? $"albums/{albumId}" : null)" ArtistHref="@(track.ArtistId is { } artistId ? $"artists/{artistId}" : null)" />
-                    </Menu>
-                </FetchButton>
-            }
-        </text>)
-    }
-    </div>
-}
-
-@code {
-    [SupplyParameterFromQuery(Name = "q")] public string? Query { get; set; }
-
-    /// <summary>A file from the Review page to choose the song for.</summary>
-    [SupplyParameterFromQuery(Name = "file")] public Guid? FileId { get; set; }
-
-    /// <summary>An import's song to choose the song for, before the import is applied: the import and the line.</summary>
-    [SupplyParameterFromQuery(Name = "import")] public Guid? ImportId { get; set; }
-
-    [SupplyParameterFromQuery(Name = "line")] public Guid? LineId { get; set; }
-
-    /// <summary>An imported song nothing was found for, from Review, to choose the song for.</summary>
-    [SupplyParameterFromQuery(Name = "unmatched")] public Guid? UnmatchedId { get; set; }
-
-    private static readonly IReadOnlyList<(string Value, string Label, string? Hint)> Kinds =
-        [("", "All", null), ("artists", "Artists", "Only artists, which is quicker"), ("albums", "Albums", "Only albums, which is quicker"), ("tracks", "Tracks", "Only tracks, which is quicker")];
-
-    private const string SearchHint = "Artist, album or track";
-
-    // At the end of the search box: searches as Enter does, and spins while it does.
-    private RenderFragment SearchButton => __builder =>
-    {
-        <button type="button" class="search-go" title="@(Catalogue ? "Search the catalogue (Enter)" : "Search (Enter)")" aria-label="Search"
-                disabled="@(_query.Trim().Length == 0)" @onclick="SubmitAsync">
-            @if (_remoteBusy) { <span class="spinner"></span> }
-            else { <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg> }
-        </button>
     };
 
     /// <summary>An artist opened from the search results, kept to open again.</summary>
@@ -299,6 +382,13 @@ else
     private static readonly TimeSpan RemotePause = TimeSpan.FromMilliseconds(700);
 
     private List<RecentArtist> _recentArtists = [];
+    // The sections of All that are shut, kept between visits, and those opened out with Show all, for this page only.
+    private const string ShutKey = "searchShutSections";
+    private HashSet<string> _shut = [];
+    private readonly HashSet<string> _whole = [];
+    private ElementReference _artistsBox, _albumsBox;
+    // A section just opened out or folded back, and how tall it was: it grows or shrinks from there once drawn.
+    private (ElementReference Box, double From)? _resized;
 
     // The search the page has run itself, as you typed: its address changing needn't run it again.
     private string? _shown;
@@ -357,6 +447,7 @@ else
     protected override async Task OnInitializedAsync()
     {
         _recent = await Prefs.GetAsync<List<string>>(RecentKey, []);
+        _shut = (await Prefs.GetAsync<List<string>>(ShutKey, [])).ToHashSet();
         _recentArtists = await Prefs.GetAsync<List<RecentArtist>>(RecentArtistsKey, []);
         // Where it was scrolled to is read on the way out, while the page is still there to read.
         _leaving = Navigation.RegisterLocationChangingHandler(async _ =>
@@ -623,6 +714,17 @@ else
             {
             }
         }
+        if (_resized is { } resized)
+        {
+            _resized = null;
+            try
+            {
+                await JS.InvokeVoidAsync("melodexGrow.from", resized.Box, resized.From);
+            }
+            catch (JSException)
+            {
+            }
+        }
     }
 
     // Opening, playing or fetching something from the results.
@@ -693,6 +795,30 @@ else
         _kind = kind;
         if (_results is not null && _query.Trim().Length > 0)
             await SearchAsync(_query.Trim());
+    }
+
+    private Task ToggleSectionAsync(string key)
+    {
+        if (!_shut.Remove(key))
+            _shut.Add(key);
+        return Prefs.SetAsync(ShutKey, _shut.ToList());
+    }
+
+    // Opens a row out into all of them, or folds it back, animating its height from what it was rather than jumping.
+    private async Task ShowAllAsync(string key)
+    {
+        var box = key == "artists" ? _artistsBox : _albumsBox;
+        double from = 0;
+        try
+        {
+            from = await JS.InvokeAsync<double>("melodexGrow.measure", box);
+        }
+        catch (JSException)
+        {
+        }
+        if (!_whole.Remove(key))
+            _whole.Add(key);
+        _resized = (box, from);
     }
 
     private async Task RememberAsync(string text)
