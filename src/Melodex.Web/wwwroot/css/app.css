@@ -1541,7 +1541,7 @@ svg.flip { transform: scaleY(-1); }
              background: var(--accent); color: var(--accent-text); cursor: pointer; }
 .search-go:disabled { background: var(--bg); border-color: var(--border); color: var(--muted); cursor: default; }
 .search-go svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.search-go .spinner { width: .9rem; height: .9rem; }
+.search-go .spinner { width: .9rem; height: .9rem; margin: 0; } /* in the middle: not a label's, with a gap after */
 /* Searching is what the page is for, so its box is never folded into a button: where the row won't fit, the box takes
    the first line to itself and the rest wrap below it. */
 .search-bar .toolbar.one-line .filter { max-width: 560px; }

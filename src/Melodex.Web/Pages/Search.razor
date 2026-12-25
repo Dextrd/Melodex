@@ -46,7 +46,28 @@ else if (_song is not null)
 
 @if (_waiting)
 {
-    <Loading Inline="true" Text="@(Catalogue ? "Searching the catalogue…" : "Searching…")" />
+    @* The search button spins, so the sections to come shimmer in their places rather than saying so. *@
+    <div class="search-results">
+        @foreach (var (key, title) in WaitingFor)
+        {
+            @if (_kind == "")
+            {
+                <div class="section-head search-section-head"><h2 class="section">@title</h2></div>
+            }
+            else
+            {
+                <h2>@title</h2>
+            }
+            @if (key == TracksKey)
+            {
+                <SongSlots Text="@WaitingText" />
+            }
+            else
+            {
+                <TileSlots Artist="key == ArtistsKey" Row="_kind == string.Empty" Count="@(_kind == "" ? 8 : 12)" Text="@WaitingText" />
+            }
+        }
+    </div>
 }
 else if (_results is null)
 {
@@ -249,6 +270,14 @@ else
     };
 
     private const string ArtistsKey = "artists", AlbumsKey = "albums", TracksKey = "tracks";
+
+    // The sections a search on its way is for: those of its kind, or only tracks when choosing a song.
+    private IEnumerable<(string Key, string Title)> WaitingFor =>
+        _file is not null || _song is not null ? [(TracksKey, "Tracks")]
+        : _kind == "" ? [(ArtistsKey, "Artists"), (AlbumsKey, "Albums"), (TracksKey, "Tracks")]
+        : [(_kind, _kind == ArtistsKey ? "Artists" : _kind == AlbumsKey ? "Albums" : "Tracks")];
+
+    private string WaitingText => Catalogue ? "Searching the catalogue…" : "Searching…";
 
     private bool IsOpen(string key) => _kind != "" || !_shut.Contains(key);
 
