@@ -1560,8 +1560,15 @@ svg.flip { transform: scaleY(-1); }
 .search-note { margin-bottom: .5rem; }
 /* All's sections (#302): a title that opens and shuts it, and Show all in the corner. */
 .search-section-head .spacer { flex: 1; }
+.search-section-head { margin-bottom: .5rem; } /* the gap h2.section leaves elsewhere, as on an artist's page */
 .search-section-head h2.section { margin: 0; }
 .search-section { padding-bottom: .25rem; }
+/* Every tile in a row as tall as the tallest, whether or not it has a line under its name: the menu's row takes none. */
+.search-section .tile-wrap { grid-template-rows: 1fr; }
+/* Show all keeps the tiles the size they were in the row, only more of them. */
+.search-tiles { grid-template-columns: repeat(auto-fill, 150px); }
+.search-tiles { gap: 1rem; }
+@media (max-width: 640px), (hover: none) { .search-tiles { grid-template-columns: repeat(auto-fill, 130px); } }
 
 /* Review's toolbar has more buttons: its filter box becomes a button sooner, then the buttons drop their names and keep
    to their icons, and only on the narrowest screens does the row wrap. */

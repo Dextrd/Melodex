@@ -145,7 +145,7 @@ else
             <div class="search-section" @ref="_artistsBox">
                 @if (Whole(ArtistsKey))
                 {
-                    <div class="tiles">@foreach (var artist in Artists) { @ArtistTile(artist) }</div>
+                    <div class="tiles search-tiles">@foreach (var artist in Artists) { @ArtistTile(artist) }</div>
                 }
                 else
                 {
@@ -161,9 +161,7 @@ else
             <div class="search-section" @ref="_albumsBox">
                 @if (Whole(AlbumsKey))
                 {
-                    <div class="card">
-                        @AlbumRows
-                    </div>
+                    <div class="tiles search-tiles">@foreach (var album in Albums) { @AlbumTile(album) }</div>
                 }
                 else
                 {
@@ -232,7 +230,7 @@ else
     };
 
     // A section of the results (#302). On All, its title opens and shuts it, and artists and albums show as one row that
-    // scrolls sideways until Show all opens them out; on a kind of its own, it's always all of them, as a list.
+    // scrolls sideways until Show all opens them out into tiles of the same size; on a kind of its own, it's always all of them.
     private RenderFragment SectionHead(string key, string title, int count) => __builder =>
     {
         @if (_kind != "")
@@ -275,7 +273,7 @@ else
         </div>
     };
 
-    // An album as a tile, for the row that scrolls sideways: its menu has what the list's buttons do.
+    // An album as a tile, for the row that scrolls sideways and for all of them: its menu has what a list's buttons would.
     private RenderFragment<AlbumSummary> AlbumTile => album => __builder =>
     {
         var missing = album.Status == AlbumStatus.Missing;
@@ -300,64 +298,6 @@ else
                           GetLabel="@(missing ? "Get it into your library" : "Get the tracks you're missing")" />
             }
         </div>
-    };
-
-    private RenderFragment AlbumRows => __builder =>
-    {
-            <table class="table track-list narrow-status">
-                <colgroup><col class="cover-col" /><col /><col class="status-col" /><col class="wide-action-col" /></colgroup>
-                <tbody>
-                    @foreach (var album in Albums)
-                    {
-                        <tr class="arrives">
-                            <td class="cover-col"><a href="@Format.AlbumHref(album)" tabindex="-1"><Cover Url="@album.CoverUrl" /></a></td>
-                            <td class="track-main">
-                                <div class="ellipsis"><a href="@Format.AlbumHref(album)">@album.Title</a></div>
-                                <div class="muted small ellipsis">
-                                    <span class="show-narrow"><StatusBadge Album="album.Status" PartlyCovered="album.PartlyCovered" /></span>
-                                    @if (album.Local) { @album.ArtistCredit } else { <a href="artists/@album.ArtistId" @onclick="() => RememberArtistAsync(album.ArtistId, album.ArtistCredit)">@album.ArtistCredit</a> }@(Format.Year(album.FirstReleaseDate) is { Length: > 0 } year ? $" · {year}" : "") · @Format.TypeLabel(album.Type)
-                                </div>
-                            </td>
-                            <td class="num hide-narrow"><StatusBadge Album="album.Status" PartlyCovered="album.PartlyCovered" /></td>
-                            <td class="num actions">
-                                @{
-                                    var missing = album.Status == AlbumStatus.Missing;
-                                    RenderFragment play = @<text>
-                                        @if (missing)
-                                        {
-                                            <WishButton Kind="RequestKind.Album" Id="album.Id">
-                                                <IconButton Icon="listen" Requires="@UserPermissions.Listen" Title="Listen: fetch it to play now, without adding it to your library" OnClick="() => Player.PlayAlbumAsync(album.Id)" />
-                                            </WishButton>
-                                        }
-                                        else
-                                        {
-                                            <IconButton Icon="play" Requires="@UserPermissions.Listen" Title="@(album.Status == AlbumStatus.Partial ? "Play, fetching the tracks you don't have to listen to" : "Play")"
-                                                        OnClick="() => Player.PlayAlbumAsync(album.Id)" />
-                                        }
-                                    </text>;
-                                    RenderFragment menu = @<ItemMenu What="album" AlbumId="album.Id" AlbumStatus="album.Status" Name="@album.Title" Wish="@(missing || album.Status == AlbumStatus.Partial ? (RequestKind.Album, album.Id) : null)"
-                                                                     Upgrade="@(!album.Local && album.Status is AlbumStatus.Complete or AlbumStatus.Partial ? new FormatScope(FormatScopeKind.Album, album.Id) : null)"
-                                                                     ArtistHref="@(album.Local ? null : $"artists/{album.ArtistId}")"
-                                                                     Get="@(!album.Local && album.Status is AlbumStatus.Missing or AlbumStatus.Partial ? (RequestKind.Album, album.Id) : null)"
-                                                                     GetLabel="@(missing ? "Get it into your library" : "Get the tracks you're missing")" />;
-                                }
-                                @if (album.Local)
-                                {
-                                    <ItemMenu What="album" AlbumId="album.Id" AlbumStatus="album.Status" Name="@album.Title" NoRadio="true" />
-                                }
-                                else if (album.Status is AlbumStatus.Missing or AlbumStatus.Partial)
-                                {
-                                    <FetchButton Kind="RequestKind.Album" Id="album.Id" Button="false" Menu="menu">@play</FetchButton>
-                                }
-                                else
-                                {
-                                    @(play)@(menu)
-                                }
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
     };
 
     /// <summary>An artist opened from the search results, kept to open again.</summary>
