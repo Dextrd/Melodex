@@ -1,0 +1,45 @@
+@*
+    An artist as a tile, in a row that scrolls sideways or a grid of them, with its menu: from ⋯ as it's pointed at, or by
+    right-clicking it or pressing and holding it. One the catalogue doesn't know (no Id) opens a search for its name, and
+    has no menu. Corner is for a button over its corner, such as one to forget it.
+*@
+<div class="tile-wrap arrives">
+    <a class="tile" href="@Href" title="@(Title ?? (Disambiguation is null ? Name : $"{Name} ({Disambiguation})"))" @onclick="OnClick">
+        <Cover Url="@ImageUrl" Artist="true" Width="160" />
+        <div class="tile-name">@Name</div>
+        @if (Disambiguation is not null) { <div class="muted small tile-sub">@Disambiguation</div> }
+        @if (InLibrary) { <div><span class="badge owned">In library</span></div> }
+    </a>
+    @if (Id is { } id)
+    {
+        <ItemMenu What="artist" Class="tile-menu" Name="@Name" ArtistHref="@Href"
+                  RadioFrom="@(Local ? null : id)"
+                  Get="@(Local ? null : (RequestKind.Artist, id))" GetLabel="Get everything missing"
+                  Upgrade="@(InLibrary && !Local ? new FormatScope(FormatScopeKind.Artist, id) : null)" />
+    }
+    @Corner
+</div>
+
+@code {
+    [Parameter] public Guid? Id { get; set; }
+
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+
+    [Parameter] public string? Disambiguation { get; set; }
+
+    [Parameter] public string? ImageUrl { get; set; }
+
+    [Parameter] public bool InLibrary { get; set; }
+
+    /// <summary>Only in the user's own files, not the catalogue's.</summary>
+    [Parameter] public bool Local { get; set; }
+
+    /// <summary>What pointing at it says, if not its name.</summary>
+    [Parameter] public string? Title { get; set; }
+
+    [Parameter] public EventCallback OnClick { get; set; }
+
+    [Parameter] public RenderFragment? Corner { get; set; }
+
+    private string Href => Id is { } id ? $"{(Local ? "local/artists" : "artists")}/{id}" : $"search?q={Uri.EscapeDataString(Name)}";
+}

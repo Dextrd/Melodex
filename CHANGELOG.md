@@ -6,6 +6,18 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ### Added
 
+- A neutral Search page (#302). Its Owned/All/Missing toggle goes, as finding what's missing is Browse's job; results
+  still say what you have. Typing shows what Melodex holds; Enter or the new button at the end of the box searches the
+  catalogue, and the page waits for its answers and shows them once, instead of redrawing under you; while it waits, the
+  button spins and each section shimmers where its results will be. On All, artists and albums are rows that scroll
+  sideways, with **Show all** to open them out into tiles when there's more than fits, and each section's title shuts
+  it. Tiles in a row that scrolls sideways, on For you and the similar artists and albums too, open their menu when
+  right-clicked or pressed and held, as other tiles do. On a phone, the box and the sort buttons share a line, with the
+  kinds below. Recent artists are a row too, and recent searches take two lines at most.
+- Search results in the order you most likely mean them (#300): best match first, and among matches about as good, the
+  most popular, from MusicBrainz's scores and how many releases a song is on, and Deezer's fans and play ranks. Of a
+  song's several recordings, the one on the artist's own album is shown rather than a compilation's. Index plugins
+  can now give each hit a `Score` and `Popularity` (contract 1.2).
 - Sources are asked one after another, in two orders of your own under **Settings → Fetching → Sources** (#268): one
   for Listen now, which asks the next only when those before found nothing, and one for library additions, which also
   asks the next while what's found is below the quality cutoff. A source can be switched off for either list, and each

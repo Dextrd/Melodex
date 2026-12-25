@@ -73,13 +73,20 @@ public enum AlbumSecondaryType
 /// <param name="Disambiguation">Short text that tells same-named artists apart.</param>
 /// <param name="Country">ISO 3166-1 country code, if known.</param>
 /// <param name="ExternalIds">This artist's IDs in other providers' schemes, when the plugin knows them.</param>
+/// <param name="Score">
+/// In search results, how well it matches what was searched for, from 0 to 1, when the catalogue says; null elsewhere
+/// (contract 1.2). The core orders results by it, then by <c>Popularity</c>.
+/// </param>
+/// <param name="Popularity">In search results, how popular it is, from 0 to 1, when the catalogue knows (contract 1.2).</param>
 public sealed record IndexArtist(
     ProviderId Id,
     string Name,
     string? SortName = null,
     string? Disambiguation = null,
     string? Country = null,
-    IReadOnlyList<ProviderId>? ExternalIds = null);
+    IReadOnlyList<ProviderId>? ExternalIds = null,
+    double? Score = null,
+    double? Popularity = null);
 
 /// <summary>A reference to an artist inside another entity.</summary>
 /// <param name="Id">The artist's ID in the plugin's own scheme.</param>
@@ -103,6 +110,11 @@ public sealed record ArtistRef(ProviderId Id, string Name, IReadOnlyList<string>
 /// Whether at least one edition is an official release, as opposed to only bootlegs, promos or pseudo-releases.
 /// The missing view hides albums without one by default. <c>null</c> when the plugin doesn't know.
 /// </param>
+/// <param name="Score">
+/// In search results, how well it matches what was searched for, from 0 to 1, when the catalogue says; null elsewhere
+/// (contract 1.2). The core orders results by it, then by <c>Popularity</c>.
+/// </param>
+/// <param name="Popularity">In search results, how popular it is, from 0 to 1, when the catalogue knows (contract 1.2).</param>
 public sealed record IndexAlbum(
     ProviderId Id,
     string Title,
@@ -112,7 +124,9 @@ public sealed record IndexAlbum(
     IReadOnlyList<AlbumSecondaryType> SecondaryTypes,
     string? FirstReleaseDate = null,
     IReadOnlyList<ProviderId>? ExternalIds = null,
-    bool? HasOfficialRelease = null);
+    bool? HasOfficialRelease = null,
+    double? Score = null,
+    double? Popularity = null);
 
 /// <summary>An album with all of its editions and their track listings.</summary>
 /// <param name="Album">The album.</param>
@@ -166,6 +180,11 @@ public sealed record IndexTrackListing(int Position, string Number, string Title
 /// In search results, the album the track is best known from, so it can be shown with its cover; null elsewhere, and
 /// when the plugin can't tell. Its date and status may be partial: the core only uses it for albums it doesn't know yet.
 /// </param>
+/// <param name="Score">
+/// In search results, how well it matches what was searched for, from 0 to 1, when the catalogue says; null elsewhere
+/// (contract 1.2). The core orders results by it, then by <c>Popularity</c>.
+/// </param>
+/// <param name="Popularity">In search results, how popular it is, from 0 to 1, when the catalogue knows (contract 1.2).</param>
 public sealed record IndexTrack(
     ProviderId Id,
     string Title,
@@ -174,4 +193,6 @@ public sealed record IndexTrack(
     TimeSpan? Duration,
     IReadOnlyList<string> Isrcs,
     IReadOnlyList<ProviderId>? ExternalIds = null,
-    IndexAlbum? Album = null);
+    IndexAlbum? Album = null,
+    double? Score = null,
+    double? Popularity = null);
