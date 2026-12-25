@@ -221,7 +221,9 @@ order, carrying on from the same song. **Repeat** goes round the queue again at 
 same song again. Both are kept in this browser.
 
 The bar along the bottom has what's playing on the left, the controls and seek bar in the middle, and lyrics, the
-queue, the volume, the full-screen player and stop on the right. Stop ends playing and clears the queue. In a narrow
+queue, the volume, the full-screen player and stop on the right. Stop ends playing and clears the queue. Lyrics and
+the queue each pop up above the bar, one at a time; the lyrics there follow along as they do in the full-screen
+player, and the button in their corner opens them there. In a narrow
 window the volume becomes a button that opens its slider, and the playlist and lyrics buttons are left to the
 full-screen player.
 

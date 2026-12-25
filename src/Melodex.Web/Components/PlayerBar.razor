@@ -4,7 +4,7 @@
 
 @*
     The player along the bottom of every page, once something has been played: what's playing on the left, the controls
-    in the middle, and the queue, lyrics and volume on the right. The cover, or the expand button, opens the full-screen
+    in the middle, and the queue, lyrics and volume on the right; the queue and the lyrics pop up above it. The cover, or the expand button, opens the full-screen
     player. As it narrows, the volume folds into a button, and the playlist and lyrics buttons go to the full-screen
     player. On a phone it's one line: previous, play, next and stop, a line along its top showing how far the song has
     got, and anywhere else on it opens the full-screen player.
@@ -17,6 +17,18 @@
         @if (_showQueue)
         {
             <div class="player-queue card"><PlayerQueue OnOpenPage="() => _showQueue = false" /></div>
+        }
+        else if (_showLyrics && !Player.Expanded)
+        {
+            @* The lyrics in a pop-up, as the queue's (#305); its button opens them in the full-screen player. *@
+            <div class="player-queue player-lyrics card">
+                <div class="section-head" style="margin: 0 0 .25rem;">
+                    <h3>Lyrics</h3>
+                    <span class="spacer"></span>
+                    <IconButton Icon="open" Class="small" Title="Open the lyrics in the full-screen player" OnClick="ExpandLyrics" />
+                </div>
+                <LyricsView Class="lyrics-pop" />
+            </div>
         }
         <div class="player-bar">
             <button class="player-open" aria-label="Open the full-screen player" @onclick="() => Player.Expand()"></button>
@@ -109,10 +121,10 @@
                     <svg viewBox="0 0 24 24"><path d="M4 6h11M4 11h11M4 16h6" /><circle cx="16.5" cy="17.5" r="2.5" /><path d="M19 17.5V9l2.5 1" /></svg>
                 </button>
                 }
-                <button class="icon hide-narrow fold" title="Lyrics" @onclick="() => Player.Expand(PlayerPanel.Lyrics)">
+                <button class="icon hide-narrow fold @(_showLyrics ? "on" : "")" title="Lyrics" aria-pressed="@(_showLyrics ? "true" : "false")" @onclick="ToggleLyrics">
                     <svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z" /><path d="M8 9h8M8 12h5" /></svg>
                 </button>
-                <button class="icon hide-narrow @(_showQueue ? "on" : "")" title="@($"Queue: {Player.Left} to go")" @onclick="() => _showQueue = !_showQueue">
+                <button class="icon hide-narrow @(_showQueue ? "on" : "")" title="@($"Queue: {Player.Left} to go")" @onclick="ToggleQueue">
                     <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h10M17 15v6l4-3z" /></svg>
                 </button>
                 <VolumeControl Class="hide-narrow" Folds="true" />
@@ -147,7 +159,18 @@
         _ => "Repeat: go round the queue again at the end (R)",
     };
 
-    private bool _showQueue;
+    // The queue's or the lyrics' pop-up: one at a time.
+    private bool _showQueue, _showLyrics;
+
+    private void ToggleQueue() => (_showQueue, _showLyrics) = (!_showQueue, false);
+
+    private void ToggleLyrics() => (_showLyrics, _showQueue) = (!_showLyrics, false);
+
+    private void ExpandLyrics()
+    {
+        _showLyrics = false;
+        Player.Expand(PlayerPanel.Lyrics);
+    }
     private PlayerEntry? _adding;
 
     protected override void OnInitialized()
