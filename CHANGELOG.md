@@ -7,7 +7,8 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 ### Added
 
 - Adding to a playlist lists the playlists the song is in already first, under **In these playlists**, each with the
-  folders it's in, to take it out of one without finding its folder (#304).
+  folders it's in, to take it out of one without finding its folder (#304). The box to find one by name
+  moves below the lists.
 - A neutral Search page (#302). Its Owned/All/Missing toggle goes, as finding what's missing is Browse's job; results
   still say what you have. Typing shows what Melodex holds; Enter or the new button at the end of the box searches the
   catalogue, and the page waits for its answers and shows them once, instead of redrawing under you; while it waits, the

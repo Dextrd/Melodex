@@ -1937,7 +1937,8 @@ input[type=search]:disabled { opacity: .6; }
 .picker-list li + li { border-top: 1px solid var(--border); }
 /* The playlists the songs are in already (#304), above the rest, as tall as they need up to a few rows; the rest
    shorter beneath them, so the dialog still fits. */
-.picker-heading { margin: 0 0 .4rem; font-size: .9rem; font-weight: 600; color: var(--muted); }
+.picker-heading { margin: 0 0 .6rem; font-size: inherit; font-weight: bolder; color: inherit; }
+.picker-find { margin: .75rem 0 .4rem; }
 .picker-list.picker-in { height: auto; max-height: min(12rem, 25vh); margin-bottom: .9rem; }
 .picker-in ~ .picker-list { height: min(20rem, 40vh); }
 /* A folder to open, or a playlist to tick: its arrow or box, its cover, then its name and length. */

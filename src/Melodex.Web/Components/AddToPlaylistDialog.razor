@@ -55,12 +55,6 @@ else
                     <h3 class="picker-heading">All playlists</h3>
                 }
             }
-            @if (_playlists.Count > 8)
-            {
-                <div class="field">
-                    <input type="search" placeholder="Find a playlist" aria-label="Find a playlist" @bind="_filter" @bind:event="oninput" />
-                </div>
-            }
             @if (_filter.Length == 0 && Delimiter.Length > 0)
             {
                 <nav class="folder-crumbs picker-crumbs" aria-label="Folders">
@@ -113,6 +107,13 @@ else
                     <li class="picker-empty muted small">@(_filter.Length > 0 ? "No playlist is called that." : "No playlists here yet.")</li>
                 }
             </ul>
+            @* Below the lists, by the buttons, so finding one doesn't move what's above it. *@
+            @if (_playlists.Count > 8)
+            {
+                <div class="field picker-find">
+                    <input type="search" placeholder="Find a playlist" aria-label="Find a playlist" @bind="_filter" @bind:event="oninput" />
+                </div>
+            }
         }
         @if (GetIt is not null)
         {
