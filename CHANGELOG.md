@@ -18,6 +18,9 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
   most popular, from MusicBrainz's scores and how many releases a song is on, and Deezer's fans and play ranks. Of a
   song's several recordings, the one on the artist's own album is shown rather than a compilation's. Index plugins
   can now give each hit a `Score` and `Popularity` (contract 1.2).
+- Adding a source offers only those running beside Melodex (#252): each known source's container is asked at its
+  usual address, and the rest aren't mentioned. Plugins that come with Melodex carry a
+  **Built-in** badge, on their cards and when adding one.
 - Sources are asked one after another, in two orders of your own under **Settings → Fetching → Sources** (#268): one
   for Listen now, which asks the next only when those before found nothing, and one for library additions, which also
   asks the next while what's found is below the quality cutoff. A source can be switched off for either list, and each

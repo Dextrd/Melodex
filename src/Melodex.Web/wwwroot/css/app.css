@@ -822,6 +822,9 @@ h2.section-title { margin: 1.5rem 0 0; }
 .template:disabled { cursor: default; opacity: .7; }
 .dialog.wide { width: min(44rem, 100%); }
 .dialog .templates { margin: 0; }
+/* While Add looks for the running sources: across the whole list, in the middle (#252). */
+.templates > .loading { grid-column: 1 / -1; padding: 1.5rem; }
+.template-name { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
 /* Fetching's two lists of sources, side by side where there's room (#268). */
 .source-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 1rem; margin-bottom: .5rem; }
 .source-list h3 { margin: 0 0 .5rem; font-size: 1rem; }

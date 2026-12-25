@@ -67,6 +67,19 @@ public sealed class RemotePluginTests : IDisposable
     }
 
     [Fact]
+    public async Task Only_known_sources_that_answer_are_said_to_be_running()
+    {
+        // No source runs beside the tests: none answers, quickly.
+        var started = DateTime.UtcNow;
+        Assert.Empty(await _api.ListRunningSourcesAsync(["ytdlp", "archive"]));
+        Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(10));
+
+        // Only plain names are asked about, never an address.
+        var refused = await Assert.ThrowsAsync<MelodexApiException>(() => _api.ListRunningSourcesAsync(["evil.example.com/x"]));
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, refused.Status);
+    }
+
+    [Fact]
     public async Task An_address_that_isnt_a_plugins_says_what_it_seems_to_be()
     {
         // The service a plugin uses, such as slskd's web page, given where the plugin's own address is wanted.
