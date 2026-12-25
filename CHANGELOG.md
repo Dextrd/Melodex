@@ -6,6 +6,8 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ### Added
 
+- On a touch screen, swipe a notification sideways to dismiss it (#271). It follows your finger and fades as it goes,
+  and springs back if you don't swipe far enough. Swiping the grouped line dismisses all of those.
 - A neutral Search page (#302). Its Owned/All/Missing toggle goes, as finding what's missing is Browse's job; results
   still say what you have. Typing shows what Melodex holds; Enter or the new button at the end of the box searches the
   catalogue, and the page waits for its answers and shows them once, instead of redrawing under you; while it waits, the
