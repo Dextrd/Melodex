@@ -571,6 +571,14 @@ public sealed class MelodexClient(HttpClient http)
     public async Task<IReadOnlyList<AvailablePlugin>> ListAvailablePluginsAsync(CancellationToken ct = default) =>
         await http.GetFromJsonAsync<List<AvailablePlugin>>($"{Api}/plugins/available", MelodexJson.Options, ct) ?? [];
 
+    /// <summary>Of the known sources named, such as <c>ytdlp</c>, those whose container is running beside the server (#252).</summary>
+    public async Task<IReadOnlyList<string>> ListRunningSourcesAsync(IEnumerable<string> names, CancellationToken ct = default)
+    {
+        using var response = await http.GetAsync($"{Api}/plugins/running?names={Uri.EscapeDataString(string.Join(",", names))}", ct);
+        await EnsureAsync(response, ct);
+        return await response.Content.ReadFromJsonAsync<List<string>>(MelodexJson.Options, ct) ?? [];
+    }
+
     public async Task<PluginInfo> AddPluginAsync(AddPlugin plugin, CancellationToken ct = default)
     {
         using var response = await http.PostAsJsonAsync($"{Api}/plugins", plugin, MelodexJson.Options, ct);

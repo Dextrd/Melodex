@@ -18,6 +18,9 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
   most popular, from MusicBrainz's scores and how many releases a song is on, and Deezer's fans and play ranks. Of a
   song's several recordings, the one on the artist's own album is shown rather than a compilation's. Index plugins
   can now give each hit a `Score` and `Popularity` (contract 1.2).
+- Adding a source offers only those running beside Melodex (#252): each known source's container is asked at its
+  usual address, and the rest aren't mentioned. Plugins that come with Melodex carry a
+  **Built-in** badge, on their cards and when adding one.
 - Keep or star the song playing, from either player (#266, #323). A Listen now song has a small green glyph beside its
   title in the bar, which turns into Keep (add it to your library) as you point at the bar; the full-screen player
   has Keep opposite the title. A song you have gets a star there instead. The "Not in library · Add to library" text

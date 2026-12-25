@@ -14,8 +14,14 @@ using Melodex.Core.Plugins;
 
 namespace Melodex.Core.Api;
 
-public static class PluginEndpoints
+public static partial class PluginEndpoints
 {
+    /// <summary>How long a known source has to answer before it's taken as not running.</summary>
+    private static readonly TimeSpan RunningWait = TimeSpan.FromSeconds(2);
+
+    [System.Text.RegularExpressions.GeneratedRegex("^[a-z0-9-]{1,40}$")]
+    private static partial System.Text.RegularExpressions.Regex SourceName();
+
     public static RouteGroupBuilder MapPluginEndpoints(this RouteGroupBuilder api)
     {
         var plugins = api.MapGroup("/plugins").WithTags("Plugins").RequireScope(Scopes.Settings);
@@ -30,6 +36,35 @@ public static class PluginEndpoints
                 .Select(p => new AvailablePlugin(p.Manifest, p.Source, p.Rejection)).ToList())
             .WithName("ListAvailablePlugins")
             .WithSummary("Catalogue, artwork, lyrics and media-server plugins loaded into the core. A plugin of any kind that runs on its own is added by its address instead.");
+
+        // Which of the known sources are running beside Melodex: each is asked for its manifest at its usual address
+        // (http://retriever-<name>:8080), all at once and briefly, so a source not in the compose file isn't offered (#252).
+        plugins.MapGet("/running", async (string? names, IHttpClientFactory factory, CancellationToken ct) =>
+            {
+                var asked = (names ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct().ToList();
+                if (asked.Count > 32 || asked.Any(n => !SourceName().IsMatch(n)))
+                    return Results.ValidationProblem(new Dictionary<string, string[]> { ["names"] = ["Give known sources' names, such as ytdlp,inbox."] });
+                var answers = await Task.WhenAll(asked.Select(async name =>
+                {
+                    using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    wait.CancelAfter(RunningWait);
+                    try
+                    {
+                        var http = factory.CreateClient(RetrievalPlugins.HttpClientName);
+                        http.BaseAddress = new Uri($"http://retriever-{name}:8080/");
+                        await RetrievalClient.GetManifestAsync(http, wait.Token);
+                        return name;
+                    }
+                    // Not there, not answering in time, or not a plugin: not offered.
+                    catch (Exception) when (!ct.IsCancellationRequested)
+                    {
+                        return null;
+                    }
+                }));
+                return Results.Ok(answers.OfType<string>().ToList());
+            })
+            .WithName("ListRunningSources")
+            .WithSummary("Of the known sources named, those whose container answers at its usual address, http://retriever-<name>:8080.");
 
         plugins.MapPost("", async (AddPlugin body, MelodexDbContext db, PluginCatalog catalog, RetrievalPlugins retrieval, ArtworkCache artwork, CancellationToken ct) =>
             {
