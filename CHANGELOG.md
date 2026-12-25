@@ -21,6 +21,10 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 - Adding a source offers only those running beside Melodex (#252): each known source's container is asked at its
   usual address, and the rest aren't mentioned. Plugins that come with Melodex carry a
   **Built-in** badge, on their cards and when adding one.
+- Sources are asked one after another, in two orders of your own under **Settings → Fetching → Sources** (#268): one
+  for Listen now, which asks the next only when those before found nothing, and one for library additions, which also
+  asks the next while what's found is below the quality cutoff. A source can be switched off for either list, and each
+  list has a time limit for a source to answer: 15 and 60 seconds to begin with.
 - Keep or star the song playing, from either player (#266, #323). A Listen now song has a small green glyph beside its
   title in the bar, which turns into Keep (add it to your library) as you point at the bar; the full-screen player
   has Keep opposite the title. A song you have gets a star there instead. The "Not in library · Add to library" text

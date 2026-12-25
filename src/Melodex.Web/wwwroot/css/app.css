@@ -825,6 +825,14 @@ h2.section-title { margin: 1.5rem 0 0; }
 /* While Add looks for the running sources: across the whole list, in the middle (#252). */
 .templates > .loading { grid-column: 1 / -1; padding: 1.5rem; }
 .template-name { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+/* Fetching's two lists of sources, side by side where there's room (#268). */
+.source-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 1rem; margin-bottom: .5rem; }
+.source-list h3 { margin: 0 0 .5rem; font-size: 1rem; }
+.source-turns { list-style: none; margin: 0 0 .5rem; padding: 0; }
+.source-turns li { display: flex; align-items: center; gap: .4rem; padding: .2rem 0; }
+.source-turns li.off .source-name { color: var(--muted); text-decoration: line-through; }
+.source-turns .source-name { flex: 1; min-width: 0; }
+.source-turns li.disabled .source-name { color: var(--muted); }
 .template { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; }
 
 /* The player: fixed along the bottom, with the queue opening above it. The spacer keeps it off the page's end. What's

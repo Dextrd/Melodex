@@ -4,12 +4,12 @@
 
 Press the download button beside a missing track or album, the one at the top of an album's page (**Get album**, or
 **Get missing tracks**), or **Get everything missing** at the top of an artist's (its download arrow over two lines), to
-request it. Each request searches all your retrieval plugins at once:
+request it. Each request asks your retrieval plugins one after another, in the order you give them under
+[Sources](#sources):
 
-1. Each plugin searches its source and offers candidates, saying what quality each is.
-2. Melodex tries the best first, whichever plugin it's from: the right song, in the quality your
-   [profile](#quality) likes best. It checks each one: the right length, a real audio file, and a quality the
-   profile allows, read from the file itself.
+1. A plugin searches its source and offers candidates, saying what quality each is.
+2. Melodex tries the best first: the right song, in the quality your [profile](#quality) likes best. It checks each
+   one: the right length, a real audio file, and a quality the profile allows, read from the file itself.
 3. The beets worker tags it from the MusicBrainz release Melodex chose and files it in your music folder.
 4. Navidrome is told to scan.
 
@@ -30,6 +30,22 @@ to run at the top) and **Completed** (the most recently finished at the top). Cl
 open it; each tab remembers. As something starts or finishes it slides from one section into the next.
 
 **Ignore** an album or song to stop counting it as missing.
+
+### Sources
+
+**Settings → Fetching → Sources** has two lists of your retrieval plugins: one for **Listen now**, one for **Library
+additions**. Each puts them in an order of its own; move them up and down, and switch one off to leave it out of that
+list alone. A plugin you add later goes to the bottom of both, on.
+
+- **Listen now** asks the first plugin, and the next only when it found nothing that fits, or nothing it found fetched:
+  the first that has the song plays it, soon.
+- **Library additions** also ask the next while the best copy found so far is below the
+  [cutoff](#upgrades) (the song's, album's or artist's own, or the profile's). Once one reaches it, that's fetched;
+  with none reaching it, the best found is kept.
+
+Each list gives a plugin a number of seconds to answer, 15 for Listen now and 60 for library additions to begin with.
+One that doesn't answer in time counts as finding nothing, and the next is asked. Downloading the copy once it's chosen
+has a limit of its own.
 
 ## Quality
 
