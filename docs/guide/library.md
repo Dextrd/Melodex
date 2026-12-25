@@ -13,6 +13,19 @@ An album, artist or song opened from a list shows what that list already knew wh
 in order, with the ones you have filled in and the others shimmering, or an artist's albums that you have. Buttons that
 need the whole page stay greyed until it's there, and while MusicBrainz is still being asked about it.
 
+## Searching
+
+**Search** finds artists, albums and songs, whether you have them or not; each result says if you do. Finding what
+you're missing is for **Library → Browse**. As you type, what Melodex already holds shows at once. Press Enter, or the
+arrow at the end of the box, to search the catalogue: the page says it's searching until the answers are in, then
+shows them all at once, best first. If the catalogue takes more than a few seconds, what Melodex holds shows
+meanwhile, and the catalogue's answers are added below it as they come.
+
+On **All**, artists and albums are each a row that scrolls sideways; **Show all** in the corner, when there's more than
+fits, opens the row out into all of them, and **Show less** folds it back. Click a section's title to shut it, or open it again; the page remembers.
+**Artists**, **Albums** and **Tracks** show all of their kind, artists and albums as tiles. With nothing typed, the page shows the artists you
+opened lately, in a row of their own, and up to two lines of your recent searches, newest first.
+
 ## Stars and ratings
 
 Star a song, album or artist you have from its page, or from **⋯** wherever it's listed, and rate songs, albums and
