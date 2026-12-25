@@ -1535,6 +1535,11 @@ svg.flip { transform: scaleY(-1); }
 /* The search box with its button at the end, inside it (#302). */
 .search-field { position: relative; display: flex; align-items: center; min-width: 0; flex: 1; }
 .search-field > input[type=search] { flex: 1; min-width: 0; max-width: none; padding-right: calc(var(--control) + .4rem); }
+/* Focused, one ring goes round the box and its button together, rather than the box's own, which the button cuts. */
+.search-field { border-radius: 6px; }
+.search-field > input[type=search]:focus, .search-field > .search-go:focus { outline: none; }
+.search-field:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+:root[data-contrast="high"] .search-field:focus-within { outline-width: 3px; }
 /* A square button filling the end of the box, its corners those of the box. */
 .search-go { position: absolute; right: 0; top: 0; bottom: 0; display: inline-flex; align-items: center; justify-content: center;
              width: var(--control); height: auto; padding: 0; border: 1px solid var(--accent); border-radius: 0 6px 6px 0;
