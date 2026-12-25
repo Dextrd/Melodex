@@ -18,7 +18,7 @@
         {
             <div class="player-queue card"><PlayerQueue OnOpenPage="() => _showQueue = false" /></div>
         }
-        else if (_showLyrics && !Player.Expanded)
+        else if (_showLyrics && !Player.Expanded && now is not { Waiting: true })
         {
             @* The lyrics in a pop-up, as the queue's (#305); its button opens them in the full-screen player. *@
             <div class="player-queue player-lyrics card">
@@ -121,7 +121,8 @@
                     <svg viewBox="0 0 24 24"><path d="M4 6h11M4 11h11M4 16h6" /><circle cx="16.5" cy="17.5" r="2.5" /><path d="M19 17.5V9l2.5 1" /></svg>
                 </button>
                 }
-                <button class="icon hide-narrow fold @(_showLyrics ? "on" : "")" title="Lyrics" aria-pressed="@(_showLyrics ? "true" : "false")" @onclick="ToggleLyrics">
+                <button class="icon hide-narrow fold @(_showLyrics ? "on" : "")" title="@(now?.Waiting == true ? LyricsLater : LyricsTitle)" aria-pressed="@(_showLyrics ? "true" : "false")"
+                        disabled="@(now?.Waiting == true)" @onclick="ToggleLyrics">
                     <svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z" /><path d="M8 9h8M8 12h5" /></svg>
                 </button>
                 <button class="icon hide-narrow @(_showQueue ? "on" : "")" title="@($"Queue: {Player.Left} to go")" @onclick="ToggleQueue">
@@ -159,6 +160,8 @@
         _ => "Repeat: go round the queue again at the end (R)",
     };
 
+    private const string LyricsTitle = "Lyrics", LyricsLater = "Lyrics, once the song's here";
+
     // The queue's or the lyrics' pop-up: one at a time.
     private bool _showQueue, _showLyrics;
 
@@ -179,7 +182,13 @@
         Player.TimeChanged += Redraw;
     }
 
-    private void Redraw() => InvokeAsync(StateHasChanged);
+    // The lyrics' pop-up closes while the song's still on its way (the full-screen player says it's waiting).
+    private void Redraw() => InvokeAsync(() =>
+    {
+        if (Player.Now is { Waiting: true })
+            _showLyrics = false;
+        StateHasChanged();
+    });
 
     private Task SeekAsync(ChangeEventArgs e) =>
         double.TryParse(e.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var s) ? Player.SeekAsync(s) : Task.CompletedTask;

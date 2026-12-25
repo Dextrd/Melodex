@@ -921,10 +921,10 @@ button.icon.play .spinner { margin: 0; vertical-align: middle; }
     position: absolute; right: 1rem; bottom: calc(100% + .5rem); width: min(26rem, calc(100vw - 2rem));
     max-height: 60vh; overflow: auto; padding: .6rem .75rem; box-shadow: 0 6px 24px rgb(0 0 0 / .18);
 }
-/* The lyrics' pop-up (#305): the full-screen player's lyrics, smaller, fading out at its top and bottom. */
+/* The lyrics' pop-up (#305): the full-screen player's lyrics, smaller, from the first line to the last with no room past them. */
 .player-lyrics { display: flex; flex-direction: column; height: min(26rem, 60vh); overflow: hidden; }
-.player-lyrics .np-lyrics { flex: 1; min-height: 0; overflow: auto; padding: 9rem .25rem; font-size: 1.15rem; line-height: 1.4;
-    mask-image: linear-gradient(to bottom, transparent, #000 15%, #000 85%, transparent); }
+.player-lyrics .np-lyrics { flex: 1; min-height: 0; overflow: auto; padding: .35rem .25rem; font-size: 1.15rem; line-height: 1.4;
+    mask-image: linear-gradient(to bottom, transparent, #000 .6rem, #000 calc(100% - .6rem), transparent); }
 .player-lyrics .np-lyrics.plain { padding: .5rem .25rem; font-size: 1rem; mask-image: none; }
 .player-lyrics .np-lyrics:has(.np-note:only-child), .player-lyrics .np-lyrics:has(> .loading) { padding: 1rem; mask-image: none; }
 .queue-list { list-style: none; margin: 0; padding: 0; }

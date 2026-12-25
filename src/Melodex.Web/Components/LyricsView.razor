@@ -7,13 +7,17 @@
 @*
     The lyrics of the song playing, lit line by line as they're sung and kept in view, a line clicked to play from it;
     or, untimed, as they are. In the full-screen player and the player bar's pop-up (#305). Asked for again when the song
-    changes, and every couple of seconds while a song fetched to listen to is still finding its own.
+    changes, and every few seconds while a song fetched to listen to may still get its own, so they show once they're there.
 *@
 @{ var now = Player.Now; }
 <aside class="np-lyrics @Class @(_lyrics?.Kind == LyricsKind.Plain ? "plain" : "")" @ref="_box">
     @if (now is null)
     {
         <p class="muted np-note">Nothing's playing.</p>
+    }
+    else if (now.Waiting)
+    {
+        <p class="muted np-note">Waiting for the song to arrive. Its lyrics come once it's ready.</p>
     }
     else if (_lyrics is null)
     {
@@ -62,6 +66,7 @@
     private TrackLyrics? _lyrics;
     private Timer? _retry;
     private PlayerEntry? _of;
+    private ListenNowState? _ofState;
     private bool _following, _finding;
     private string? _findError;
 
@@ -77,33 +82,48 @@
         StateHasChanged();
     });
 
-    // The lyrics of what's playing; fetched again when the song changes.
-    private async Task LoadAsync()
+    // The lyrics of what's playing: fetched again when the song changes, or when one fetched to listen to moves on
+    // (ready, added to the library); and asked again every few seconds while such a song has none yet, as they may
+    // still be on their way. What a view is opened on is asked fresh if it had none, as they may have been found since.
+    private async Task LoadAsync(bool again = false)
     {
-        if (Player.Now is not { } now || ReferenceEquals(now, _of))
+        if (Player.Now is not { } now || (!again && ReferenceEquals(now, _of) && now.ListenState == _ofState))
             return;
+        var first = _of is null;
+        if (!ReferenceEquals(now, _of))
+            _lyrics = null;
         _of = now;
-        _lyrics = null;
+        _ofState = now.ListenState;
         _findError = null;
+        _retry?.Dispose();
+        _retry = null;
+        if (now.Waiting)
+        {
+            StateHasChanged();
+            return;
+        }
         try
         {
             var lyrics = await Player.LyricsAsync(now);
-            if (ReferenceEquals(Player.Now, now))
+            if (first && lyrics?.Kind == LyricsKind.None && now.ListenId is null)
+                lyrics = await Player.LyricsAsync(now, fresh: true);
+            if (!ReferenceEquals(Player.Now, now))
+                return;
+            // What's shown is kept while they're asked again, so it doesn't flicker back to loading.
+            if (lyrics is not null || _lyrics is null)
                 _lyrics = lyrics;
-            // Still on their way, for a song fetched to listen to: asked again in a moment.
-            _retry?.Dispose();
-            if (lyrics is null && ReferenceEquals(Player.Now, now))
+            var mayStillCome = now.ListenId is not null
+                && now.ListenState is not (ListenNowState.InLibrary or ListenNowState.Failed or ListenNowState.Expired);
+            if (lyrics is null || (lyrics.Kind == LyricsKind.None && mayStillCome))
                 _retry = new Timer(_ => InvokeAsync(async () =>
                 {
-                    if (!ReferenceEquals(Player.Now, now) || !ReferenceEquals(_of, now))
-                        return;
-                    _of = null;
-                    await LoadAsync();
-                }), null, TimeSpan.FromSeconds(2), Timeout.InfiniteTimeSpan);
+                    if (ReferenceEquals(Player.Now, now) && ReferenceEquals(_of, now))
+                        await LoadAsync(again: true);
+                }), null, TimeSpan.FromSeconds(3), Timeout.InfiniteTimeSpan);
         }
         catch (Exception e) when (e is HttpRequestException or MelodexApiException)
         {
-            _lyrics = new TrackLyrics(LyricsKind.None, [], null);
+            _lyrics ??= new TrackLyrics(LyricsKind.None, [], null);
         }
         StateHasChanged();
     }
