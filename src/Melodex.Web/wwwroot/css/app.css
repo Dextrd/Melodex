@@ -822,6 +822,8 @@ h2.section-title { margin: 1.5rem 0 0; }
 .template:disabled { cursor: default; opacity: .7; }
 .dialog.wide { width: min(44rem, 100%); }
 .dialog .templates { margin: 0; }
+/* While Add looks for the running sources: across the whole list, in the middle (#252). */
+.templates > .loading { grid-column: 1 / -1; padding: 1.5rem; }
 .template-name { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
 .template { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; }
 

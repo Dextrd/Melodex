@@ -88,7 +88,7 @@ else
                 <div class="templates">
                     @if (type == PluginType.Retrieval && _running is null)
                     {
-                        <Loading Inline="true" Text="Looking for the sources running beside Melodex…" />
+                        <Loading Text="Looking for the sources running beside Melodex…" />
                     }
                     else if (!Templates(type).Any())
                     {
