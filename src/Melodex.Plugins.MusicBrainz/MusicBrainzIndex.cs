@@ -63,22 +63,22 @@ public sealed class MusicBrainzIndex : IIndexPlugin, IIsrcLookup, IRecordingAlbu
             : FreeTracksAsync(text, query.Limit, cancellationToken)
             : null;
         return new IndexSearchResults(
-            artists is null ? [] : (await artists).Results.Select(r => MapArtist(r.Item)).ToList(),
+            artists is null ? [] : (await artists).Results.Select(r => MapArtist(r.Item) with { Score = Scored(r.Score) }).ToList(),
             albums is null ? [] : await albums,
             tracks is null ? [] : await tracks);
     }
 
     private async Task<IReadOnlyList<IndexAlbum>> FreeAlbumsAsync(string text, int limit, CancellationToken ct) =>
-        (await _query.FindReleaseGroupsAsync(text, limit, simple: true, cancellationToken: ct)).Results.Select(r => MapAlbum(r.Item, null)).ToList();
+        (await _query.FindReleaseGroupsAsync(text, limit, simple: true, cancellationToken: ct)).Results.Select(r => MapAlbum(r.Item, null) with { Score = Scored(r.Score) }).ToList();
 
     private async Task<IReadOnlyList<IndexTrack>> FreeTracksAsync(string text, int limit, CancellationToken ct) =>
-        (await _query.FindRecordingsAsync(text, limit, simple: true, cancellationToken: ct)).Results.Select(r => MapTrack(r.Item) with { Album = BestKnownAlbum(r.Item) }).ToList();
+        (await _query.FindRecordingsAsync(text, limit, simple: true, cancellationToken: ct)).Results.Select(r => Found(r.Item, r.Score)).ToList();
 
     // An album by its title and artist; the free text if that finds nothing.
     private async Task<IReadOnlyList<IndexAlbum>> FieldedAlbumsAsync(IndexSearchFields fields, int limit, string text, CancellationToken ct)
     {
         var found = (await _query.FindReleaseGroupsAsync(Fielded(("releasegroup", fields.Title), ("artist", fields.Artist)), limit, cancellationToken: ct))
-            .Results.Select(r => MapAlbum(r.Item, null)).ToList();
+            .Results.Select(r => MapAlbum(r.Item, null) with { Score = Scored(r.Score) }).ToList();
         return found.Count > 0 ? found : await FreeAlbumsAsync(text, limit, ct);
     }
 
@@ -94,10 +94,9 @@ public sealed class MusicBrainzIndex : IIndexPlugin, IIsrcLookup, IRecordingAlbu
         var required = Fielded(("recording", fields.Title), ("artist", fields.Artist));
         var lucene = fields.Album is { Length: > 0 } album ? $"({required}) OR ({required} AND release:{Phrase(album)})" : required;
         var found = (await _query.FindRecordingsAsync(lucene, Math.Max(limit, 25), cancellationToken: ct)).Results
-            .Select(r => r.Item)
-            .OrderBy(r => string.IsNullOrEmpty(r.Disambiguation) && r.Video != true && r.Length is not null ? 0 : 1)
-            .ThenByDescending(r => r.Releases?.Count ?? 0)
-            .Select(r => MapTrack(r) with { Album = BestKnownAlbum(r) })
+            .OrderBy(r => string.IsNullOrEmpty(r.Item.Disambiguation) && r.Item.Video != true && r.Item.Length is not null ? 0 : 1)
+            .ThenByDescending(r => r.Item.Releases?.Count ?? 0)
+            .Select(r => Found(r.Item, r.Score))
             .ToList();
         return found.Count > 0 ? found : await FreeTracksAsync(text, limit, ct);
     }
@@ -263,6 +262,20 @@ public sealed class MusicBrainzIndex : IIndexPlugin, IIsrcLookup, IRecordingAlbu
         System.Text.RegularExpressions.Regex.Replace(text, @"([+\-!(){}\[\]^""~*?:\\/]|&&|\|\|)", @"\$1");
 
     private static ProviderId Mbid(Guid id) => new(Providers.MusicBrainz, id.ToString());
+
+    // MusicBrainz scores each hit from 0 to 100.
+    private static double Scored(int score) => Math.Clamp(score / 100.0, 0, 1);
+
+    /// <summary>
+    /// A recording found by a search, with the album it's best known from, its score, and how popular it is as far as
+    /// MusicBrainz can tell: the more releases it's on, the more people know it (#300).
+    /// </summary>
+    private static IndexTrack Found(IRecording recording, int score) => MapTrack(recording) with
+    {
+        Album = BestKnownAlbum(recording),
+        Score = Scored(score),
+        Popularity = recording.Releases is { Count: > 0 } releases ? Math.Min(1, Math.Log(releases.Count + 1) / Math.Log(51)) : null,
+    };
 
     private static IndexArtist MapArtist(IArtist artist) => new(
         Mbid(artist.Id),

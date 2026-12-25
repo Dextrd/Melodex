@@ -78,11 +78,7 @@ else
     <Carousel>
         @foreach (var artist in _artists)
         {
-            <a class="tile arrives" href="@(artist.Id is { } id ? $"artists/{id}" : $"search?q={Uri.EscapeDataString(artist.Name)}")" title="@artist.Name">
-                <Cover Url="@artist.ImageUrl" Artist="true" Width="160" />
-                <div class="tile-name">@artist.Name</div>
-                @if (artist.Disambiguation is not null) { <div class="muted small tile-sub">@artist.Disambiguation</div> }
-            </a>
+            <ArtistTile Id="artist.Id" Name="@artist.Name" Disambiguation="@artist.Disambiguation" ImageUrl="@artist.ImageUrl" InLibrary="artist.InLibrary" Title="@artist.Name" />
         }
     </Carousel>
 }
@@ -101,7 +97,7 @@ else
     <Carousel>
         @foreach (var similar in _albums)
         {
-            @AlbumTile(similar.Album)
+            <AlbumTile Album="similar.Album" Title="@($"{similar.Album.Title} · {similar.Album.ArtistCredit}")" />
         }
     </Carousel>
 }
@@ -118,7 +114,7 @@ else
         <Carousel>
             @foreach (var album in _yours)
             {
-                @AlbumTile(album)
+                <AlbumTile Album="album" Title="@($"{album.Title} · {album.ArtistCredit}")" />
             }
         </Carousel>
     }
@@ -197,11 +193,4 @@ else
         1 => mix.Artists[0],
         _ => $"{string.Join(", ", mix.Artists)} and more",
     };
-
-    private static RenderFragment AlbumTile(AlbumSummary album) =>
-        @<a class="tile arrives" href="@Format.AlbumHref(album)" title="@album.Title · @album.ArtistCredit">
-            <Cover Url="@album.CoverUrl" Width="160" />
-            <div class="tile-name">@album.Title</div>
-            <div class="muted small tile-sub">@album.ArtistCredit@(Format.Year(album.FirstReleaseDate) is { Length: > 0 } year ? $" · {year}" : "")</div>
-        </a>;
 }

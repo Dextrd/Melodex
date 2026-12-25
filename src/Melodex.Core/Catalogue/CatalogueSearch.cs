@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Microsoft.EntityFrameworkCore;
 using Melodex.Client;
+using Melodex.Contracts.Catalogue;
 using Melodex.Contracts.Plugins.Index;
 using Melodex.Core.Data;
 using Melodex.Core.Library;
@@ -77,27 +78,66 @@ public sealed class CatalogueSearch(MelodexDbContext db, CatalogueService servic
     }
 
     /// <summary>
-    /// The core catalogue's answers, then up to half as many again from the catalogues after it, leaving out what the
-    /// core catalogue already found: the same name, or the same title by the same artist.
+    /// The catalogues' answers in the order people most likely mean them (#300): the core catalogue's, then up to half as
+    /// many again from the catalogues after it, leaving out what the core catalogue already found (the same name, or the
+    /// same title by the same artist) but taking how popular it is from them. Then best match first, and among matches
+    /// about as good, the most popular. Of several recordings of one song, the one on the artist's own album is shown.
     /// </summary>
     public static IndexSearchResults Merge(IReadOnlyList<IndexSearchResults> answers)
     {
-        if (answers.Count == 1)
-            return answers[0];
         static string Artist(string name) => TextMatch.NormaliseArtist(name);
         static string Titled(string title, string credit) => $"{TextMatch.NormaliseTitle(title)}|{TextMatch.NormaliseArtist(credit)}";
-        List<T> Combine<T>(Func<IndexSearchResults, IReadOnlyList<T>> kind, Func<T, string> key)
-        {
-            var list = kind(answers[0]).ToList();
-            var seen = list.Select(key).ToHashSet();
-            foreach (var answer in answers.Skip(1))
-                list.AddRange(kind(answer).Where(x => seen.Add(key(x))).Take(Limit / 2));
-            return list;
-        }
         return new IndexSearchResults(
-            Combine(r => r.Artists, a => Artist(a.Name)),
-            Combine(r => r.Albums, a => Titled(a.Title, a.ArtistCredit)),
-            Combine(r => r.Tracks, t => Titled(t.Title, t.ArtistCredit)));
+            Rank(answers, r => r.Artists, a => Artist(a.Name), a => a.Score, a => a.Popularity, (a, popularity) => a with { Popularity = popularity }),
+            Rank(answers, r => r.Albums, a => Titled(a.Title, a.ArtistCredit), a => a.Score, a => a.Popularity, (a, popularity) => a with { Popularity = popularity }),
+            Rank(answers, r => r.Tracks, t => Titled(t.Title, t.ArtistCredit), t => t.Score, t => t.Popularity, (t, popularity) => t with { Popularity = popularity },
+                OwnAlbumFirst));
+    }
+
+    // Of a song's recordings, the one from a plain album, then a single or EP, before compilations, live albums and the like.
+    private static int OwnAlbumFirst(IndexTrack track) => track.Album switch
+    {
+        null => 2,
+        { SecondaryTypes.Count: > 0 } => 3,
+        { Type: AlbumType.Album } => 0,
+        _ => 1,
+    };
+
+    private sealed record Ranked<T>(T Item, double Score, double Popularity, int Catalogue, int Position);
+
+    private static List<T> Rank<T>(IReadOnlyList<IndexSearchResults> answers, Func<IndexSearchResults, IReadOnlyList<T>> kind, Func<T, string> key,
+        Func<T, double?> score, Func<T, double?> popularity, Func<T, double?, T> withPopularity, Func<T, int>? version = null)
+    {
+        // A catalogue that doesn't score its hits still lists them best first: they're taken as scored by that order,
+        // a little below a hit that was scored as a full match.
+        static double ByPosition(int position, int count) => 0.9 - 0.4 * position / Math.Max(1, count);
+        var hits = answers.SelectMany((answer, catalogue) =>
+        {
+            var list = kind(answer);
+            return list.Select((item, position) => new Ranked<T>(item, score(item) ?? ByPosition(position, list.Count), popularity(item) ?? 0, catalogue, position));
+        }).ToList();
+        var known = hits.GroupBy(h => key(h.Item)).ToDictionary(g => g.Key, g => g.Max(h => h.Popularity));
+
+        // The core catalogue's own, then the others' that it didn't find.
+        var core = hits.Where(h => h.Catalogue == 0).ToList();
+        var seen = core.Select(h => key(h.Item)).ToHashSet();
+        var others = hits.Where(h => h.Catalogue > 0).GroupBy(h => h.Catalogue)
+            .SelectMany(g => g.Where(h => seen.Add(key(h.Item))).Take(Limit / 2));
+        var all = core.Concat(others).ToList();
+
+        // A song's recordings come down to one, its likeliest version. Artists and albums of the same name from one
+        // catalogue are different ones, and all stay.
+        var chosen = all.GroupBy(h => version is null ? $"{h.Catalogue}:{h.Position}" : key(h.Item))
+            .Select(g => g.OrderBy(h => version?.Invoke(h.Item) ?? 0).ThenBy(h => h.Catalogue).ThenByDescending(h => h.Score).ThenBy(h => h.Position).First()
+                with { Score = g.Max(h => h.Score) })
+            .ToList();
+        return chosen
+            // Matches about as good as each other (a tenth apart) are put in order of popularity.
+            .OrderByDescending(h => Math.Round(h.Score * 10))
+            .ThenByDescending(h => known[key(h.Item)])
+            .ThenBy(h => h.Catalogue).ThenBy(h => h.Position)
+            .Select(h => known[key(h.Item)] > 0 && popularity(h.Item) is null ? withPopularity(h.Item, known[key(h.Item)]) : h.Item)
+            .ToList();
     }
 
     /// <summary>Matches in the catalogue Melodex already holds: artists, albums and tracks it has seen before.</summary>

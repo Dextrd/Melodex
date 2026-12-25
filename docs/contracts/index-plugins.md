@@ -1,4 +1,4 @@
-# Index plugins (contract v1.1)
+# Index plugins (contract v1.2)
 
 Index plugins answer **what exists**: artists, their albums, each album's editions and track listings. They fill
 the catalogue side of the comparison that produces the missing view. Code: `Melodex.Contracts.Plugins.Index`.
@@ -29,7 +29,7 @@ hide live albums, compilations, remixes, demos and soundtracks from the missing 
 
 | Method | Returns | Notes |
 | --- | --- | --- |
-| `SearchAsync(query)` | Artists, albums and tracks, each ordered by relevance | `query.Kinds` narrows the kinds; empty means all. Respect `query.Limit` per kind. |
+| `SearchAsync(query)` | Artists, albums and tracks, each ordered by relevance | `query.Kinds` narrows the kinds; empty means all. Respect `query.Limit` per kind. Set each hit's `Score` (how well it matches, 0 to 1) and `Popularity` (0 to 1) when the source gives them (1.2): the core orders results by match, then popularity. |
 | `GetArtistAsync(artistId)` | One artist, or `null` | |
 | `GetArtistAlbumsAsync(artistId)` | Every album of the artist, of every type | Don't filter; the core applies the user's filters. |
 | `GetAlbumAsync(albumId)` | The album with all editions, media and track listings, or `null` | This is what ownership is computed against. Set `HasOfficialRelease` on the album if the source knows release statuses, so bootleg-only albums can be hidden. Keep it to as few upstream requests as the source allows: the core calls it for every album the missing view shows. |

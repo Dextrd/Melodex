@@ -1,0 +1,37 @@
+@*
+    An album as a tile, in a row that scrolls sideways or a grid of them, with its menu: from ⋯ as it's pointed at, or by
+    right-clicking it or pressing and holding it. The menu has what a list's buttons would. What goes under its artist and
+    year, such as its status, is the tile's own.
+*@
+@{ var missing = Album.Status == AlbumStatus.Missing; }
+<div class="tile-wrap arrives">
+    <a class="tile" href="@Format.AlbumHref(Album)" title="@(Title ?? Album.Title)">
+        <Cover Url="@Album.CoverUrl" Width="160" />
+        <div class="tile-name">@Album.Title</div>
+        <div class="muted small tile-sub">@Album.ArtistCredit@(Format.Year(Album.FirstReleaseDate) is { Length: > 0 } year ? $" · {year}" : "")</div>
+        @ChildContent
+    </a>
+    @if (Album.Local)
+    {
+        <ItemMenu What="album" Class="tile-menu" AlbumId="Album.Id" AlbumStatus="Album.Status" Name="@Album.Title" NoRadio="true" />
+    }
+    else
+    {
+        <ItemMenu What="album" Class="tile-menu" AlbumId="Album.Id" AlbumStatus="Album.Status" Name="@Album.Title"
+                  Wish="@(missing || Album.Status == AlbumStatus.Partial ? (RequestKind.Album, Album.Id) : null)"
+                  Upgrade="@(Album.Status is AlbumStatus.Complete or AlbumStatus.Partial ? new FormatScope(FormatScopeKind.Album, Album.Id) : null)"
+                  ArtistHref="@($"artists/{Album.ArtistId}")"
+                  Get="@(Album.Status is AlbumStatus.Missing or AlbumStatus.Partial ? (RequestKind.Album, Album.Id) : null)"
+                  GetLabel="@(missing ? "Get it into your library" : "Get the tracks you're missing")" />
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public AlbumSummary Album { get; set; } = default!;
+
+    /// <summary>What pointing at it says, if not its title.</summary>
+    [Parameter] public string? Title { get; set; }
+
+    /// <summary>Under its artist and year: its status, say.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}
