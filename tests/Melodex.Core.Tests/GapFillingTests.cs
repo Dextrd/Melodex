@@ -84,6 +84,40 @@ public class SearchMergeTests
 
         Assert.Equal(["a", "2"], merged.Albums.Select(a => a.Id.Value));
     }
+
+    private static IndexArtist Artist(string provider, string id, string name, double? score = null, double? popularity = null) =>
+        new(new ProviderId(provider, id), name, Score: score, Popularity: popularity);
+
+    private static IndexTrack Track(string id, string title, IndexAlbum? album, double score) =>
+        new(new ProviderId("musicbrainz", id), title, new ArtistRef(new ProviderId("musicbrainz", "x"), "Crush 40"), "Crush 40", null, [],
+            Album: album, Score: score);
+
+    [Fact]
+    public void Matches_about_as_good_are_put_in_order_of_popularity_taken_from_any_catalogue()
+    {
+        // Two full matches and a poorer one. Only Deezer knows how popular each is.
+        var core = new IndexSearchResults([Artist("musicbrainz", "a", "Free", 1.0), Artist("musicbrainz", "b", "Freed", 0.97),
+            Artist("musicbrainz", "c", "Free Spirit", 0.6)], [], []);
+        var other = new IndexSearchResults([Artist("deezer", "1", "Freed", popularity: 0.9), Artist("deezer", "2", "Free", popularity: 0.1)], [], []);
+
+        var merged = CatalogueSearch.Merge([core, other]);
+
+        // The more popular of the two full matches first; a poorer match stays below both, however popular.
+        Assert.Equal(["b", "a", "c"], merged.Artists.Select(a => a.Id.Value));
+        Assert.Equal(0.9, merged.Artists[0].Popularity);
+    }
+
+    [Fact]
+    public void Of_a_songs_recordings_the_one_on_the_artists_own_album_is_shown()
+    {
+        var best = Album("musicbrainz", "best", "The Best Of", "Crush 40") with { SecondaryTypes = [AlbumSecondaryType.Compilation] };
+        var own = Album("musicbrainz", "own", "Thrill of the Feel", "Crush 40");
+        var core = new IndexSearchResults([], [], [Track("1", "Free", best, 1.0), Track("2", "Free", own, 0.95), Track("3", "Free Spirit", own, 0.5)]);
+
+        var merged = CatalogueSearch.Merge([core]);
+
+        Assert.Equal(["2", "3"], merged.Tracks.Select(t => t.Id.Value));
+    }
 }
 
 /// <summary>

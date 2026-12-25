@@ -14,6 +14,10 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
   it. Tiles in a row that scrolls sideways, on For you and the similar artists and albums too, open their menu when
   right-clicked or pressed and held, as other tiles do. On a phone, the box and the sort buttons share a line, with the
   kinds below. Recent artists are a row too, and recent searches take two lines at most.
+- Search results in the order you most likely mean them (#300): best match first, and among matches about as good, the
+  most popular, from MusicBrainz's scores and how many releases a song is on, and Deezer's fans and play ranks. Of a
+  song's several recordings, the one on the artist's own album is shown rather than a compilation's. Index plugins
+  can now give each hit a `Score` and `Popularity` (contract 1.2).
 - Keep or star the song playing, from either player (#266, #323). A Listen now song has a small green glyph beside its
   title in the bar, which turns into Keep (add it to your library) as you point at the bar; the full-screen player
   has Keep opposite the title. A song you have gets a star there instead. The "Not in library · Add to library" text
