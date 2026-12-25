@@ -21,8 +21,8 @@ arrow at the end of the box, to search the catalogue: the page says it's searchi
 shows them all at once, best first. If the catalogue takes more than a few seconds, what Melodex holds shows
 meanwhile, and the catalogue's answers are added below it as they come.
 
-On **All**, artists and albums are each a row that scrolls sideways; **Show all** in the corner opens the row out into
-all of them, as tiles the same size, and **Show less** folds it back. Click a section's title to shut it, or open it again; the page remembers.
+On **All**, artists and albums are each a row that scrolls sideways; **Show all** in the corner, when there's more than
+fits, opens the row out into all of them, and **Show less** folds it back. Click a section's title to shut it, or open it again; the page remembers.
 **Artists**, **Albums** and **Tracks** show all of their kind, artists and albums as tiles. With nothing typed, the page shows the artists you
 opened lately, in a row of their own, and up to two lines of your recent searches, newest first.
 

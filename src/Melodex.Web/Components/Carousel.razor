@@ -1,9 +1,11 @@
 @using Microsoft.JSInterop
 @inject IJSRuntime Js
+@implements IDisposable
 
 @*
     One row of tiles that scrolls sideways, the full width of the page (carousel.js). On a computer, a round arrow floats
-    over each end while there's more that way, and that end fades out; on a touch screen it's swiped.
+    over each end while there's more that way, and that end fades out; on a touch screen it's swiped. OnOverflow hears
+    whether there's more than fits, as that changes.
 *@
 <div class="carousel @Class" @ref="_box">
     <IconButton Icon="back" Class="small carousel-back" Title="Back" />
@@ -16,16 +18,27 @@
 
     [Parameter] public string? Class { get; set; }
 
+    /// <summary>Whether there's more than fits in the row: when first drawn, and whenever that changes.</summary>
+    [Parameter] public EventCallback<bool> OnOverflow { get; set; }
+
     private ElementReference _box;
+    private DotNetObjectReference<Carousel>? _self;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (OnOverflow.HasDelegate)
+            _self ??= DotNetObjectReference.Create(this);
         try
         {
-            await Js.InvokeVoidAsync("melodexCarousel.update", _box);
+            await Js.InvokeVoidAsync("melodexCarousel.update", _box, _self);
         }
         catch (JSDisconnectedException)
         {
         }
     }
+
+    [JSInvokable]
+    public Task Overflowed(bool more) => OnOverflow.InvokeAsync(more);
+
+    public void Dispose() => _self?.Dispose();
 }
