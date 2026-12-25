@@ -105,14 +105,15 @@ public sealed class RequestFixture : IAsyncLifetime
     /// <summary>
     /// A missing album no other test asks for: not named, with <paramref name="songs"/> or more still missing now,
     /// whatever tests before this one fetched (a single can have an album's song), and none of those in common with an
-    /// album taken before. Tests use only its missing songs.
+    /// album taken before. Tests use only its missing songs. <paramref name="fromEnd"/> takes from the other end of the
+    /// list, for new tests to leave the albums older tests take, and their recorded answers, as they were.
     /// </summary>
-    public async Task<AlbumSummary> TakeMissingAlbumAsync(int songs = 3)
+    public async Task<AlbumSummary> TakeMissingAlbumAsync(int songs = 3, bool fromEnd = false)
     {
         await _taking.WaitAsync();
         try
         {
-            foreach (var album in MissingAlbums.Where(a => !Named.Contains(a.Title) && a.TotalTracks >= songs && !_takenAlbums.Contains(a.Id)))
+            foreach (var album in (fromEnd ? MissingAlbums.Reverse() : MissingAlbums).Where(a => !Named.Contains(a.Title) && a.TotalTracks >= songs && !_takenAlbums.Contains(a.Id)))
             {
                 _takenAlbums.Add(album.Id);
                 var missing = (await Api.GetAlbumAsync(album.Id))!.Tracks.Where(t => t.Status == TrackStatus.Missing).Select(t => t.TrackId).ToList();
@@ -452,9 +453,10 @@ public sealed class RequestTests(RequestFixture fixture, ITestOutputHelper outpu
         Assert.Contains("Said to be FLAC, but it's PCM", done.Jobs![0].Log);
     }
 
-    // A missing song of an album no other test takes.
+    // A missing song of an album no other test takes, from the end of the list, so the tests before these take the
+    // albums they always did.
     private async Task<Guid> FreshTrackAsync() =>
-        (await Api.GetAlbumAsync((await fixture.TakeMissingAlbumAsync(1)).Id))!.Tracks.First(t => t.Status == TrackStatus.Missing).TrackId;
+        (await Api.GetAlbumAsync((await fixture.TakeMissingAlbumAsync(1, fromEnd: true)).Id))!.Tracks.First(t => t.Status == TrackStatus.Missing).TrackId;
 
     [TestLibraryFact]
     public async Task Listen_now_asks_the_next_source_only_when_the_ones_before_found_nothing()
