@@ -6,6 +6,11 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ### Added
 
+- The player bar's lyrics button opens the lyrics in a pop-up above the bar, as the queue's button does, instead of the
+  full-screen player (#305). They follow along there too, and the button in its corner opens them full screen. While
+  a Listen now song is still on its way, the button waits and the pop-up closes, and the full-screen player says it's
+  waiting. Lyrics now show as soon as a song has them, in either player: a Listen now song's found after it's ready,
+  or kept into the library meanwhile, appear without stopping the player.
 - A neutral Search page (#302). Its Owned/All/Missing toggle goes, as finding what's missing is Browse's job; results
   still say what you have. Typing shows what Melodex holds; Enter or the new button at the end of the box searches the
   catalogue, and the page waits for its answers and shows them once, instead of redrawing under you; while it waits, the
