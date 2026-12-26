@@ -30,6 +30,7 @@ public sealed class LibraryFormatter(MelodexDbContext db, IImportWorker worker, 
         var source = await db.PluginInstances.Where(p => p.Type == PluginType.Index && p.Enabled).OrderBy(p => p.Priority)
             .Select(p => p.Name).FirstOrDefaultAsync(ct) ?? "the catalogue";
         var health = await worker.CheckHealthAsync(ct);
+        var (moving, staying) = await FormatTask.ExcludedAsync(db, scope, ct);
         return new FormatPlan(
             title,
             await files.CountAsync(ct),
@@ -49,7 +50,9 @@ public sealed class LibraryFormatter(MelodexDbContext db, IImportWorker worker, 
                 new FormatSource(FormatSources.Catalogue, $"{source}, where a file has none"),
                 new FormatSource(FormatSources.Replace, $"{source}, over the file's own"),
                 new FormatSource(FormatSources.Keep, "Keep the file's own"),
-            ]);
+            ],
+            moving.Count,
+            staying);
     }
 
     // The folders a format of the whole library that moves files will remove, besides those its moves leave with no music.
@@ -137,15 +140,49 @@ public sealed class FormatTask(
     /// <summary>Files a format rewrites: only matched ones, as only those have catalogue metadata to write.</summary>
     public static IQueryable<LibraryFile> Formattable(IQueryable<LibraryFile> files) => files.Where(f => f.TrackId != null && f.ExcludedAt == null);
 
+    /// <summary>
+    /// Excluded files a format of the scope moves, when it moves files (#15): by their own tags, which it doesn't rewrite,
+    /// as no catalogue has any for them. For the whole library, every one; for an artist, those the library shows under
+    /// them, by name. One whose tags don't name a title, an artist and an album stays where it is, and is counted.
+    /// Hidden files are left alone, and deferred ones wait until they're matched.
+    /// </summary>
+    public static async Task<(List<LibraryFile> Moving, int Staying)> ExcludedAsync(MelodexDbContext db, FormatScope scope, CancellationToken ct)
+    {
+        string? artist = null;
+        if (scope.Kind == FormatScopeKind.Artist)
+            artist = await db.Artists.Where(a => a.Id == scope.Id).Select(a => a.Name).FirstOrDefaultAsync(ct);
+        if (scope.Kind is not (FormatScopeKind.Library or FormatScopeKind.Artist) || scope.Kind == FormatScopeKind.Artist && artist is null)
+            return ([], 0);
+        var moving = new List<LibraryFile>();
+        var staying = 0;
+        foreach (var file in await db.LibraryFiles.Where(f => f.ExcludedAt != null && f.HiddenAt == null).OrderBy(f => f.Path).ToListAsync(ct))
+        {
+            var tags = FileTags.Parse(file.TagsJson);
+            if (artist is not null && !string.Equals(AlbumArtistOf(tags)?.Trim(), artist.Trim(), StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (SetAsides.Usable(tags) && !string.IsNullOrWhiteSpace(tags.Album))
+                moving.Add(file);
+            else
+                staying++;
+        }
+        return (moving, staying);
+    }
+
+    // Whom the library shows a file of its own under, as LocalMusic does.
+    private static string? AlbumArtistOf(FileTags tags) => tags.AlbumArtist ?? tags.Artist;
+
     public async Task RunAsync(BackgroundTask task, IProgress<string> progress, CancellationToken ct)
     {
         var job = JsonSerializer.Deserialize<Job>(task.PayloadJson!, MelodexJson.Options)!;
         var formattable = Formattable(Files(db, job.Scope));
-        var total = await formattable.CountAsync(ct);
+        // Moving, excluded files go too, by their own tags.
+        var excluded = job.Options.Move ? (await ExcludedAsync(db, job.Scope, ct)).Moving : [];
+        var total = await formattable.CountAsync(ct) + excluded.Count;
         // Done before a pause: formatted since this format was asked for.
         var todo = await formattable.Where(f => f.FormattedAt == null || f.FormattedAt < task.CreatedAt)
             .OrderBy(f => f.EditionId).ThenBy(f => f.Path).Select(f => new { f.Id, f.EditionId, f.Path, AlbumId = f.Edition != null ? f.Edition.AlbumId : (Guid?)null }).ToListAsync(ct);
-        var done = total - todo.Count;
+        var ownTodo = excluded.Where(f => f.FormattedAt == null || f.FormattedAt < task.CreatedAt).ToList();
+        var done = total - todo.Count - ownTodo.Count;
         var template = job.Options.Move ? (await settings.GetFetchAsync(ct)).PathTemplate : null;
         var root = Path.GetFullPath(options.Value.LibraryPath);
         var touched = new List<string>();
@@ -159,24 +196,34 @@ public sealed class FormatTask(
         var rows = feed.Start(task);
         // Each with its album's cover, and a link to the album.
         var covers = todo.ToDictionary(f => f.Id, f => f.AlbumId is { } album ? (Cover: LibraryView.CoverUrl(album, f.EditionId), Href: $"albums/{album}") : (null, null));
+        // An excluded file's, its own picture and the album of its own the library shows it on.
+        foreach (var file in ownTodo)
+        {
+            var tags = FileTags.Parse(file.TagsJson);
+            covers[file.Id] = (LocalMusic.CoverUrl(file.Id), $"local/albums/{LocalMusic.AlbumId(AlbumArtistOf(tags)!, tags.Album!)}");
+        }
         void Show(Guid id, string key, TaskRowState state, string title, string? subtitle, string? detail = null) =>
             rows.Put(key, state, title, subtitle, detail, covers.GetValueOrDefault(id).Href, covers.GetValueOrDefault(id).Cover);
         foreach (var file in todo)
             Show(file.Id, file.Path, TaskRowState.Waiting, Path.GetFileName(file.Path), Path.GetDirectoryName(file.Path));
+        foreach (var file in ownTodo)
+            Show(file.Id, file.Path, TaskRowState.Waiting, Path.GetFileName(file.Path), Path.GetDirectoryName(file.Path));
 
-        foreach (var batch in todo.GroupBy(f => f.EditionId).SelectMany(g => g.Chunk(BatchSize)))
+        var batches = todo.GroupBy(f => f.EditionId).SelectMany(g => g.Chunk(BatchSize)).Select(b => (Ids: b.Select(f => f.Id).ToList(), b[0].EditionId, Own: false))
+            .Concat(ownTodo.Chunk(BatchSize).Select(b => (Ids: b.Select(f => f.Id).ToList(), EditionId: (Guid?)null, Own: true)));
+        foreach (var (ids, editionId, own) in batches)
         {
             ct.ThrowIfCancellationRequested();
             db.ChangeTracker.Clear();
-            var ids = batch.Select(f => f.Id).ToList();
             var files = await db.LibraryFiles.Where(f => ids.Contains(f.Id)).ToListAsync(ct);
-            var tags = await CatalogueTags.ForAsync(db, files, job.Options, ct);
+            // An excluded file keeps its tags and cover, and only moves.
+            var tags = own ? [] : await CatalogueTags.ForAsync(db, files, job.Options, ct);
             var images = new Dictionary<string, FormatArtwork>();
-            if (batch[0].EditionId is { } edition && await ArtworkAsync(job.Options.Artwork, edition, ct) is { } cover)
+            if (!own && editionId is { } edition && await ArtworkAsync(job.Options.Artwork, edition, ct) is { } cover)
                 images["cover"] = new FormatArtwork(Convert.ToBase64String(cover));
             var request = new FormatRequest(
                 files.Select(f => new FormatFile(f.Path, tags.GetValueOrDefault(f.Id) ?? new Dictionary<string, string>(),
-                    images.Count > 0 ? "cover" : null, job.Options.Artwork == FormatSources.Remove)).ToList(),
+                    images.Count > 0 ? "cover" : null, !own && job.Options.Artwork == FormatSources.Remove)).ToList(),
                 images,
                 template);
 
@@ -191,7 +238,8 @@ public sealed class FormatTask(
             {
                 if (files.FirstOrDefault(f => f.Path == formatted.Path) is not { } file)
                     continue;
-                var wrote = images.Count > 0 ? "Tags and cover written" : job.Options.Artwork == FormatSources.Remove ? "Tags written, cover removed" : "Tags written";
+                var wrote = own ? file.Path == formatted.NewPath ? "Already where its own tags say" : "Moved by its own tags"
+                    : images.Count > 0 ? "Tags and cover written" : job.Options.Artwork == FormatSources.Remove ? "Tags written, cover removed" : "Tags written";
                 if (formatted.NewPath is null)
                 {
                     Show(file.Id, file.Path, TaskRowState.Failed, Path.GetFileName(file.Path), Path.GetDirectoryName(file.Path), formatted.Error ?? "It couldn't be written");
@@ -211,7 +259,7 @@ public sealed class FormatTask(
             }
             // Saved even if it's cancelled now: the files have been written.
             await db.SaveChangesAsync(CancellationToken.None);
-            done += batch.Length;
+            done += ids.Count;
             progress.Report(Progress(done, total));
             touched.AddRange(untold);
             if (DateTime.UtcNow - told >= TellEvery)

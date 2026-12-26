@@ -570,6 +570,10 @@ else
                             </td>
                             <td class="num actions">
                                 <IconButton Icon="search" Class="small" Title="Search for what it is" OnClick="() => Nav.NavigateTo(SearchLink(item))" />
+                                @if (MayEditTags(list))
+                                {
+                                    <IconButton Icon="rename" Class="small" Title="Edit its tags, which the library shows it by and a format moves it by" OnClick="() => _editingTags = item" />
+                                }
                                 @foreach (var (aside, verb, icon) in Asides.Where(a => a.As != AsideOf(list)))
                                 {
                                     <IconButton Icon="@icon" Class="small" Title="@($"{verb} instead. {AsideHint(aside)}")" Disabled="_busy" OnClick="() => SetAsideAsync(item, aside)" />
@@ -583,6 +587,10 @@ else
                                         <hr />
                                     }
                                     <MenuItem Icon="search" OnClick="() => Nav.NavigateTo(SearchLink(item))">Match it: search for what it is</MenuItem>
+                                    @if (MayEditTags(list))
+                                    {
+                                        <MenuItem Icon="rename" OnClick="() => _editingTags = item">Edit its tags</MenuItem>
+                                    }
                                     @foreach (var (aside, verb, icon) in Asides.Where(a => a.As != AsideOf(list)))
                                     {
                                         <MenuItem Icon="@icon" Disabled="_busy" Title="@AsideHint(aside)" OnClick="() => SetAsideAsync(item, aside)">@($"{verb} instead")</MenuItem>
@@ -600,8 +608,25 @@ else
     }
 }
 
+@if (_editingTags is { } editing)
+{
+    <FileTagsDialog FileId="editing.FileId" Path="@editing.Path" OnClose="() => _editingTags = null" OnSaved="TagsSavedAsync" />
+}
+
 @code {
     private IReadOnlyList<ReviewItem>? _items;
+
+    // The excluded file whose tags are being edited (#15).
+    private ReviewItem? _editingTags;
+
+    // An excluded file's own tags can be written to it, by those who may write the music folder.
+    private bool MayEditTags(ReviewList list) => (list is ReviewList.Excluded or ReviewList.Incomplete) && Auth.May(UserPermissions.Format);
+
+    private async Task TagsSavedAsync()
+    {
+        _editingTags = null;
+        await LoadAsync();
+    }
     private IReadOnlyList<HeldFileInfo>? _held;
 
     // matching, seems-lossy, couldnt-fetch or upgraded, from the address; imported songs were once a tab of their own.

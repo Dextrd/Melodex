@@ -1338,6 +1338,11 @@ a.plain:hover { color: var(--accent); }
 /* Formatting: where each part of a file's metadata comes from. */
 .notice.warning { border-color: var(--partial); background: var(--partial-bg); color: var(--text); margin: .25rem 0 .75rem; }
 .notice.passed { border-color: var(--owned); background: var(--owned-bg); color: var(--text); margin: .25rem 0 .75rem; }
+/* An excluded file's tags, edited (#15). */
+.tags-grid { display: grid; gap: 0 .75rem; }
+.tags-grid .field input { max-width: none; }
+.tags-numbers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; }
+.tags-numbers .field input { width: 100%; box-sizing: border-box; }
 .format-choices { display: grid; gap: .5rem; margin: .75rem 0; }
 .format-choices label { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 13rem); gap: .75rem; align-items: center; }
 .format-choices label > span { display: flex; flex-direction: column; }
