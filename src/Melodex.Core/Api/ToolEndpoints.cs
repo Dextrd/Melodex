@@ -113,7 +113,7 @@ public static class ToolEndpoints
                         await service.ApplyAsync(user, Caller.Of(http).Requester, Caller.Of(http).May(Scopes.Listen), id, body, ct) is { } applied ? Results.Ok(applied) : Results.NotFound())
                     : NoOwner())
             .WithName("ApplyImport")
-            .WithSummary("Apply an import: make a playlist of its songs or add them to one, request what you don't own, and send what wasn't found to Review.")
+            .WithSummary("Apply an import: make a playlist of its songs or add them to one, request what you don't own, and send what wasn't found to Review. sameName says what a new playlist does when you have one with its name: by default the import is left unapplied (skipped).")
             .Produces<ImportApplied>().Produces(StatusCodes.Status404NotFound).ProducesValidationProblem().ProducesProblem(StatusCodes.Status409Conflict);
 
         imports.MapDelete("/{id:guid}", async (Guid id, HttpContext http, ImportService service, CancellationToken ct) =>

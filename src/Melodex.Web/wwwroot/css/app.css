@@ -2250,6 +2250,8 @@ button.card.tool-card { font: inherit; text-align: left; width: 100%; cursor: po
 .import-apply label.check { display: flex; align-items: flex-start; gap: .45rem; cursor: pointer; }
 .import-apply label.check input { margin-top: .25rem; }
 .import-apply .indent { margin: -.3rem 0 0 1.6rem; }
+.import-apply .same-name { display: flex; flex-direction: column; gap: .3rem; }
+.import-apply .same-name select { max-width: 24rem; }
 label.check { cursor: pointer; }
 /* A greyed row in a table of slots (one you can't play, or one played already in the queue, #392) greys what's in its cells, not the cells, so the slots behind don't show through. */
 table.slots > tbody > tr:is(.dim, .played) > td { opacity: 1; color: color-mix(in srgb, var(--text) 60%, transparent); }

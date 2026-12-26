@@ -121,12 +121,26 @@ public sealed class PlaylistService(MelodexDbContext db, SettingsService setting
         return added;
     }
 
+    /// <summary>How an import's songs go into a playlist that's there already.</summary>
+    public enum ImportInto
+    {
+        /// <summary>All of them, after what's there (or before, for one that adds to the top).</summary>
+        Add,
+
+        /// <summary>In place of what's there.</summary>
+        Replace,
+
+        /// <summary>Only those it doesn't hold, as <see cref="Add"/> puts them.</summary>
+        AddNew,
+    }
+
     /// <summary>
     /// Puts an import's songs in a playlist, a new one or one of the user's, in order. A song not in the library yet holds
-    /// its place until it arrives. Null if the playlist isn't the user's. Returns the entry each song became.
+    /// its place until it arrives. Null if the playlist isn't the user's. Returns the entry each song became: for one the
+    /// playlist held already and <see cref="ImportInto.AddNew"/> left out, the entry that holds it.
     /// </summary>
     public async Task<(Guid PlaylistId, IReadOnlyList<Guid> Entries)?> ImportAsync(Guid userId, Guid? playlistId, string? name, IReadOnlyList<ImportedSong> songs,
-        CancellationToken ct)
+        CancellationToken ct, ImportInto into = ImportInto.Add)
     {
         Playlist? playlist;
         if (playlistId is { } id)
@@ -139,12 +153,26 @@ public sealed class PlaylistService(MelodexDbContext db, SettingsService setting
             playlist = new Playlist { UserId = userId, Name = CheckName(name) };
             db.Playlists.Add(playlist);
         }
+        if (into == ImportInto.Replace)
+        {
+            db.PlaylistEntries.RemoveRange(playlist.Entries);
+            playlist.Entries.Clear();
+        }
         var existing = playlist.Entries.ToList();
+        var held = into == ImportInto.AddNew
+            ? existing.OrderBy(e => e.Position).Where(e => (e.TrackId ?? e.FileId) is not null).GroupBy(e => (e.TrackId ?? e.FileId)!.Value)
+                .ToDictionary(g => g.Key, g => g.First().Id)
+            : [];
         var position = existing.Count == 0 ? 0 : existing.Max(e => e.Position) + 1;
         var owned = await OwnedAsync(songs.Select(s => s.TrackId).OfType<Guid>(), ct);
         var made = new List<Guid>(songs.Count);
         foreach (var song in songs)
         {
+            if ((song.TrackId ?? song.FileId) is { } key && held.TryGetValue(key, out var there))
+            {
+                made.Add(there);
+                continue;
+            }
             var entry = Entry(song, owned, position++);
             playlist.Entries.Add(entry);
             db.PlaylistEntries.Add(entry);
