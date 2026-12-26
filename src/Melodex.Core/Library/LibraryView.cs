@@ -652,19 +652,25 @@ public sealed partial class LibraryView(MelodexDbContext db, SettingsService set
 
     public Task<IReadOnlyList<ReviewItem>> GetReviewAsync(ReviewList list, CancellationToken ct) => list switch
     {
-        ReviewList.Excluded => ItemsAsync(db.LibraryFiles.Where(f => f.ExcludedAt != null), SetAsides.Usable, ct),
+        ReviewList.Excluded => ItemsAsync(db.LibraryFiles.Where(f => f.ExcludedAt != null), SetAsides.Usable, ct, placed: true),
         ReviewList.Incomplete => ItemsAsync(db.LibraryFiles.Where(f => f.ExcludedAt != null), t => !SetAsides.Usable(t), ct),
         // A deferred file a scan is trying again is pending, and one it matched is in the library.
-        ReviewList.Deferred => ItemsAsync(db.LibraryFiles.Where(f => f.DeferredAt != null && f.TrackId == null && f.MatchedAt != null), null, ct),
+        ReviewList.Deferred => ItemsAsync(db.LibraryFiles.Where(f => f.DeferredAt != null && f.TrackId == null && f.MatchedAt != null), null, ct, placed: true),
         ReviewList.Hidden => ItemsAsync(db.LibraryFiles.Where(f => f.HiddenAt != null), null, ct),
         _ => ItemsAsync(db.LibraryFiles.Where(f => f.TrackId == null && f.MatchedAt != null && f.ExcludedAt == null && f.DeferredAt == null && f.HiddenAt == null), null, ct),
     };
 
-    private async Task<IReadOnlyList<ReviewItem>> ItemsAsync(IQueryable<LibraryFile> query, Func<FileTags, bool>? tagged, CancellationToken ct)
+    /// <param name="placed">Also the album, and artist of its own, the library shows each file under, as its tags say (#329).</param>
+    private async Task<IReadOnlyList<ReviewItem>> ItemsAsync(IQueryable<LibraryFile> query, Func<FileTags, bool>? tagged, CancellationToken ct, bool placed = false)
     {
         var files = await query.OrderBy(f => f.Path).ToListAsync(ct);
         if (tagged is not null)
             files = files.Where(f => tagged(FileTags.Parse(f.TagsJson))).ToList();
+        var places = new Dictionary<Guid, LocalMusic.Album>();
+        if (placed && files.Count > 0)
+            foreach (var album in (await local.LoadAsync(ct, files.Select(f => f.Id).ToList())).Albums)
+                foreach (var song in album.Songs)
+                    places[song.File.Id] = album;
         var suggestedIds = files.Select(f => f.SuggestedTrackId).OfType<Guid>().ToList();
         var tracks = await db.Tracks.Where(t => suggestedIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, ct);
         var editionIds = files.Select(f => f.SuggestedEditionId).OfType<Guid>().ToList();
@@ -681,7 +687,8 @@ public sealed partial class LibraryView(MelodexDbContext db, SettingsService set
                     edition is null ? null : CoverUrl(edition.AlbumId, edition.Id), track.ArtistId);
             }
             return new ReviewItem(f.Id, f.Path, f.PutBackAt is not null && f.TrackId is null ? "Put back: the next scan tries to match it again" : f.ReviewReason, f.MatchConfidence, tags.Title, tags.Artist ?? tags.AlbumArtist, tags.Album,
-                f.Duration?.TotalSeconds, suggestion, f.ExcludedAt is not null, SetAsides.Of(f), LocalMusic.CoverUrl(f.Id), f.ModifiedAt);
+                f.Duration?.TotalSeconds, suggestion, f.ExcludedAt is not null, SetAsides.Of(f), LocalMusic.CoverUrl(f.Id), f.ModifiedAt,
+                places.GetValueOrDefault(f.Id) is { ArtistLocal: true } own ? own.ArtistId : null, places.GetValueOrDefault(f.Id) is { Title: not LocalMusic.NoAlbum } album ? album.Id : null);
         }).ToList();
     }
 }

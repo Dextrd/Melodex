@@ -410,6 +410,9 @@ public sealed record LibraryTrack(
     FileQuality? Quality = null);
 
 /// <summary>A file that couldn't be matched confidently.</summary>
+/// <param name="ArtistId">For an excluded or deferred file the library shows as its tags say: its local artist (<c>GET /library/local/artists/{id}</c>),
+/// when no catalogue artist in the library has that name.</param>
+/// <param name="AlbumId">… and its local album (<c>GET /library/local/albums/{id}</c>), when its tags name an album.</param>
 public sealed record ReviewItem(
     Guid FileId,
     string Path,
@@ -423,7 +426,9 @@ public sealed record ReviewItem(
     bool Excluded = false,
     SetAside SetAside = SetAside.None,
     string? CoverUrl = null,
-    DateTime? ModifiedAt = null);
+    DateTime? ModifiedAt = null,
+    Guid? ArtistId = null,
+    Guid? AlbumId = null);
 
 /// <summary>Body of <c>PUT /library/files/{id}/excluded</c>.</summary>
 public sealed record ExcludeFile(bool Excluded);

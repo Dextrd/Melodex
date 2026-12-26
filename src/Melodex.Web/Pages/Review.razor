@@ -560,8 +560,13 @@ else
                     {
                         <tr>
                             <td>
-                                <div>@(item.Title ?? "(no title)") <span class="muted">· @(item.Artist ?? "unknown artist")</span></div>
-                                <div class="muted small path">@item.Path</div>
+                                @* Its art, and the artist and album pages the library shows it on, as its tags say (#329). *@
+                                <ReviewSong CoverUrl="@item.CoverUrl" Title="@(item.Title ?? "(no title)")" Artist="@item.Artist"
+                                            ArtistHref="@(item.ArtistId is { } artistId ? $"local/artists/{artistId}" : ArtistHref(item.Artist))"
+                                            Album="@(string.IsNullOrWhiteSpace(item.Album) ? null : item.Album)"
+                                            AlbumHref="@(item.AlbumId is { } albumId ? $"local/albums/{albumId}" : null)">
+                                    <div class="muted small path">@item.Path</div>
+                                </ReviewSong>
                             </td>
                             <td class="num actions">
                                 <IconButton Icon="search" Class="small" Title="Search for what it is" OnClick="() => Nav.NavigateTo(SearchLink(item))" />
