@@ -1432,7 +1432,10 @@ function light(jump) {
     }
 }
 
-export function unfollowLyrics() {
+// Given the lyrics that stop, only if they're the ones followed: the other view (#305) may have taken over already.
+export function unfollowLyrics(container) {
+    if (container !== undefined && lyrics !== container && lyrics?.isConnected)
+        return;
     cancelAnimationFrame(lyricsTimer);
     lyricsTimer = 0;
     lyrics = null;
