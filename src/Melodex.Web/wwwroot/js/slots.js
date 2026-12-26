@@ -22,3 +22,6 @@ customElements.define('melodex-slots', class extends HTMLElement {
             <div part="shapes"><div part="shine"></div></div>`;
     }
 });
+
+// Resolves once the browser has drawn the page as it is now: after the next frame, not before it (Browse, #405).
+window.melodexPainted = () => new Promise(done => requestAnimationFrame(() => setTimeout(done, 0)));

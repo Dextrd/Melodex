@@ -8,6 +8,8 @@
 @inject NavigationManager Nav
 @inject ViewTransitions Transitions
 @inject MarkStore Marks
+@using Microsoft.JSInterop
+@inject IJSRuntime Js
 
 <PageTitle>Library · Melodex</PageTitle>
 
@@ -22,24 +24,24 @@
 *@
 <div class="library-bar browse-bar">
     <div class="toolbar one-line">
-        @* Held while a view loads or is drawn, so a second change doesn't pile up behind the first. *@
-        <Segmented T="string" Value="_picked" Options="Views" OnChange="ShowAsync" Label="View" Disabled="Busy" />
-        <input class="filter" type="search" placeholder="@SearchHint" aria-label="@FilterHint" disabled="@Busy" @bind="_filter" @bind:event="oninput" />
-        <IconButton Icon="settings" Class="filters-toggle" On="_filtersOpen || Filtered" Disabled="Busy" Title="Starred only, sort, audio and what you have"
+        @* All of it stays usable while a view loads or is drawn (#405): the latest view picked is the one shown. *@
+        <Segmented T="string" Value="_picked" Options="Views" OnChange="ShowAsync" Label="View" />
+        <input class="filter" type="search" placeholder="@SearchHint" aria-label="@FilterHint" @bind="_filter" @bind:event="oninput" />
+        <IconButton Icon="settings" Class="filters-toggle" On="_filtersOpen || Filtered" Title="Starred only, sort, audio and what you have"
                     OnClick="ToggleFiltersAsync" />
         <div class="bar-filters @(_filtersOpen ? "open" : _filtersClosing ? "open closing" : "")">
             <div class="bar-filters-inner">
-                <IconButton Icon="@(_starred ? "starred" : "star")" On="_starred" Disabled="Busy" Title="@(_starred ? "Show everything, starred or not" : "Only what you've starred")"
+                <IconButton Icon="@(_starred ? "starred" : "star")" On="_starred" Title="@(_starred ? "Show everything, starred or not" : "Only what you've starred")"
                             OnClick="ToggleStarredAsync" />
-                <SortMenu Options="SortMenuOptions" Value="@_sort.Key" Descending="_sort.Descending" DirectionHint="@DirectionHint" Disabled="Busy"
+                <SortMenu Options="SortMenuOptions" Value="@_sort.Key" Descending="_sort.Descending" DirectionHint="@DirectionHint"
                           OnChange="key => SortAsync(key, null)" OnReverse="() => SortAsync(_sort.Key, !_sort.Descending)" />
                 @if (_view != "artists")
                 {
-                    <QualityMenu Value="_quality" Disabled="Busy" OnChange="FilterQualityAsync" />
+                    <QualityMenu Value="_quality" OnChange="FilterQualityAsync" />
                 }
                 @if (_view != "tracks")
                 {
-                    <OwnershipFilter OnChange="StateHasChanged" Busy="Busy" OwnedHint="@(_view == "albums" ? "Only albums you have every track of" : "Only artists with nothing missing")"
+                    <OwnershipFilter OnChange="StateHasChanged" OwnedHint="@(_view == "albums" ? "Only albums you have every track of" : "Only artists with nothing missing")"
                                      MissingHint="@(_view == "albums" ? "Only albums with tracks missing" : "Only artists with something missing")" />
                 }
                 else
@@ -65,10 +67,21 @@
     <RemoveDialog Kind="removing.Kind" Id="removing.Id" Name="@removing.Name" OnClose="Removed" />
 }
 
+@if (ScanStatus.Preparing && !Loaded(_picked))
+{
+    <p class="muted small">@LoadingText</p>
+}
+@* A view picked shows as shimmering slots at once, its toggle already moved, and is drawn in the next moment (#405). *@
+@if (_drawing)
+{
+    @Slots(_picked)
+}
+else
+{
 @switch (_view)
 {
     case "albums":
-        @if (Store.Albums is null) { <Loading Text="@LoadingText" /> }
+        @if (Store.Albums is null) { @Slots("albums") }
         else if (Store.Albums.Count == 0) { <div class="empty card">No albums yet. Scan the library to read your music folder.</div> }
         else
         {
@@ -102,7 +115,7 @@
         break;
 
     case "tracks":
-        @if (Store.Tracks is null) { <Loading Text="@LoadingText" /> }
+        @if (Store.Tracks is null) { @Slots("tracks") }
         else if (Store.Tracks.Count == 0) { <div class="empty card">No tracks yet. Scan the library to read your music folder.</div> }
         else if (!VisibleTracks.Any()) { <div class="empty card">@(_starred ? _filter.Length > 0 ? "No starred tracks match that filter." : "No starred tracks yet: star one from its menu or its page." : "No tracks match that filter.")</div> }
         else
@@ -165,7 +178,7 @@
         break;
 
     default:
-        @if (Store.Artists is null) { <Loading Text="@LoadingText" /> }
+        @if (Store.Artists is null) { @Slots("artists") }
         else if (Store.Artists.Count == 0) { <div class="empty card">No artists yet. Scan the library to read your music folder.</div> }
         else
         {
@@ -201,8 +214,17 @@
         }
         break;
 }
+}
 
 @code {
+    // A view's shape while it's on its way: tiles for artists and albums, rows of songs for tracks.
+    private static RenderFragment Slots(string view) => view switch
+    {
+        "tracks" => @<SongSlots Count="10" />,
+        "albums" => @<TileSlots Row="false" Count="12" />,
+        _ => @<TileSlots Row="false" Count="12" Artist="true" />,
+    };
+
     private static readonly IReadOnlyList<(string Value, string Label, string? Hint)> Views =
         [("artists", "Artists", null), ("albums", "Albums", null), ("tracks", "Tracks", null)];
 
@@ -289,7 +311,9 @@
     private string _view = "";
     // The view picked, which the picker shows at once while the view itself is drawn.
     private string _picked = "";
-    private bool _switching, _filtersClosing;
+    // Showing the view picked as slots, for a moment, before it's drawn.
+    private bool _drawing, _filtersClosing;
+    private int _shows;
 
     // The panel shrinks shut before it goes.
     private async Task ToggleFiltersAsync()
@@ -309,9 +333,8 @@
     private string? _error;
     private (LibraryItemKind Kind, Guid Id, string Name)? _removing;
 
-    private static string LoadingText => ScanStatus.Preparing
-        ? "Melodex has just started and is getting your library ready. The first time takes a while on a big library; after that it's quick."
-        : "Loading…";
+    private const string LoadingText =
+        "Melodex has just started and is getting your library ready. The first time takes a while on a big library; after that it's quick.";
 
     private string Intro => _view switch
     {
@@ -434,11 +457,10 @@
             else
                 await LoadAsync();
         }
-        _switching = false;
     }
 
     // Loading the view for the first time, or switching to another.
-    private bool Busy => _switching || !Loaded(_view);
+    private bool Busy => _drawing || !Loaded(_view);
 
     private bool Loaded(string view) => view switch
     {
@@ -451,15 +473,22 @@
     {
         if (view == _view)
             return;
-        // The picker moves and the spinner shows before the new view is drawn, which can take a moment.
+        // The picker slides and the view's slots show, and the browser draws that, before the view itself is drawn,
+        // which can take a moment. Picked again meanwhile, the latest one wins.
+        var show = ++_shows;
         _picked = view;
-        _switching = true;
+        _drawing = true;
         StateHasChanged();
-        await Task.Delay(1);
+        await PaintedAsync();
+        if (show != _shows)
+            return;
         await Prefs.SetAsync("libraryView", view);
         // Shown here rather than left to the address changing: going to artists from the last view used, at the bare
-        // address, doesn't change it.
+        // address, doesn't change it. What was loaded last shows at once; one not loaded yet stays as slots meanwhile.
         await ApplyViewAsync(view);
+        if (show != _shows)
+            return;
+        _drawing = false;
         Nav.NavigateTo(view == "artists" ? "browse" : $"browse?view={view}", replace: true);
     }
 
@@ -500,6 +529,19 @@
     }
 
     private void Redraw() => InvokeAsync(StateHasChanged);
+
+    // Once the browser has drawn what's on the page.
+    private async Task PaintedAsync()
+    {
+        try
+        {
+            await Js.InvokeVoidAsync("melodexPainted");
+        }
+        catch (JSException)
+        {
+            await Task.Delay(16);
+        }
+    }
 
 
     public void Dispose()
