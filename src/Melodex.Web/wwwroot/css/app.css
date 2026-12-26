@@ -432,10 +432,15 @@ p.error { max-width: none; white-space: normal; }
     display: block; background: var(--bg); border: 1px solid var(--border); box-sizing: border-box; flex: none;
 }
 .cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
-.cover svg {
-    position: absolute; inset: 0; margin: auto; width: 45%; height: 45%;
-    fill: none; stroke: var(--muted); stroke-width: 1.5; opacity: .7;
+/* Its placeholder icon, drawn here rather than in each cover (#420): an album's disc, or an artist's head and shoulders. */
+.cover::before {
+    content: ""; position: absolute; inset: 0; margin: auto; width: 45%; height: 45%; background: var(--muted); opacity: .7;
+    mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5'><circle cx='12' cy='12' r='9'/><circle cx='12' cy='12' r='2.5'/></svg>") center / contain no-repeat;
 }
+.cover.artist::before {
+    mask-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5'><circle cx='12' cy='9' r='4'/><path d='M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7'/></svg>");
+}
+.cover.folder-cover::before { content: none; }
 
 /* The library: one square per artist. */
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 1rem; }
@@ -1228,7 +1233,7 @@ td.actions > :is(.icon-button, .queue-menu, .song-menu) + .badge, td.actions > .
 .table tr > td:last-child.actions { padding-right: 1rem; }
 
 /* Artwork on its way shimmers; the placeholder icon shows only when there's none. */
-.cover.pending svg, .cover.loaded svg { display: none; }
+.cover.pending::before, .cover.loaded::before { display: none; }
 .cover.pending img { opacity: 0; }
 /* "blank", not "empty": that's the padded "nothing here" card. */
 .cover.blank img { display: none; }
@@ -1914,7 +1919,11 @@ input[type=search]:disabled { opacity: .6; }
 .playlist-mosaic .mosaic-part { position: relative; overflow: hidden; min-width: 0; min-height: 0; }
 .playlist-mosaic .mosaic-part img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 /* A part whose picture didn't load: hidden while it's asked after again, the placeholder once there's none. */
-.playlist-mosaic .mosaic-part svg { display: none; }
+.playlist-mosaic::before { content: none; }
+.playlist-mosaic .mosaic-part svg {
+    display: none; position: absolute; inset: 0; margin: auto; width: 45%; height: 45%;
+    fill: none; stroke: var(--muted); stroke-width: 1.5; opacity: .7;
+}
 .playlist-mosaic .mosaic-part img[data-failed] { opacity: 0; }
 .playlist-mosaic .mosaic-part.blank img { display: none; }
 .playlist-mosaic .mosaic-part.blank svg { display: block; }

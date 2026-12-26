@@ -128,18 +128,20 @@ else
                 </thead>
                 @* Only the rows near the screen are drawn; the rest are slots, which shimmer if they're scrolled to before they are. *@
                 <tbody>
-                    <Virtualize Items="_rows" Context="row" ItemSize="56" OverscanCount="15" SpacerElement="tr">
+                    <Virtualize Items="_rows" Context="row" ItemSize="56" OverscanCount="5" SpacerElement="tr">
                         @{
                             var (song, index) = row;
                             var canPlay = song.State is PlaylistSongState.Library or PlaylistSongState.Local;
                             var albumHref = song.AlbumId is { } album ? $"{(song.State == PlaylistSongState.Local ? "local/albums" : "albums")}/{album}" : null;
                         }
-                        <tr @key="song.EntryId" class="@(canPlay ? "" : "dim") @(canPlay && Player.Now is { } now && now.TrackId == (song.TrackId ?? song.FileId) ? "playing" : "") @Drag.Class(index)"
+                        @* Drawn once, and again only when something it shows changes (#420). *@
+                        <StableRow @key="song.EntryId" Version="(song, index, canPlay && Player.Now is { } nowSong && nowSong.TrackId == (song.TrackId ?? song.FileId), _busy, Drag.Class(index), index == _playlist.Playlist.Count - 1)">
+                        <tr class="@(canPlay ? "" : "dim") @(canPlay && Player.Now is { } now && now.TrackId == (song.TrackId ?? song.FileId) ? "playing" : "") @Drag.Class(index)"
                             @ondragover="() => Drag.Over(index)" @ondragover:preventDefault="true"
                             @ondrop="() => Drag.DropAsync(index, MoveToAsync)" @ondrop:preventDefault="true">
                             <td class="num muted"><div class="drag-num"><DragHandle Disabled="_busy" OnStart="() => Drag.Start(index)" OnEnd="Drag.End" />@(index + 1)</div></td>
                             <td class="cover-col">
-                                @if (albumHref is not null) { <a href="@albumHref" tabindex="-1"><Cover Url="@song.CoverUrl" /></a> } else { <Cover Url="@song.CoverUrl" /> }
+                                @if (albumHref is not null) { <a href="@albumHref" tabindex="-1">@Cover.Draw(song.CoverUrl)</a> } else { @Cover.Draw(song.CoverUrl) }
                             </td>
                             <td class="track-main">
                                 <div class="ellipsis">
@@ -207,6 +209,7 @@ else
                                 </div>
                             </td>
                         </tr>
+                        </StableRow>
                     </Virtualize>
                     @if (Partial)
                     {

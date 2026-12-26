@@ -1,3 +1,4 @@
+@implements IDisposable
 @inject Player Player
 @inject AuthState Auth
 @inject MelodexClient Api
@@ -15,7 +16,8 @@
     what's for something not asked for yet, such as getting, wishing for or ignoring it; a song can go in a playlist.
 *@
 <span class="song-menu @Class">
-    <IconButton Icon="more" On="_open" Title="@($"More for this {What}")" OnClick="Toggle" />
+    @* A plain button rather than an IconButton, as there's one in every row of a long list (#420). *@
+    <button type="button" class="icon-button @(_open ? "on" : "")" title="@MoreTitle" aria-label="@MoreTitle" @onclick="Toggle">@MoreGlyph</button>
     @if (_open)
     {
         <div class="menu-backdrop" @onclick="Close"></div>
@@ -133,6 +135,10 @@
 }
 
 @code {
+    private string MoreTitle => $"More for this {What}";
+
+    private static readonly RenderFragment MoreGlyph = Icon.Glyph("more");
+
     /// <summary>Plays it where it is, such as a song in the queue, in place of playing or queueing it afresh.</summary>
     [Parameter] public EventCallback OnPlay { get; set; }
 
@@ -168,7 +174,10 @@
     [Parameter] public IReadOnlyList<PlaylistItem>? Keep { get; set; }
 
     /// <summary>Being fetched into the library: given by the <see cref="RequestSpinner"/> it's the menu of.</summary>
-    [CascadingParameter(Name = "Fetching")] public bool Fetching { get; set; }
+    [CascadingParameter] public RequestSpinner? Spinner { get; set; }
+
+    // Being fetched, as the RequestSpinner it's in says (#278).
+    private bool Fetching => Spinner?.ShownFetching == true;
 
     // A song being fetched can go in a playlist already, which keeps it by its song until it's filed.
     private IReadOnlyList<PlaylistItem>? Keeping => Keep ?? (Fetching && ListenTrackId is { } song ? [new PlaylistItem(song)] : null);
@@ -380,4 +389,15 @@
             _open = false;
         }
     }
+
+    // Drawn again as the RequestSpinner it's in changes what it shows (#420).
+    private void SpinnerChanged() => StateHasChanged();
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        Spinner?.Watch(SpinnerChanged);
+    }
+
+    public void Dispose() => Spinner?.Unwatch(SpinnerChanged);
 }

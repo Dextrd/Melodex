@@ -11,20 +11,24 @@
     A song's button follows the player while it's the song playing: a pause button while it plays, lit, and a play button
     that carries on from where it was while it's paused, still lit. Its Listen now glyph turns green once it's fetched and ready.
 *@
-@if (Going is { } request)
-{
-    var tip = Tip(request);
-    <a class="icon-button request-spinner @(Large ? "large primary" : "")" href="activity?open=@request.Id" title="@tip" aria-label="@tip"><span class="spinner"></span>@if (Large) { <span>@Format.RequestLabel(request)</span> }</a>
-}
-else if (Listening)
-{
-    <a class="icon-button request-spinner @(Large ? "large primary" : "")" href="activity/fetches" title="Fetching to listen…" aria-label="Fetching to listen…"><span class="spinner"></span>@if (Large) { <span>Fetching</span> }</a>
-}
-else
-{
-    <CascadingValue Value="Lit" Name="Lit">@ChildContent</CascadingValue>
-}
-<CascadingValue Value="Going is not null || Listening" Name="Fetching">@Menu</CascadingValue>
+@* Its button and menu find it by one fixed cascade, not one for each thing they're told, so a row in a long list has no
+   more parts than it needs (#420): they're drawn again whenever it is, and ask it then. *@
+<CascadingValue Value="this" IsFixed="true">
+    @if (Going is { } request)
+    {
+        var tip = Tip(request);
+        <a class="icon-button request-spinner @(Large ? "large primary" : "")" href="activity?open=@request.Id" title="@tip" aria-label="@tip"><span class="spinner"></span>@if (Large) { <span>@Format.RequestLabel(request)</span> }</a>
+    }
+    else if (Listening)
+    {
+        <a class="icon-button request-spinner @(Large ? "large primary" : "")" href="activity/fetches" title="Fetching to listen…" aria-label="Fetching to listen…"><span class="spinner"></span>@if (Large) { <span>Fetching</span> }</a>
+    }
+    else
+    {
+        @ChildContent
+    }
+    @Menu
+</CascadingValue>
 
 @code {
     [Parameter, EditorRequired] public RequestKind Kind { get; set; }
@@ -86,14 +90,33 @@ else
 
     protected override void OnParametersSet() => _shown = (Going, Listening, Lit);
 
+    /// <summary>"playing", "paused" or "ready" for its song's button, as last drawn; see <see cref="IconButton"/>.</summary>
+    public string? ShownLit => _shown.Lit;
+
+    /// <summary>Whether it's being fetched, as last drawn, for its <see cref="ItemMenu"/>.</summary>
+    public bool ShownFetching => _shown.Going is not null || _shown.Listening;
+
     private void Refresh()
     {
         var going = (Going, Listening, Lit);
         if (Equals(going, _shown))
             return;
         _shown = going;
-        InvokeAsync(StateHasChanged);
+        InvokeAsync(() =>
+        {
+            StateHasChanged();
+            foreach (var redraw in _watching.ToList())
+                redraw();
+        });
     }
+
+    // Its button and menu, told when what it shows changes, as the fixed cascade doesn't (#420).
+    private readonly List<Action> _watching = [];
+
+    /// <summary>Redraws a part of it (its button or menu) whenever what it shows changes, until <see cref="Unwatch"/>.</summary>
+    public void Watch(Action redraw) => _watching.Add(redraw);
+
+    public void Unwatch(Action redraw) => _watching.Remove(redraw);
 
     public void Dispose()
     {

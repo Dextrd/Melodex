@@ -51,17 +51,19 @@ else
             </thead>
             @* Only the rows near the screen are drawn: playing a long playlist puts all of it here. *@
             <tbody @ref="_rows">
-                <Virtualize Items="Format.Indexed(Player.Queue)" Context="row" ItemSize="56" OverscanCount="15" SpacerElement="tr">
+                <Virtualize Items="Format.Indexed(Player.Queue)" Context="row" ItemSize="56" OverscanCount="5" SpacerElement="tr">
                     @{
                         var (entry, index) = row;
                         var now = index == Player.Current;
                         var albumHref = entry.AlbumHref;
                     }
-                    <tr @key="entry" class="@(now ? "playing" : index < Player.Current ? "played" : "") @(entry.Unplayable ? "dim" : "") @Drag.Class(index)"
+                    @* Drawn once, and again only when something it shows changes (#420): a queue's songs change as they're fetched. *@
+                    <StableRow @key="entry" Version="(entry, index, now, index < Player.Current, now && Player.Playing, entry.Unplayable, State(entry), Drag.Class(index), index == Player.Queue.Count - 1)">
+                    <tr class="@(now ? "playing" : index < Player.Current ? "played" : "") @(entry.Unplayable ? "dim" : "") @Drag.Class(index)"
                         @ondragover="() => Drag.Over(index)" @ondragover:preventDefault="true" @ondrop="() => Drag.Drop(index, Player.Move)" @ondrop:preventDefault="true">
                         <td class="num muted"><div class="drag-num"><DragHandle OnStart="() => Drag.Start(index)" OnEnd="Drag.End" />@(index + 1)</div></td>
                         <td class="cover-col">
-                            @if (albumHref is not null) { <a href="@albumHref" tabindex="-1"><Cover Url="@entry.CoverUrl" /></a> } else { <Cover Url="@entry.CoverUrl" /> }
+                            @if (albumHref is not null) { <a href="@albumHref" tabindex="-1">@Cover.Draw(entry.CoverUrl)</a> } else { @Cover.Draw(entry.CoverUrl) }
                         </td>
                         <td class="track-main">
                             <div class="ellipsis">@entry.Title</div>
@@ -88,6 +90,7 @@ else
                             </div>
                         </td>
                     </tr>
+                    </StableRow>
                 </Virtualize>
             </tbody>
         </table>

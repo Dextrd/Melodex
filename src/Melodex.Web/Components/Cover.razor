@@ -3,28 +3,7 @@
     there's no artwork or it doesn't load. Fills its container's width, and comes at about the size it's shown (#369):
     Width says roughly how wide that is, in CSS pixels, until it can be measured.
 *@
-<div @key="Url" class="cover @(Artist ? "artist" : "album") @(Url is null ? "blank" : "pending") @Class" aria-hidden="true">
-    @if (Artist)
-    {
-        <svg viewBox="0 0 24 24"><circle cx="12" cy="9" r="4" /><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" /></svg>
-    }
-    else
-    {
-        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="2.5" /></svg>
-    }
-    @if (Url is not null)
-    {
-        @*
-            The picture is fetched by the cover loader (cover.js, #372), at the size it's shown, once it's in view and
-            what matters more has gone. The classes are set as it arrives; Blazor leaves them alone until the URL
-            changes. A picture still being fetched is asked for again. One that fails is hidden, not removed: Blazor
-            still counts it, and removing it breaks later updates.
-        *@
-        <img data-cover="@Url" data-width="@Width" alt=""
-             onload="this.parentElement.classList.replace('pending', 'loaded')"
-             onerror="melodexCoverFailed(this)" />
-    }
-</div>
+@Draw(Url, Artist, Class, Width)
 
 @code {
     [Parameter] public string? Url { get; set; }
@@ -33,4 +12,26 @@
 
     /// <summary>About how wide it's shown, in CSS pixels: a row's cover is about 48 (the default), a tile's 160.</summary>
     [Parameter] public int Width { get; set; } = 48;
+
+    /// <summary>
+    /// The artwork itself, for a list that draws many (a cover in each row) without a component for each (#420). Its
+    /// placeholder icon is drawn by the stylesheet, not here.
+    /// </summary>
+    public static RenderFragment Draw(string? url, bool artist = false, string? cls = null, int width = 48) => __builder =>
+    {
+        <div @key="url" class="cover @(artist ? "artist" : "album") @(url is null ? "blank" : "pending") @cls" aria-hidden="true">
+            @if (url is not null)
+            {
+                @*
+                    The picture is fetched by the cover loader (cover.js, #372), at the size it's shown, once it's in view and
+                    what matters more has gone. The classes are set as it arrives; Blazor leaves them alone until the URL
+                    changes. A picture still being fetched is asked for again. One that fails is hidden, not removed: Blazor
+                    still counts it, and removing it breaks later updates.
+                *@
+                <img data-cover="@url" data-width="@width" alt=""
+                     onload="this.parentElement.classList.replace('pending', 'loaded')"
+                     onerror="melodexCoverFailed(this)" />
+            }
+        </div>
+    };
 }
