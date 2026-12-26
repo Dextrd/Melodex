@@ -6,6 +6,10 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ### Added
 
+- Search asks a busy catalogue again by itself (#414): after 3, 5 and 10 seconds, counting down, with **Try now**
+  and **Stop**, then **Try again** if it's still busy. What's shown stays, and only the kinds that didn't answer are
+  asked again. Its note is amber while it tries and red once it stops; the note that the catalogue's
+  taking a while is in the same kind of box.
 - The player bar's lyrics button opens the lyrics in a pop-up above the bar, as the queue's button does, instead of the
   full-screen player (#305). They follow along there too, and the button in its corner opens them full screen. While
   a Listen now song is still on its way, the button waits and the pop-up closes, and the full-screen player says it's
@@ -13,6 +17,9 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
   or kept into the library meanwhile, appear without stopping the player.
 - On a touch screen, swipe a notification sideways to dismiss it (#271). It follows your finger and fades as it goes,
   and springs back if you don't swipe far enough. Swiping the grouped line dismisses all of those.
+- Adding to a playlist lists the playlists the song is in already first, under **In these playlists**, each with the
+  folders it's in, to take it out of one without finding its folder (#304). The box to find one by name
+  moves below the lists.
 - A neutral Search page (#302). Its Owned/All/Missing toggle goes, as finding what's missing is Browse's job; results
   still say what you have. Typing shows what Melodex holds; Enter or the new button at the end of the box searches the
   catalogue, and the page waits for its answers and shows them once, instead of redrawing under you; while it waits, the

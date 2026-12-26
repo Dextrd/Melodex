@@ -3,8 +3,8 @@
 @inject Notices Notices
 
 @*
-    Puts songs in your playlists, or takes them out: a folder at a time, each playlist with its cover and a box, ticked
-    when it has them all, half-ticked when it has some. Ticking and unticking are saved together. A new playlist or
+    Puts songs in your playlists, or takes them out: those they're in already listed first, wherever they are, then a
+    folder at a time, each playlist with its cover and a box, ticked when it has them all, half-ticked when it has some. Ticking and unticking are saved together. A new playlist or
     folder is named in a dialog of its own, in the folder open to begin with, then shown here: the playlist ticked, the
     folder opened. A folder made here is kept even while it's empty.
 *@
@@ -39,11 +39,21 @@ else
         }
         else
         {
-            @if (_playlists.Count > 8)
+            @if (_filter.Length == 0 && InAlready.Any())
             {
-                <div class="field">
-                    <input type="search" placeholder="Find a playlist" aria-label="Find a playlist" @bind="_filter" @bind:event="oninput" />
-                </div>
+                @* Those the songs were in when it opened, to see and take them out of, wherever they are (#304). They stay
+                   while it's open, unticked or not, so a slip is easy to undo. *@
+                <h3 class="picker-heading">In these playlists</h3>
+                <ul class="picker-list picker-in" aria-label="Playlists they're in">
+                    @foreach (var playlist in InAlready)
+                    {
+                        @PlaylistRow((playlist, true))
+                    }
+                </ul>
+                @if (Delimiter.Length == 0)
+                {
+                    <h3 class="picker-heading">All playlists</h3>
+                }
             }
             @if (_filter.Length == 0 && Delimiter.Length > 0)
             {
@@ -90,31 +100,20 @@ else
                 }
                 @foreach (var playlist in Shown)
                 {
-                    var folders = PlaylistNames.Folders(playlist.Name, Delimiter);
-                    var state = State(playlist.Id);
-                    <li @key="playlist.Id">
-                        <label class="picker-row @(Changed(playlist.Id) ? "changed" : "")">
-                            <input type="checkbox" class="@(state is null ? "mixed" : "")" checked="@(state == true)" disabled="@_busy"
-                                   aria-checked="@(state switch { true => "true", false => "false", null => "mixed" })" @onchange="() => Toggle(playlist.Id)" />
-                            <PlaylistCover Covers="playlist.Covers" Width="48" />
-                            <span class="picker-name">
-                                <span class="ellipsis">@PlaylistNames.Leaf(playlist.Name, Delimiter)</span>
-                                <span class="muted small ellipsis">
-                                    @PlaylistNames.Length(playlist.Count, playlist.DurationSeconds)@(_filter.Length > 0 && folders.Count > 0 ? $" · in {string.Join(" › ", folders)}" : "")
-                                </span>
-                            </span>
-                            @if (state is null)
-                            {
-                                <span class="muted small nowrap">Has @Has(playlist.Id) of @_of</span>
-                            }
-                        </label>
-                    </li>
+                    @PlaylistRow((playlist, _filter.Length > 0))
                 }
                 @if (!Shown.Any() && (_filter.Length > 0 || !FoldersHere().Any()))
                 {
                     <li class="picker-empty muted small">@(_filter.Length > 0 ? "No playlist is called that." : "No playlists here yet.")</li>
                 }
             </ul>
+            @* Below the lists, by the buttons, so finding one doesn't move what's above it. *@
+            @if (_playlists.Count > 8)
+            {
+                <div class="field picker-find">
+                    <input type="search" placeholder="Find a playlist" aria-label="Find a playlist" @bind="_filter" @bind:event="oninput" />
+                </div>
+            }
         }
         @if (GetIt is not null)
         {
@@ -215,6 +214,7 @@ else
             _playlists = (await Api.ListPlaylistsAsync()).ToList();
             var held = await holding;
             _has = held.ToDictionary(h => h.PlaylistId, h => h.Has);
+            _inAtOpen = _has.Where(h => h.Value > 0).Select(h => h.Key).ToHashSet();
             _of = held.FirstOrDefault()?.Of ?? Songs.Count;
             var kept = await folders;
             _keptFolders = kept.Select(f => f.Path).ToHashSet();
@@ -226,6 +226,36 @@ else
             _playlists ??= [];
         }
     }
+
+    // A playlist with its box, ticked as it will be once saved; with the folders it's in, small, where they aren't open.
+    private RenderFragment<(PlaylistSummary Playlist, bool Where)> PlaylistRow => row => __builder =>
+    {
+        var playlist = row.Playlist;
+        var folders = PlaylistNames.Folders(playlist.Name, Delimiter);
+        var state = State(playlist.Id);
+        <li @key="playlist.Id">
+            <label class="picker-row @(Changed(playlist.Id) ? "changed" : "")">
+                <input type="checkbox" class="@(state is null ? "mixed" : "")" checked="@(state == true)" disabled="@_busy"
+                       aria-checked="@(state switch { true => "true", false => "false", null => "mixed" })" @onchange="() => Toggle(playlist.Id)" />
+                <PlaylistCover Covers="playlist.Covers" Width="48" />
+                <span class="picker-name">
+                    <span class="ellipsis">@PlaylistNames.Leaf(playlist.Name, Delimiter)</span>
+                    <span class="muted small ellipsis">
+                        @PlaylistNames.Length(playlist.Count, playlist.DurationSeconds)@(row.Where && folders.Count > 0 ? $" · in {string.Join(" › ", folders)}" : "")
+                    </span>
+                </span>
+                @if (state is null)
+                {
+                    <span class="muted small nowrap">Has @Has(playlist.Id) of @_of</span>
+                }
+            </label>
+        </li>
+    };
+
+    // The playlists that had some of the songs when it opened, most recently changed first.
+    private IEnumerable<PlaylistSummary> InAlready => _playlists!.Where(p => _inAtOpen.Contains(p.Id)).OrderByDescending(p => p.UpdatedAt);
+
+    private HashSet<Guid> _inAtOpen = [];
 
     private int Has(Guid id) => _has.GetValueOrDefault(id);
 

@@ -137,14 +137,19 @@ else
     <div class="search-results" @onclick="UsedResultsAsync">
     @if (_remoteBusy)
     {
-        <Loading Inline="true" Text="The catalogue is taking a while: here's what Melodex already holds, with its answers to follow below." />
+        @* In a box as the busy catalogue's note is: plain while it's on its way, amber while it's busy, red once it stops trying. *@
+        <div class="notice search-retry" role="status">
+            <span class="spinner"></span>
+            <span>The catalogue is taking a while: here's what Melodex already holds, with its answers to follow below.</span>
+        </div>
     }
     else if (_localOnly && Catalogue)
     {
         <div class="muted small search-note">From what Melodex already holds. Press Enter or the search button to search the catalogue.</div>
     }
     @if (_searchError is not null) { <div class="notice error">@_searchError</div> }
-    @if (Artists.Count + Albums.Count + Tracks.Count == 0 && !_remoteBusy)
+    @RetryNote()
+    @if (Artists.Count + Albums.Count + Tracks.Count == 0 && !_remoteBusy && _retryKinds is null)
     {
         <div class="empty card">No results@(_kind != "" ? " of this kind" : "").</div>
     }
@@ -476,7 +481,15 @@ else
         }
         var remote = _remote;
         // Without a catalogue, what Melodex holds is all there is.
-        var pending = Catalogue ? (KindList ?? AllKinds).Select(kind => Api.SearchAsync(text, [kind], ct: remote.Token)).ToList() : [];
+        StopRetrying();
+        var kinds = new Dictionary<Task<SearchResults>, string>();
+        var pending = Catalogue ? (KindList ?? AllKinds).Select(kind =>
+        {
+            var asked = Api.SearchAsync(text, [kind], ct: remote.Token);
+            kinds[asked] = kind;
+            return asked;
+        }).ToList() : [];
+        var busy = new List<string>();
         SearchResults local = new([], [], []);
         try
         {
@@ -518,11 +531,14 @@ else
             {
                 return;
             }
-            catch (HttpRequestException e)
+            catch (HttpRequestException e) when (Busy(e))
             {
-                _searchError = e.StatusCode == System.Net.HttpStatusCode.ServiceUnavailable
-                    ? "The catalogue is busy right now, so some results may be missing. Try again in a moment."
-                    : "Searching the catalogue failed, so some results may be missing. Try again in a moment.";
+                // Asked again by itself in a moment (#414).
+                busy.Add(kinds[answer]);
+            }
+            catch (HttpRequestException)
+            {
+                _searchError = "Searching the catalogue failed, so some results may be missing. Try again in a moment.";
             }
             if (!_waiting && _results is { } shown && found.Count > 0)
             {
@@ -533,12 +549,151 @@ else
         }
         if (_waiting)
             _results = Settle(found, local);
-        if (Catalogue && _searchError is null)
+        if (Catalogue && _searchError is null && busy.Count == 0)
             _catalogued = text;
         _waiting = false;
         _localOnly = false;
         _remoteBusy = false;
+        if (busy.Count > 0)
+            _ = RetryAsync(text, busy, search, now: false);
     }
+
+    // ---- Asked again while the catalogue is busy (#414) ----
+
+    // A catalogue too busy to answer, or that couldn't be reached; anything else is a failure of its own.
+    private static bool Busy(HttpRequestException e) => e.StatusCode is null or System.Net.HttpStatusCode.ServiceUnavailable
+        or System.Net.HttpStatusCode.TooManyRequests or System.Net.HttpStatusCode.BadGateway or System.Net.HttpStatusCode.GatewayTimeout;
+
+    /// <summary>How long it waits before each time it asks again; then it stops and says so.</summary>
+    private static readonly TimeSpan[] RetryAfter = [TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10)];
+
+    // The kinds still to ask for while it's busy, when it asks next, and whether it's asking or has stopped.
+    private List<string>? _retryKinds;
+    private string? _retryText;
+    private DateTime _retryAt;
+    private bool _retryAsking, _retryStopped;
+    private CancellationTokenSource? _retrying;
+    private TaskCompletionSource? _retryNow;
+
+    // Asks the catalogue again for the kinds it was too busy to answer, after 3, 5 and 10 seconds (at once first, if
+    // asked to), adding what they find to what's shown, as any search does; a new search, clearing the box or leaving the
+    // page stops it.
+    private async Task RetryAsync(string text, List<string> kinds, int search, bool now)
+    {
+        StopRetrying();
+        var retrying = _retrying = new CancellationTokenSource();
+        var ct = retrying.Token;
+        _retryKinds = kinds;
+        _retryText = text;
+        _retryStopped = false;
+        try
+        {
+            for (var attempt = now ? -1 : 0; attempt < RetryAfter.Length; attempt++)
+            {
+                if (attempt >= 0)
+                {
+                    _retryAt = DateTime.UtcNow + RetryAfter[attempt];
+                    var tryNow = _retryNow = new TaskCompletionSource();
+                    // The countdown, a second at a time, unless Try now is pressed.
+                    while (DateTime.UtcNow < _retryAt && !tryNow.Task.IsCompleted)
+                    {
+                        StateHasChanged();
+                        var left = _retryAt - DateTime.UtcNow;
+                        await Task.WhenAny(Task.Delay(left > TimeSpan.FromSeconds(1) ? TimeSpan.FromSeconds(1) : left, ct), tryNow.Task);
+                        ct.ThrowIfCancellationRequested();
+                    }
+                }
+                _retryAsking = true;
+                StateHasChanged();
+                var asked = _retryKinds.Select(kind => (kind, answer: Api.SearchAsync(text, [kind], ct: ct))).ToList();
+                var still = new List<string>();
+                foreach (var (kind, answer) in asked)
+                {
+                    try
+                    {
+                        var found = await answer;
+                        if (search != _searches || ct.IsCancellationRequested)
+                            return;
+                        _results = _results is { } shown ? Merge(shown, found) : found;
+                    }
+                    catch (HttpRequestException e) when (Busy(e))
+                    {
+                        still.Add(kind);
+                    }
+                    catch (HttpRequestException)
+                    {
+                        _searchError = "Searching the catalogue failed, so some results may be missing. Try again in a moment.";
+                    }
+                }
+                ct.ThrowIfCancellationRequested();
+                _retryAsking = false;
+                if (still.Count == 0)
+                {
+                    _retryKinds = null;
+                    if (_searchError is null)
+                        _catalogued = text;
+                    StateHasChanged();
+                    return;
+                }
+                _retryKinds = still;
+            }
+            // Still busy: it stops, and says so.
+            _retryStopped = true;
+            StateHasChanged();
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private void TryNow() => _retryNow?.TrySetResult();
+
+    // Stop: what's shown stays, and Try again starts it over.
+    private void StopPressed()
+    {
+        _retrying?.Cancel();
+        _retryAsking = false;
+        _retryStopped = true;
+    }
+
+    private Task TryAgainAsync() =>
+        _retryKinds is { } kinds && _retryText is { } text ? RetryAsync(text, kinds, _searches, now: true) : Task.CompletedTask;
+
+    // A new search, the box cleared or the page left: nothing more is asked for the old one.
+    private void StopRetrying()
+    {
+        _retrying?.Cancel();
+        _retrying = null;
+        _retryKinds = null;
+        _retryAsking = _retryStopped = false;
+    }
+
+    private RenderFragment RetryNote() => __builder =>
+    {
+        if (_retryKinds is null)
+            return;
+        var seconds = Math.Max(1, (int)Math.Ceiling((_retryAt - DateTime.UtcNow).TotalSeconds));
+        <div class="notice search-retry @(_retryStopped ? "failed" : "warning")" role="status">
+            @if (_retryAsking)
+            {
+                <span class="spinner"></span>
+                <span>The catalogue is busy: asking it again…</span>
+            }
+            else if (_retryStopped)
+            {
+                <span>The catalogue is still busy, so some results may be missing.</span>
+                <span class="spacer"></span>
+                <button type="button" class="small" @onclick="TryAgainAsync">Try again</button>
+            }
+            else
+            {
+                <span>The catalogue is busy: trying again in @seconds s.</span>
+                <span class="spacer"></span>
+                <button type="button" class="small" @onclick="TryNow">Try now</button>
+                <button type="button" class="small" @onclick="StopPressed">Stop</button>
+            }
+        </div>
+    };
 
     /// <summary>How long the catalogue has before what Melodex already holds is shown meanwhile.</summary>
     private static readonly TimeSpan SlowCatalogue = TimeSpan.FromSeconds(5);
@@ -579,6 +734,7 @@ else
         {
             // Cleared: back to the recent artists and searches.
             ++_searches;
+            StopRetrying();
             _results = null;
             _searchError = null;
             _remoteBusy = _localBusy = _waiting = false;
@@ -595,6 +751,7 @@ else
             _localBusy = true;
             StateHasChanged();
             var search = ++_searches;
+            StopRetrying();
             var local = await Api.SearchAsync(text, KindList, local: true, typing.Token);
             if (search != _searches)
                 return;
@@ -788,7 +945,7 @@ else
             return Task.CompletedTask;
         // The same search again (a press of Enter after typing) doesn't change the address, so run it here.
         if (text == (Query ?? "").Trim())
-            return _catalogued == text && !_remoteBusy && _searchError is null ? RememberAsync(text) : SearchAsync(text);
+            return _catalogued == text && !_remoteBusy && _searchError is null && _retryKinds is null ? RememberAsync(text) : SearchAsync(text);
         Navigation.NavigateTo(SearchLink(text));
         return Task.CompletedTask;
     }
@@ -797,6 +954,7 @@ else
     {
         _typing?.Cancel();
         _remote?.Cancel();
+        _retrying?.Cancel();
         _leaving?.Dispose();
         if (_results is not null && _query.Trim().Length > 0)
             Memory.Keep(new SearchMemory.Kept(_query.Trim(), _file?.FileId, _kind, _sort, _descending, _results, _remoteBusy, _scrollY));
