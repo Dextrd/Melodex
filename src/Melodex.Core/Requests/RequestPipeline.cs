@@ -160,7 +160,9 @@ public sealed class RequestPipeline(
                 return;
             }
             var picked = await StartJobAsync(offeredBy, choice.Candidate, [choice.Candidate]);
-            if (await TryCandidateAsync(request, target, offeredBy, picked, choice.Candidate, fetch, ct) is Outcome.NextCandidate)
+            if (choice.Unchecked)
+                Log(picked, "To keep as it is, without checking its length or quality, as asked");
+            if (await TryCandidateAsync(request, target, offeredBy, picked, choice.Candidate, fetch, ct, keep: choice.Unchecked) is Outcome.NextCandidate)
                 await SetAsync(request, RequestStatus.NeedsReview, $"The chosen candidate didn't work: {picked.VerificationDetail ?? LastLine(picked.Log)}", ct);
             return;
         }
@@ -284,7 +286,7 @@ public sealed class RequestPipeline(
     private enum Outcome { Imported, NextCandidate, Stop }
 
     private async Task<Outcome> TryCandidateAsync(Request request, FetchTarget target, RetrievalPlugins.Entry plugin, Job job, Candidate candidate,
-        FetchSettings fetch, CancellationToken ct, FileQuality? beat = null)
+        FetchSettings fetch, CancellationToken ct, FileQuality? beat = null, bool keep = false)
     {
         var staging = Path.GetFullPath(options.Value.StagingPath);
         job.StagingDirectory = job.Id.ToString("N");
@@ -350,10 +352,10 @@ public sealed class RequestPipeline(
             return Outcome.NextCandidate;
         }
 
-        return await VerifyAndFileAsync(request, target, job, directory, status.Files ?? [], fetch, ct, beat: beat);
+        return await VerifyAndFileAsync(request, target, job, directory, status.Files ?? [], fetch, ct, keep, beat);
     }
 
-    /// <summary>Keeps the copy an attempt fetched but didn't keep for its quality, as it is: it's checked to be the song, and filed.</summary>
+    /// <summary>Keeps the copy an attempt fetched but a check turned away, for its length or its quality, as it is, and files it.</summary>
     private async Task KeepAsync(Request request, FetchTarget target, Guid jobId, FetchSettings fetch, CancellationToken ct)
     {
         var job = await db.Jobs.FindAsync([jobId], ct);
@@ -413,13 +415,21 @@ public sealed class RequestPipeline(
         var verified = Verifier.Check(directory, reported, target.Tracks, fetch);
         job.Verification = verified.Result;
         job.VerificationDetail = verified.Detail;
-        if (verified.Result != VerificationResult.Passed)
+        // Kept by hand, what the checks would have turned it away for is passed over, and said (#288).
+        var passedOver = new List<string>();
+        if (keep && verified.Result == VerificationResult.DurationMismatch && verified.Files.Count == target.Tracks.Count && verified.Files.Count > 0)
+        {
+            passedOver.Add($"its length: {verified.Detail}");
+            Log(job, $"Kept although {verified.Detail}, as asked");
+        }
+        else if (verified.Result != VerificationResult.Passed)
         {
             // Kept in staging, so the review list can still accept it.
             await FinishJobAsync(job, JobStatus.Failed, $"Didn't pass: {verified.Detail}", ct);
             return Outcome.NextCandidate;
         }
-        Log(job, $"Checked: {verified.Detail}");
+        if (passedOver.Count == 0)
+            Log(job, $"Checked: {verified.Detail}");
 
         // The quality is what the files are, not what they were said to be: a FLAC that's really an MP3 is an MP3.
         var qualities = verified.Files.Select(f => MediaTypes.ReadQuality(Path.Combine(directory, f.Path))).ToList();
@@ -437,7 +447,13 @@ public sealed class RequestPipeline(
                 Log(job, $"Quality: {actual.Label} ({actual.Details})");
             // Kept anyway, as asked, its quality is what it is, and counts as what it seems.
             if (keep)
+            {
                 Log(job, "Kept whatever its quality");
+                if (request.Mode == RequestMode.Permanent && qualities.Where(q => q.Suspect).MinBy(q => q.Rank) is { } seems && profile.Suspect == SuspectLossless.Refuse)
+                    passedOver.Add($"its quality: it's {seems.Label}, but its highs stop at {FileQuality.CutoffKilohertz(seems.CutoffHz!.Value)} kHz");
+                else if (request.Mode == RequestMode.Permanent && !profile.Allows(actual))
+                    passedOver.Add($"its quality: it's {actual.Label}, which the quality profile turns off");
+            }
             else if (request.Mode == RequestMode.Permanent && qualities.Where(q => q.Suspect).MinBy(q => q.Rank) is { } suspect
                 && profile.Suspect == SuspectLossless.Refuse)
             {
@@ -542,6 +558,9 @@ public sealed class RequestPipeline(
             return Outcome.Stop;
         }
         var files = await RecordAsync(target, imported, verified.Files, cutoffs, ct);
+        request.KeptAnyway = passedOver.Count > 0 ? string.Join("; ", passedOver) : null;
+        foreach (var file in files)
+            file.KeptAnyway = request.KeptAnyway;
         await FinishJobAsync(job, JobStatus.Succeeded, $"Filed {string.Join(", ", files.Select(f => f.Path))}", ct);
         // New music gets its ReplayGain while songs are evened out, its album worked out again whole if it had some before (#23).
         if ((await settings.GetPlaybackAsync(ct)).Levelling != VolumeLevelling.Off && files.Count > 0)

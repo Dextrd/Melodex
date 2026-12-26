@@ -15,7 +15,7 @@ namespace Melodex.Core.Data.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.14");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
 
             modelBuilder.Entity("Melodex.Core.Data.Album", b =>
                 {
@@ -609,6 +609,9 @@ namespace Melodex.Core.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime?>("HiddenAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("KeptAnyway")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Lyrics")
@@ -1280,6 +1283,9 @@ namespace Melodex.Core.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<Guid?>("EditionId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("KeptAnyway")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Mode")

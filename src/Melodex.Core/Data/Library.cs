@@ -55,6 +55,9 @@ public class LibraryFile
     /// </summary>
     public DateTime? TrustedAt { get; set; }
 
+    /// <summary>Kept by hand when it was fetched: the check it didn't pass, which was passed over, in words.</summary>
+    public string? KeptAnyway { get; set; }
+
     public const string UnknownCodec = "unknown";
 
     /// <summary>The file's quality, as the web app shows it.</summary>
@@ -265,6 +268,9 @@ public class Request
 
     /// <summary>Held back by the user: it isn't started until resumed. A request paused mid-fetch starts that fetch again.</summary>
     public bool Paused { get; set; }
+
+    /// <summary>Its copy was kept by hand: the check it didn't pass, which was passed over, in words.</summary>
+    public string? KeptAnyway { get; set; }
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;

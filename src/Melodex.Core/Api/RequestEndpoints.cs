@@ -123,9 +123,9 @@ public static class RequestEndpoints
             {
                 if (await db.Requests.FindAsync([id], ct) is not { } request)
                     return Results.NotFound();
-                return await service.ChooseAsync(request, body.JobId, body.CandidateId, ct) ? Results.Ok(await service.GetAsync(id, ct)) : Results.Conflict();
+                return await service.ChooseAsync(request, body.JobId, body.CandidateId, ct, body.Keep) ? Results.Ok(await service.GetAsync(id, ct)) : Results.Conflict();
             })
-            .RequireScope(Scopes.Request).WithName("ChooseCandidate").WithSummary("Fetch one of the candidates an earlier search found, instead of searching again. For finished track or whole-album requests.")
+            .RequireScope(Scopes.Request).WithName("ChooseCandidate").WithSummary("Fetch one of the candidates an earlier search found, instead of searching again; with keep, keep what it fetches without checking its length or quality. For finished track or whole-album requests.")
             .Produces<RequestInfo>().Produces(StatusCodes.Status409Conflict);
 
         requests.MapPost("/{id:guid}/keep", async (Guid id, KeepCopy body, MelodexDbContext db, RequestService service, CancellationToken ct) =>
@@ -135,8 +135,8 @@ public static class RequestEndpoints
                 return await service.KeepAsync(request, body.JobId, ct) ? Results.Ok(await service.GetAsync(id, ct)) : Results.Conflict();
             })
             .RequireScope(Scopes.Request).WithName("KeepCopy")
-            .WithSummary("Keep the copy an attempt fetched but didn't keep for its quality (turned off, or lossless that seemed lossy), as it is. "
-                         + "For finished track requests whose copy is still in staging.")
+            .WithSummary("Keep the copy an attempt fetched but a check turned away, for its length or its quality (turned off, or lossless that seemed lossy), as it is. "
+                         + "For finished track requests whose copy is still in staging: the attempt's keepable says so.")
             .Produces<RequestInfo>().Produces(StatusCodes.Status409Conflict);
 
         var settings = api.MapGroup("/settings").WithTags("Settings").RequireScope(Scopes.Settings);

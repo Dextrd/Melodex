@@ -52,9 +52,10 @@ public sealed record BulkChanged(int Changed);
 public sealed record MoveInQueue(Guid? Before);
 
 /// <summary>Body of <c>POST /requests/{id}/choose</c>: a candidate from one of the request's jobs.</summary>
-public sealed record ChooseCandidate(Guid JobId, string CandidateId);
+/// <param name="Keep">Keep what it fetches as it is, without checking its length or quality.</param>
+public sealed record ChooseCandidate(Guid JobId, string CandidateId, bool Keep = false);
 
-/// <summary>Body of keeping a copy an attempt fetched but didn't keep, for its quality.</summary>
+/// <summary>Body of keeping a copy an attempt fetched but a check turned away, for its length or its quality.</summary>
 public sealed record KeepCopy(Guid JobId);
 
 /// <summary>A request and where it stands.</summary>
@@ -67,6 +68,7 @@ public sealed record KeepCopy(Guid JobId);
 /// <param name="Paused">Held back: it won't start until resumed. One paused mid-fetch starts that fetch again.</param>
 /// <param name="QueueOrder">Its place in the queue: lower starts first.</param>
 /// <param name="Replace">A new file for a song you have, asked for from its page, in place of the one you have.</param>
+/// <param name="KeptAnyway">Kept by hand: the check its copy didn't pass, which was passed over.</param>
 public sealed record RequestInfo(
     Guid Id,
     RequestKind Kind,
@@ -87,7 +89,8 @@ public sealed record RequestInfo(
     bool Upgrade = false,
     RequestTarget? Target = null,
     ListenNowEnd? Ended = null,
-    bool Replace = false)
+    bool Replace = false,
+    string? KeptAnyway = null)
 {
     /// <summary>Whether it can still change: not in the library, failed, needing review or cancelled.</summary>
     public bool Active => State is not (RequestState.InLibrary or RequestState.NeedsReview or RequestState.Failed or RequestState.Cancelled or RequestState.Playable);
@@ -141,6 +144,7 @@ public enum Verification
 /// <param name="Candidate">What was fetched.</param>
 /// <param name="Candidates">Everything the plugin offered, best first, so another can be picked.</param>
 /// <param name="Log">What happened, one line per step.</param>
+/// <param name="Keepable">A check turned its copy away, for its length or its quality, and it's still in staging: it can be kept anyway.</param>
 public sealed record JobInfo(
     Guid Id,
     int Attempt,
@@ -152,7 +156,8 @@ public sealed record JobInfo(
     string? VerificationDetail,
     string Log,
     DateTime CreatedAt,
-    DateTime? FinishedAt);
+    DateTime? FinishedAt,
+    bool Keepable = false);
 
 /// <summary>A retrieval candidate, as the Activity page shows it.</summary>
 /// <param name="Vouched">Lossless with reason to think it really is: from a store, or a rip with its log.</param>

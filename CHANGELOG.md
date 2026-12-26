@@ -6,6 +6,11 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ### Added
 
+- Keep a copy anyway when it was turned away for its length, not only for its quality (#288). In Review → Couldn't
+  fetch, **Keep it anyway** shows for any attempt a check turned away whose copy is still in staging, and files it as it
+  is. In Activity's Details, **Keep this one** does the same beside each such attempt, and **Fetch and keep** beside
+  **Fetch this** fetches a candidate and keeps it without checking its length or quality. A request kept by hand says
+  so, with the check passed over, in its Details and on the song's page under its file.
 - Choose what an import does when you have a playlist with the name it would make (#298), on an import's page and on
   an export's: **Leave it** and don't apply that list (the default), **Replace its songs** with the import's, keeping
   its name, folder and media-server link, **Add the songs it doesn't have** to its end, or **Make another** with the same

@@ -4,6 +4,10 @@
 
 @* A request's parts and attempts, for the Activity page. *@
 <div class="request-body">
+    @if (Request.KeptAnyway is { } passedOver)
+    {
+        <div class="muted small kept-anyway">Kept by hand, passing over @passedOver.</div>
+    }
     @if (Request.Children is { Count: > 0 } children)
     {
         <table class="table">
@@ -74,6 +78,14 @@
         {
             <div class="small"><Candidate Value="fetched" /></div>
         }
+        @if (job.Keepable && CanChoose)
+        {
+            <div class="row small">
+                <button class="link small" disabled="@_busy" title="File the copy this attempt fetched as it is, passing over the check it didn't pass"
+                        @onclick="() => KeepAsync(job)">Keep this one</button>
+                @if (_keepError == job.Id) { <span class="error">Its copy isn't in staging any more.</span> }
+            </div>
+        }
         <details>
             <summary class="small">Log</summary>
             <pre class="job-log">@job.Log</pre>
@@ -92,6 +104,11 @@
                                     @if (CanChoose)
                                     {
                                         <button class="link small" disabled="@_busy" @onclick="() => ChooseAsync(job, candidate)">Fetch this</button>
+                                        @if (!Request.ListenNow && Request.Children is null or { Count: 0 })
+                                        {
+                                            <button class="link small" disabled="@_busy" title="Fetch it and keep it as it is, without checking its length or quality"
+                                                    @onclick="() => ChooseAsync(job, candidate, keep: true)">Fetch and keep</button>
+                                        }
                                     }
                                 </td>
                             </tr>
@@ -108,6 +125,7 @@
 
     private readonly Dictionary<Guid, RequestInfo?> _open = [];
     private bool _busy;
+    private Guid? _keepError;
     private ElementReference _attempts;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -131,12 +149,28 @@
             _open[id] = await Api.GetRequestAsync(id);
     }
 
-    private async Task ChooseAsync(JobInfo job, JobCandidate candidate)
+    private async Task KeepAsync(JobInfo job)
+    {
+        _busy = true;
+        _keepError = null;
+        try
+        {
+            await Api.KeepRequestAsync(Request.Id, job.Id);
+        }
+        catch (Exception e) when (e is HttpRequestException or MelodexApiException)
+        {
+            _keepError = job.Id;
+        }
+        _busy = false;
+        await ChangedAsync();
+    }
+
+    private async Task ChooseAsync(JobInfo job, JobCandidate candidate, bool keep = false)
     {
         _busy = true;
         try
         {
-            await Api.ChooseCandidateAsync(Request.Id, new ChooseCandidate(job.Id, candidate.CandidateId));
+            await Api.ChooseCandidateAsync(Request.Id, new ChooseCandidate(job.Id, candidate.CandidateId, keep));
         }
         catch (MelodexApiException)
         {
@@ -147,7 +181,10 @@
 
     private Task ChangedAsync() => OnChanged.InvokeAsync();
 
-    private static string JobLabel(JobInfo job) => job.Verification switch
+    // One kept by hand is filed though a check turned it away.
+    private static string JobLabel(JobInfo job) => job.State == JobState.Succeeded && job.Verification is not (Verification.Passed or Verification.NotRun)
+        ? "Kept anyway"
+        : job.Verification switch
     {
         Verification.DurationMismatch => "Wrong length",
         Verification.FingerprintMismatch => "Wrong recording",

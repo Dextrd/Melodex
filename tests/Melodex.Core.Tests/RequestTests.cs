@@ -637,6 +637,51 @@ public sealed class RequestTests(RequestFixture fixture, ITestOutputHelper outpu
     }
 
     [TestLibraryFact]
+    public async Task A_copy_turned_away_for_its_length_can_be_kept_anyway_and_says_so()
+    {
+        await fixture.AddSourceAsync(new FakeSource("toolong") { OffBySeconds = _ => 40, Candidates = 1 });
+        var track = await MissingTrackAsync("Portishead", "Dummy");
+        var done = await fixture.WaitAsync((await Api.CreateRequestAsync(new CreateRequest(RequestKind.Track, track))).Id);
+        Assert.Equal(RequestState.NeedsReview, done.State);
+        var refused = Assert.Single(done.Jobs!);
+        Assert.Equal(Verification.DurationMismatch, refused.Verification);
+        Assert.True(refused.Keepable);
+
+        // Kept as it is, without fetching again, and the request and the song's file say it was kept by hand.
+        await Api.KeepRequestAsync(done.Id, refused.Id);
+        var kept = await fixture.WaitAsync(done.Id);
+        Dump(kept);
+        Assert.Equal(RequestState.InLibrary, kept.State);
+        Assert.Single(kept.Jobs!);
+        Assert.False(kept.Jobs![0].Keepable);
+        Assert.StartsWith("its length: ", kept.KeptAnyway);
+        var file = Assert.Single((await Api.GetTrackAsync(track))!.Files);
+        Assert.Equal(kept.KeptAnyway, file.KeptAnyway);
+        await Assert.ThrowsAnyAsync<Exception>(() => Api.KeepRequestAsync(done.Id, refused.Id));
+    }
+
+    [TestLibraryFact]
+    public async Task A_candidate_picked_to_keep_is_kept_whatever_its_length()
+    {
+        var source = new FakeSource("allwrong") { OffBySeconds = _ => 50 };
+        await fixture.AddSourceAsync(source);
+        var track = await MissingTrackAsync("Portishead", "Dummy");
+        var done = await fixture.WaitAsync((await Api.CreateRequestAsync(new CreateRequest(RequestKind.Track, track))).Id);
+        Assert.Equal(RequestState.NeedsReview, done.State);
+        var job = done.Jobs![0];
+
+        // Fetched without checking it again, it's filed though it's the wrong length.
+        var searches = source.Searches;
+        await Api.ChooseCandidateAsync(done.Id, new ChooseCandidate(job.Id, job.Candidates[2].CandidateId, Keep: true));
+        done = await fixture.WaitAsync(done.Id);
+        Dump(done);
+        Assert.Equal(RequestState.InLibrary, done.State);
+        Assert.Equal(searches, source.Searches);
+        Assert.StartsWith("its length: ", done.KeptAnyway);
+        Assert.Contains("without checking its length or quality", done.Jobs!.Last().Log);
+    }
+
+    [TestLibraryFact]
     public async Task Lossless_that_seems_lossy_can_be_kept_as_what_it_seems()
     {
         var profile = await Api.GetQualityProfileAsync();

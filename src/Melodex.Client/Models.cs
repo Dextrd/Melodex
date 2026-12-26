@@ -748,6 +748,7 @@ public sealed record TrackAppearance(
 /// <param name="Path">Relative to the music folder.</param>
 /// <param name="FormattedAt">When a format last rewrote it.</param>
 /// <param name="Lyrics">What lyrics it has, in an .lrc file beside it or in its tags.</param>
+/// <param name="KeptAnyway">Kept by hand when it was fetched: the check it didn't pass, which was passed over.</param>
 public sealed record TrackFile(
     Guid Id,
     string Path,
@@ -759,7 +760,8 @@ public sealed record TrackFile(
     IReadOnlyList<FileTag> Tags,
     DateTime? FormattedAt,
     LyricsKind Lyrics = LyricsKind.None,
-    FileQuality? Quality = null);
+    FileQuality? Quality = null,
+    string? KeptAnyway = null);
 
 /// <summary>What lyrics a song has.</summary>
 public enum LyricsKind

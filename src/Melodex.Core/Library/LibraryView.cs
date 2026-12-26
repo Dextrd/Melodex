@@ -606,7 +606,7 @@ public sealed partial class LibraryView(MelodexDbContext db, SettingsService set
         return new TrackDetail(track.Id, track.Title, track.ArtistCredit, track.ArtistId, track.Artist.Name, track.Duration?.TotalSeconds, track.Ignored,
             ids, cover, appearances,
             files.Select(f => new TrackFile(f.Id, f.Path, f.Format, f.Duration?.TotalSeconds, f.Size, f.Edition?.AlbumId, f.EditionId,
-                TagsOf(FileTags.Parse(f.TagsJson)), f.FormattedAt, f.Lyrics, f.Quality)).ToList())
+                TagsOf(FileTags.Parse(f.TagsJson)), f.FormattedAt, f.Lyrics, f.Quality, f.KeptAnyway)).ToList())
         {
             Genres = SongGenres.Of(files.Select(f => f.Genres).FirstOrDefault(g => !string.IsNullOrEmpty(g)),
                 (files.FirstOrDefault(f => f.Edition is not null)?.Edition!.AlbumId ?? appearances.FirstOrDefault()?.AlbumId) is { } albumId
