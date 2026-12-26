@@ -8,6 +8,8 @@ permission to have them.
 
 Make one with **New playlist**, or from the playlist button on a song's or album's page, beside each song you have on
 an album, or in the player for the song that's playing. Adding a song that's in the playlist already leaves it out.
+The playlists the song is in already are listed first, under **In these playlists**, wherever their folders are:
+untick one to take it out. It stays there until you close the dialog, so a slip is easy to undo.
 
 On a playlist's page, play it, shuffle it or add it to the queue, whole or a song at a time, and take songs out. Pin,
 **Edit**, its picture, **Export** and deleting it are in its **⋯**. Move a

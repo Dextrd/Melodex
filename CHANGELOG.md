@@ -13,6 +13,9 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
   or kept into the library meanwhile, appear without stopping the player.
 - On a touch screen, swipe a notification sideways to dismiss it (#271). It follows your finger and fades as it goes,
   and springs back if you don't swipe far enough. Swiping the grouped line dismisses all of those.
+- Adding to a playlist lists the playlists the song is in already first, under **In these playlists**, each with the
+  folders it's in, to take it out of one without finding its folder (#304). The box to find one by name
+  moves below the lists.
 - A neutral Search page (#302). Its Owned/All/Missing toggle goes, as finding what's missing is Browse's job; results
   still say what you have. Typing shows what Melodex holds; Enter or the new button at the end of the box searches the
   catalogue, and the page waits for its answers and shows them once, instead of redrawing under you; while it waits, the
