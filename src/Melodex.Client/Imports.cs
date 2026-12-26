@@ -121,6 +121,7 @@ public sealed record CreateImport(
 /// <param name="BatchId">The imports made together from one service's export.</param>
 /// <param name="Albums">Its lines are albums, to request, rather than songs for a playlist.</param>
 /// <param name="UpdatesPlaylistId">A playlist an earlier import of the same list made, which this one adds what's new to.</param>
+/// <param name="SameNamePlaylistId">A playlist of yours with the name it would make, while it waits to be applied: what happens to it is <see cref="ImportNameClash"/>'s choice.</param>
 public sealed record ImportSummary(
     Guid Id,
     string Name,
@@ -137,7 +138,9 @@ public sealed record ImportSummary(
     Guid? BatchId = null,
     bool Albums = false,
     Guid? UpdatesPlaylistId = null,
-    string? UpdatesPlaylistName = null);
+    string? UpdatesPlaylistName = null,
+    Guid? SameNamePlaylistId = null,
+    string? SameNamePlaylistName = null);
 
 /// <summary>What an import's song was matched to.</summary>
 /// <param name="TrackId">The catalogue track; null for a file of your own.</param>
@@ -187,23 +190,42 @@ public enum ImportPlaylistMode
     None,
 }
 
+/// <summary>What an import does when the playlist it would make has the name of one you have already.</summary>
+public enum ImportNameClash
+{
+    /// <summary>Leave it: the import isn't applied, and waits for another choice.</summary>
+    Ignore,
+
+    /// <summary>Replace that playlist's songs with the import's, keeping its name, folder and link to the media server.</summary>
+    Overwrite,
+
+    /// <summary>Add the songs that playlist doesn't have to its end, in the import's order.</summary>
+    AppendNew,
+
+    /// <summary>Make a second playlist with the same name.</summary>
+    KeepBoth,
+}
+
 /// <summary>Body of <c>POST /imports/{id}/apply</c>.</summary>
 /// <param name="Name">The new playlist's name, folders and all; the import's name when not given.</param>
 /// <param name="PlaylistId">The playlist to add to.</param>
 /// <param name="RequestMissing">Request every missing song: found, and not owned.</param>
 /// <param name="NotFoundToReview">Send songs that couldn't be matched, or need checking, to Review; otherwise they're left out.</param>
+/// <param name="SameName">What a new playlist does when you have one with its name already.</param>
 public sealed record ApplyImport(
     ImportPlaylistMode Playlist = ImportPlaylistMode.New,
     string? Name = null,
     Guid? PlaylistId = null,
     bool RequestMissing = true,
-    bool NotFoundToReview = true);
+    bool NotFoundToReview = true,
+    ImportNameClash SameName = ImportNameClash.Ignore);
 
 /// <summary>What applying an import did.</summary>
 /// <param name="Added">Songs put in the playlist, owned or waiting for their files.</param>
 /// <param name="Requested">Songs asked for.</param>
 /// <param name="ToReview">Songs sent to Review.</param>
-public sealed record ImportApplied(Guid? PlaylistId, int Added, int Requested, int ToReview);
+/// <param name="Skipped">Not applied: you have a playlist with its name, and chose to leave it.</param>
+public sealed record ImportApplied(Guid? PlaylistId, int Added, int Requested, int ToReview, bool Skipped = false);
 
 /// <summary>An imported song that couldn't be matched, waiting in Review, from <c>GET /imports/unmatched</c>.</summary>
 /// <param name="Suggestion">The closest the catalogues had, which wasn't close enough to take.</param>
@@ -265,7 +287,9 @@ public sealed record ImportBatch(Guid Id, IReadOnlyList<ImportSummary> Imports, 
 /// <summary>Body of <c>POST /imports/batches/{id}/apply</c>: apply every import in it that's ready.</summary>
 /// <param name="RequestMissing">Request every missing song and album.</param>
 /// <param name="NotFoundToReview">Send songs that couldn't be matched, or need checking, to Review.</param>
-public sealed record ApplyImportBatch(bool RequestMissing = true, bool NotFoundToReview = true);
+/// <param name="SameName">What a list's new playlist does when you have one with its name already.</param>
+public sealed record ApplyImportBatch(bool RequestMissing = true, bool NotFoundToReview = true, ImportNameClash SameName = ImportNameClash.Ignore);
 
 /// <summary>What applying a batch did.</summary>
-public sealed record ImportBatchApplied(int Imports, int Added, int Requested, int ToReview);
+/// <param name="Skipped">Lists left unapplied because you have a playlist with their name.</param>
+public sealed record ImportBatchApplied(int Imports, int Added, int Requested, int ToReview, int Skipped = 0);

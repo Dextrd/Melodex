@@ -168,6 +168,39 @@ public sealed class ImportTests : IDisposable
     }
 
     [TestLibraryFact]
+    public async Task A_playlist_with_the_name_already_is_left_replaced_added_to_or_kept_alongside_as_chosen()
+    {
+        await ScanAsync();
+        async Task<Guid> ImportAsync(string text) => (await MatchedAsync((await _api.CreateImportAsync(new CreateImport(text, Name: "Evening"))).Id)).Import.Id;
+        var first = await _api.ApplyImportAsync(await ImportAsync("Portishead - Glory Box\nPortishead - Hunter\n"), new ApplyImport(RequestMissing: false));
+        var evening = first.PlaylistId!.Value;
+        async Task<List<string>> SongsAsync() => (await _api.GetPlaylistAsync(evening))!.Songs.Select(s => s.Title[..Math.Min(s.Title.Length, 12)]).ToList();
+
+        // Left by default, waiting for another choice, and its summary says which playlist has the name.
+        var second = await ImportAsync("Portishead - Hunter\nDaft Punk - Digital Love\n");
+        var skipped = await _api.ApplyImportAsync(second, new ApplyImport(Name: "evening", RequestMissing: false));
+        Assert.Equal(new ImportApplied(null, 0, 0, 0, Skipped: true), skipped);
+        var waiting = (await _api.GetImportAsync(second))!.Import;
+        Assert.Equal((ImportState.Ready, evening, "Evening"), (waiting.State, waiting.SameNamePlaylistId, waiting.SameNamePlaylistName));
+
+        // Only what it doesn't have goes on the end.
+        var appended = await _api.ApplyImportAsync(second, new ApplyImport(Name: "evening", RequestMissing: false, SameName: ImportNameClash.AppendNew));
+        Assert.Equal((evening, 1), (appended.PlaylistId, appended.Added));
+        Assert.Equal(["Glory Box", "Hunter", "Digital Love"], await SongsAsync());
+        Assert.Null((await _api.GetImportAsync(second))!.Import.SameNamePlaylistId);
+
+        // Replaced in place.
+        var replaced = await _api.ApplyImportAsync(await ImportAsync("Portishead - Hunter\n"), new ApplyImport(RequestMissing: false, SameName: ImportNameClash.Overwrite));
+        Assert.Equal(evening, replaced.PlaylistId);
+        Assert.Equal(["Hunter"], await SongsAsync());
+
+        // Or another alongside it.
+        var both = await _api.ApplyImportAsync(await ImportAsync("Portishead - Glory Box\n"), new ApplyImport(RequestMissing: false, SameName: ImportNameClash.KeepBoth));
+        Assert.NotEqual(evening, both.PlaylistId);
+        Assert.Equal(2, (await _api.ListPlaylistsAsync()).Count(p => p.Name == "Evening"));
+    }
+
+    [TestLibraryFact]
     public async Task A_song_to_review_goes_to_review_with_its_match_suggested_and_is_not_asked_for()
     {
         await ScanAsync();

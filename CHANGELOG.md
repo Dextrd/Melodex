@@ -6,6 +6,11 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ### Added
 
+- Choose what an import does when you have a playlist with the name it would make (#298), on an import's page and on
+  an export's: **Leave it** and don't apply that list (the default), **Replace its songs** with the import's, keeping
+  its name, folder and media-server link, **Add the songs it doesn't have** to its end, or **Make another** with the same
+  name, as before. Importing a list again still adds what's new to the playlist it made. Through the API, a clash
+  now leaves the import unapplied unless `sameName` says otherwise.
 - Search asks a busy catalogue again by itself (#414): after 3, 5 and 10 seconds, counting down, with **Try now**
   and **Stop**, then **Try again** if it's still busy. What's shown stays, and only the kinds that didn't answer are
   asked again. Its note is amber while it tries and red once it stops; the note that the catalogue's

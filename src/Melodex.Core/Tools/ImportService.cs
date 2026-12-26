@@ -89,7 +89,7 @@ public sealed class ImportService(MelodexDbContext db, TaskQueue queue, Playlist
     }
 
     /// <summary>
-    /// Makes the playlist (or adds to one) in the list's order, with missing songs holding their places, requests those if
+    /// Makes the playlist (or adds to one, or one with its name as chosen) in the list's order, with missing songs holding their places, requests those if
     /// asked, and sends the songs that couldn't be matched, or that need checking, to Review or leaves them out.
     /// </summary>
     public async Task<ImportApplied?> ApplyAsync(Guid userId, string requester, bool mayPlaylist, Guid id, ApplyImport body, CancellationToken ct)
@@ -105,6 +105,17 @@ public sealed class ImportService(MelodexDbContext db, TaskQueue queue, Playlist
             throw new ImportRefusedException("playlist", "You need the Listen permission to make playlists.");
 
         var lines = import.Lines.OrderBy(l => l.Position).ToList();
+        var name = body.Name?.Trim() is { Length: > 0 } given ? given : import.Name;
+        var into = PlaylistService.ImportInto.Add;
+        Guid? target = body.Playlist == ImportPlaylistMode.Existing ? body.PlaylistId : null;
+        if (body.Playlist == ImportPlaylistMode.New && !import.Albums && body.SameName != ImportNameClash.KeepBoth
+            && await SameNameAsync(userId, name, ct) is { } same)
+        {
+            if (body.SameName == ImportNameClash.Ignore)
+                return new ImportApplied(null, 0, 0, 0, Skipped: true);
+            target = same;
+            into = body.SameName == ImportNameClash.Overwrite ? PlaylistService.ImportInto.Replace : PlaylistService.ImportInto.AddNew;
+        }
         var requested = 0;
         if (import.Albums)
         {
@@ -127,17 +138,22 @@ public sealed class ImportService(MelodexDbContext db, TaskQueue queue, Playlist
 
         var placed = lines.Where(l => l.Outcome is ImportOutcome.Owned or ImportOutcome.Found && (l.TrackId is not null || l.FileId is not null)).ToList();
         Guid? playlistId = null;
+        var added = placed.Count;
         if (body.Playlist != ImportPlaylistMode.None && placed.Count > 0)
         {
             var songs = await SongsAsync(placed, ct);
-            var made = await playlists.ImportAsync(userId, body.Playlist == ImportPlaylistMode.Existing ? body.PlaylistId : null,
-                body.Name?.Trim() is { Length: > 0 } name ? name : import.Name, songs, ct)
+            // Adding only what's new, the songs it held already aren't counted as added.
+            var there = into == PlaylistService.ImportInto.AddNew && target is { } adding
+                ? (await db.PlaylistEntries.Where(e => e.PlaylistId == adding).Select(e => e.Id).ToListAsync(ct)).ToHashSet()
+                : [];
+            var made = await playlists.ImportAsync(userId, target, name, songs, ct, into)
                 ?? throw new ImportRefusedException("playlistId", "That playlist isn't one of yours.");
             playlistId = made.PlaylistId;
             for (var i = 0; i < placed.Count; i++)
                 placed[i].EntryId = made.Entries[i];
+            added = made.Entries.Count(e => !there.Contains(e));
         }
-        else if (body.Playlist == ImportPlaylistMode.Existing && body.PlaylistId is { } existing)
+        else if (body.Playlist != ImportPlaylistMode.None && target is { } existing)
             playlistId = existing;
 
         // One that needs checking is matched in Review as one that couldn't be, its match the suggestion there.
@@ -154,7 +170,7 @@ public sealed class ImportService(MelodexDbContext db, TaskQueue queue, Playlist
         import.PlaylistId = playlistId;
         import.RequestMissing = body.RequestMissing;
         await db.SaveChangesAsync(ct);
-        return new ImportApplied(playlistId, placed.Count, requested, toReview);
+        return new ImportApplied(playlistId, added, requested, toReview);
     }
 
     // ---- Services' exports ----
@@ -234,20 +250,25 @@ public sealed class ImportService(MelodexDbContext db, TaskQueue queue, Playlist
             return null;
         if (imports.Any(i => i.Status == ImportStatus.Matching))
             throw new ImportRefusedException("import", "Some are still being matched.");
-        var (applied, added, requested, toReview) = (0, 0, 0, 0);
+        var (applied, added, requested, toReview, skipped) = (0, 0, 0, 0, 0);
         foreach (var import in imports.Where(i => i.Status == ImportStatus.Ready))
         {
             var updates = import.UpdatesPlaylistId is { } existing && await db.Playlists.AnyAsync(p => p.Id == existing && p.UserId == userId && p.DeletedAt == null, ct);
             var mode = import.Albums || !mayPlaylist ? ImportPlaylistMode.None : updates ? ImportPlaylistMode.Existing : ImportPlaylistMode.New;
             if (await ApplyAsync(userId, requester, mayPlaylist, import.Id,
-                    new ApplyImport(mode, import.Name, updates ? import.UpdatesPlaylistId : null, body.RequestMissing, body.NotFoundToReview), ct) is not { } done)
+                    new ApplyImport(mode, import.Name, updates ? import.UpdatesPlaylistId : null, body.RequestMissing, body.NotFoundToReview, body.SameName), ct) is not { } done)
                 continue;
+            if (done.Skipped)
+            {
+                skipped++;
+                continue;
+            }
             applied++;
             added += done.Added;
             requested += done.Requested;
             toReview += done.ToReview;
         }
-        return new ImportBatchApplied(applied, added, requested, toReview);
+        return new ImportBatchApplied(applied, added, requested, toReview, skipped);
     }
 
     private static ServiceExport ReadExport(IReadOnlyList<(string Name, byte[] Bytes)> files)
@@ -450,6 +471,14 @@ public sealed class ImportService(MelodexDbContext db, TaskQueue queue, Playlist
 
     private static ImportSong Song(ImportLine l) => new(l.Title, l.Artist, l.Album, l.DurationSeconds, l.Isrc, l.MusicBrainzId, l.Path);
 
+    // The user's playlist with this name (folders and all, case aside), the one changed last if there are several.
+    private async Task<Guid?> SameNameAsync(Guid userId, string name, CancellationToken ct) =>
+        (await db.Playlists.AsNoTracking().Where(p => p.UserId == userId && p.DeletedAt == null)
+            .Select(p => new { p.Id, p.Name, p.UpdatedAt }).ToListAsync(ct))
+        .Where(p => SameName(p.Name, name)).OrderByDescending(p => p.UpdatedAt).Select(p => (Guid?)p.Id).FirstOrDefault();
+
+    private static bool SameName(string a, string b) => string.Equals(a.Trim(), b.Trim(), StringComparison.CurrentCultureIgnoreCase);
+
     private async Task<List<ImportSummary>> SummariesAsync(IQueryable<ListImport> imports, CancellationToken ct)
     {
         var rows = await imports.AsNoTracking().OrderByDescending(i => i.CreatedAt).ToListAsync(ct);
@@ -459,12 +488,20 @@ public sealed class ImportService(MelodexDbContext db, TaskQueue queue, Playlist
             .ToLookup(c => c.ImportId);
         var playlistIds = rows.Select(i => i.PlaylistId).Concat(rows.Select(i => i.UpdatesPlaylistId)).OfType<Guid>().Distinct().ToList();
         var names = await db.Playlists.Where(p => playlistIds.Contains(p.Id) && p.DeletedAt == null).ToDictionaryAsync(p => p.Id, p => p.Name, ct);
+        // Those waiting to make a new playlist, against the playlists their names are already taken by.
+        var waiting = rows.Where(i => i.Status != ImportStatus.Applied && !i.Albums && !(i.UpdatesPlaylistId is { } u && names.ContainsKey(u))).ToList();
+        var users = waiting.Select(i => i.UserId).Distinct().ToList();
+        var theirs = users.Count == 0 ? [] : (await db.Playlists.AsNoTracking().Where(p => users.Contains(p.UserId) && p.DeletedAt == null)
+            .Select(p => new { p.Id, p.UserId, p.Name, p.UpdatedAt }).ToListAsync(ct)).OrderByDescending(p => p.UpdatedAt).ToList();
+        var taken = waiting.Select(i => (i.Id, Playlist: theirs.FirstOrDefault(p => p.UserId == i.UserId && SameName(p.Name, i.Name))))
+            .Where(t => t.Playlist is not null).ToDictionary(t => t.Id, t => (t.Playlist!.Id, t.Playlist.Name));
         return rows.Select(i => new ImportSummary(i.Id, i.Name, (ImportFormat)(int)i.Source, (ImportState)(int)i.Status,
                 i.CreatedAt, i.AppliedAt, counts[i.Id].Sum(c => c.Count),
                 counts[i.Id].GroupBy(c => c.Outcome).ToDictionary(g => (Client.ImportOutcome)(int)g.Key, g => g.Sum(c => c.Count)),
                 i.PlaylistId is { } p && names.ContainsKey(p) ? p : null, i.PlaylistId is { } q ? names.GetValueOrDefault(q) : null,
                 i.TaskId, counts[i.Id].Where(c => c.InReview).Sum(c => c.Count), i.BatchId, i.Albums,
-                i.UpdatesPlaylistId is { } u && names.ContainsKey(u) ? u : null, i.UpdatesPlaylistId is { } v ? names.GetValueOrDefault(v) : null))
+                i.UpdatesPlaylistId is { } u && names.ContainsKey(u) ? u : null, i.UpdatesPlaylistId is { } v ? names.GetValueOrDefault(v) : null,
+                taken.TryGetValue(i.Id, out var same) ? same.Id : null, taken.TryGetValue(i.Id, out var also) ? also.Name : null))
             .ToList();
     }
 
