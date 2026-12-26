@@ -11,6 +11,8 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
   a Listen now song is still on its way, the button waits and the pop-up closes, and the full-screen player says it's
   waiting. Lyrics now show as soon as a song has them, in either player: a Listen now song's found after it's ready,
   or kept into the library meanwhile, appear without stopping the player.
+- On a touch screen, swipe a notification sideways to dismiss it (#271). It follows your finger and fades as it goes,
+  and springs back if you don't swipe far enough. Swiping the grouped line dismisses all of those.
 - A neutral Search page (#302). Its Owned/All/Missing toggle goes, as finding what's missing is Browse's job; results
   still say what you have. Typing shows what Melodex holds; Enter or the new button at the end of the box searches the
   catalogue, and the page waits for its answers and shows them once, instead of redrawing under you; while it waits, the

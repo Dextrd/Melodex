@@ -31,7 +31,8 @@ Something you did from a menu that went wrong, or that there was nothing to do f
 turned off.
 
 Each shows the cover of what it's about, or an icon for the kind of thing it is. Each closes itself after a few seconds
-(not while the pointer is over them), opens what it's about when you click it, and its **×** dismisses it at once. Past
+(not while the pointer or a finger is on them), opens what it's about when you click it, and its **×** dismisses it at
+once; on a touch screen, swipe it sideways to dismiss it too. Past
 a few, the oldest are grouped into one line. Work that runs on its own, such as finding lyrics after a scan, doesn't pop
 up. Turn each kind on or off under **Settings → Web app → Notifications**; like the rest of your look, it's kept with
 your account.

@@ -6,9 +6,11 @@
 @*
     The notifications at the bottom right, above the player; full width on a phone. The newest is at the bottom, and past
     a few the oldest are grouped into one line. Each shows the cover of what it's about, or an icon for it, and closes
-    itself after a few seconds unless the pointer is over them. Screen readers hear each as it comes.
+    itself after a few seconds unless the pointer, or a finger, is on them. On a touch screen, one swiped sideways is
+    dismissed, as its ✕ does (toastswipe.js, #271). Screen readers hear each as it comes.
 *@
-<div class="toasts" role="status" aria-live="polite" aria-label="Notifications" @onmouseenter="Notices.Hold" @onmouseleave="Notices.Release">
+<div class="toasts" role="status" aria-live="polite" aria-label="Notifications" @onmouseenter="Notices.Hold" @onmouseleave="Notices.Release"
+     @ontouchstart="Notices.Hold" @ontouchend="Notices.Release" @ontouchcancel="Notices.Release">
     @if (Hidden > 0)
     {
         <div class="toast toast-more">
