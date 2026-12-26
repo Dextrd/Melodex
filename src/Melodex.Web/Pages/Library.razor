@@ -192,7 +192,7 @@ else
             </div>
             @if (artists.Count == 0 && _starred) { <div class="empty card">No starred artists @(_filter.Length > 0 || Prefs.Ownership != OwnershipView.All ? "match those filters." : "yet: star one from its page or its menu.")</div> }
             else if (artists.Count == 0) { <div class="empty card">@(Prefs.Ownership switch { OwnershipView.Missing => "Nothing missing", OwnershipView.Owned => "No artist you have everything of", _ => "No artists" }) @(_filter.Length == 0 ? "right now." : Prefs.Ownership == OwnershipView.All ? "match that filter." : "matches that filter.")</div> }
-            <TileGrid Items="artists" Context="artist">
+            <TileGrid Items="artists" Context="artist" ArtistSlots="true">
                 @{ var total = artist.OwnedAlbums + artist.MissingAlbums; }
                     <div class="tile-wrap" @key="artist.Id" data-vt="@artist.Id.ToString("N")">
                         <a class="tile" href="@(artist.Local ? "local/artists" : "artists")/@artist.Id" title="@Title(artist)">
