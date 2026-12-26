@@ -2268,8 +2268,11 @@ body:has(.player) .toasts { bottom: 6.5rem; }
     background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
     box-shadow: 0 6px 24px rgb(0 0 0 / .18); animation: toast-in .25s ease-out;
 }
-/* Swiped sideways to dismiss on a touch screen (toastswipe.js): up and down still scroll. */
+/* Swiped sideways to dismiss on a touch screen (toastswipe.js): up and down still scroll. On its own layer there, so
+   moving and fading it doesn't paint its shadow again each frame; nor does its arrival hold the finger back. */
 .toast { touch-action: pan-y; }
+@media (pointer: coarse) { .toast { will-change: transform, opacity; } }
+.toast.swiping { animation: none; }
 .toast.failed { border-color: var(--missing); }
 .toast.failed .toast-glyph { color: var(--missing); }
 .toast-glyph { display: inline-grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 6px; flex: none;
