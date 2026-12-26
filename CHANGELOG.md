@@ -11,6 +11,8 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
   a Listen now song is still on its way, the button waits and the pop-up closes, and the full-screen player says it's
   waiting. Lyrics now show as soon as a song has them, in either player: a Listen now song's found after it's ready,
   or kept into the library meanwhile, appear without stopping the player.
+- On a touch screen, swipe a notification sideways to dismiss it (#271). It follows your finger and fades as it goes,
+  and springs back if you don't swipe far enough. Swiping the grouped line dismisses all of those.
 - Adding to a playlist lists the playlists the song is in already first, under **In these playlists**, each with the
   folders it's in, to take it out of one without finding its folder (#304). The box to find one by name
   moves below the lists.
