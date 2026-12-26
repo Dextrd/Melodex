@@ -6,6 +6,8 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ### Added
 
+- Review → Matching's Excluded and Deferred lists show each file's own art, and the album and artist its tags name
+  link to where the library shows it (#329). The Incomplete and Hidden lists show the art too.
 - Keep a copy anyway when it was turned away for its length, not only for its quality (#288). In Review → Couldn't
   fetch, **Keep it anyway** shows for any attempt a check turned away whose copy is still in staging, and files it as it
   is. In Activity's Details, **Keep this one** does the same beside each such attempt, and **Fetch and keep** beside

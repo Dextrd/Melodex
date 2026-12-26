@@ -1,5 +1,5 @@
 @* A file or song as Review shows it, on each of its tabs, as its suggestions are: its cover, its title, its artist below
-   (linked when the library has an artist of that name), and lines about it below that. *@
+   (linked when the library has an artist of that name) and, if given, its album, and lines about it below that. *@
 <div class="suggestion-row">
     @if (Href is not null)
     {
@@ -17,6 +17,10 @@
             @if (Artist is null) { <span>unknown artist</span> }
             else if (ArtistHref is not null) { <a href="@ArtistHref">@Artist</a> }
             else { @Artist }
+            @if (Album is not null)
+            {
+                <span> · @if (AlbumHref is not null) { <a href="@AlbumHref">@Album</a> } else { @Album }</span>
+            }
         </div>
         @ChildContent
     </div>
@@ -29,6 +33,12 @@
 
     /// <summary>The artist's page, when the library has one by that name.</summary>
     [Parameter] public string? ArtistHref { get; set; }
+
+    /// <summary>The album it's on, beside its artist, when that's worth showing.</summary>
+    [Parameter] public string? Album { get; set; }
+
+    /// <summary>The album's page, when the library has one.</summary>
+    [Parameter] public string? AlbumHref { get; set; }
 
     /// <summary>The song's, album's or artist's page, when it has one.</summary>
     [Parameter] public string? Href { get; set; }

@@ -244,6 +244,11 @@ public sealed class ScanAndReviewTests(RequestFixture fixture)
             var album = await EventuallyAsync(async () => (await Api.GetLibraryAlbumsAsync()).FirstOrDefault(a => a.Album.Local)?.Album);
             Assert.Equal(("Dummy", "Portishead"), (album.Title, album.ArtistCredit));
             Assert.Equal(path, Assert.Single((await Api.GetLocalAlbumAsync(album.Id))!.Tracks).Path);
+            // Review's Deferred list links to that album, with the file's own art; its artist is the catalogue's, so it's linked by name (#329).
+            var listed = Assert.Single(await Api.GetReviewAsync(ReviewList.Deferred), i => i.FileId == file);
+            Assert.Equal(album.Id, listed.AlbumId);
+            Assert.Null(listed.ArtistId);
+            Assert.Contains($"library/files/{file}/cover", listed.CoverUrl);
 
             // Matched, it's the catalogue's song, and the album of its own goes.
             var dummy = await fixture.AlbumAsync("Portishead", "Dummy");
