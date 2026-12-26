@@ -289,6 +289,11 @@ else
                         }
                         <dt>Size</dt>
                         <dd>@Format.Size(file.Size)</dd>
+                        @if (file.KeptAnyway is { } passedOver)
+                        {
+                            <dt>Kept by hand</dt>
+                            <dd>Passing over @passedOver</dd>
+                        }
                         @if (file.FormattedAt is { } formatted)
                         {
                             <dt>Last formatted</dt>

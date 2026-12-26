@@ -55,8 +55,8 @@
     case "couldnt-fetch":
         <p class="muted">
             Requests that ended without a copy to keep: nothing was found, what was found wasn't the right song, or it wasn't a quality
-            you keep, such as lossless that seemed lossy. <strong>Keep it anyway</strong> files a copy turned away only for its quality,
-            as it is. <strong>Look again</strong> searches every plugin again. <strong>Details</strong> shows each attempt, where you can
+            you keep, such as lossless that seemed lossy. <strong>Keep it anyway</strong> files a copy a check turned away, for its
+            length or its quality, as it is. <strong>Look again</strong> searches every plugin again. <strong>Details</strong> shows each attempt, where you can
             pick another candidate. <strong>Dismiss</strong> takes one off the list. One leaves by itself once it's in the library
             however it got there, or when it's asked for again.
         </p>
@@ -453,7 +453,7 @@ else
                     {
                         @if (keepable is not null)
                         {
-                            <IconButton Icon="approve" Primary="true" Title="Keep it anyway: file the copy that was turned away for its quality, as it is" Disabled="_busy"
+                            <IconButton Icon="approve" Primary="true" Title="Keep it anyway: file the copy that was turned away, for its length or its quality, as it is" Disabled="_busy"
                                         OnClick="() => KeepAsync(request, keepable)" />
                         }
                         <IconButton Icon="retry" Primary="@(keepable is null)" Title="Look again: search every plugin again" Disabled="_busy" OnClick="() => RetryAsync(request)" />
@@ -836,12 +836,12 @@ else
     private void Failed(string key, string title, string why) =>
         Notices.Show(new Notice($"{key}:failed", NoticeKind.Action, title, why, Icon: "attention", Failed: true), always: true);
 
-    // Each finished request's attempts, to find a copy turned away only for its quality.
+    // Each finished request's attempts, to find a copy a check turned away, for its length or its quality.
     private readonly Dictionary<Guid, RequestInfo> _details = [];
 
     private JobInfo? Keepable(RequestInfo request) =>
         request.Kind == RequestKind.Track && !request.Upgrade && _details.GetValueOrDefault(request.Id) is { UpdatedAt: var at, Jobs: { } jobs } && at == request.UpdatedAt
-            ? jobs.LastOrDefault(j => j.Verification is Verification.SuspectLossless or Verification.QualityRefused)
+            ? jobs.LastOrDefault(j => j.Keepable)
             : null;
 
     private async Task LoadDetailsAsync()

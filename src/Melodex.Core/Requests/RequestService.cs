@@ -239,9 +239,10 @@ public sealed class RequestService(MelodexDbContext db, RequestSignal signal, Re
 
     /// <summary>
     /// Queues a finished track or whole-album request to fetch one candidate from an earlier search, instead of
-    /// searching again. False if the request has parts, is still running, or the candidate isn't one of the job's.
+    /// searching again, and with <paramref name="keep"/>, to keep what it fetches without checking its length or quality.
+    /// False if the request has parts, is still running, or the candidate isn't one of the job's.
     /// </summary>
-    public async Task<bool> ChooseAsync(Request request, Guid jobId, string candidateId, CancellationToken ct)
+    public async Task<bool> ChooseAsync(Request request, Guid jobId, string candidateId, CancellationToken ct, bool keep = false)
     {
         if (!Finished.Contains(request.Status) || request.Status == RequestStatus.InLibrary
             || await db.Requests.AnyAsync(r => r.ParentRequestId == request.Id, ct))
@@ -251,9 +252,9 @@ public sealed class RequestService(MelodexDbContext db, RequestSignal signal, Re
         if (job?.PluginInstanceId is not { } plugin || candidates.FirstOrDefault(c => c.CandidateId == candidateId) is not { } candidate)
             return false;
 
-        request.ChoiceJson = JsonSerializer.Serialize(new Choice(plugin, candidate), RetrievalJson.Options);
+        request.ChoiceJson = JsonSerializer.Serialize(new Choice(plugin, candidate, Unchecked: keep), RetrievalJson.Options);
         request.Status = RequestStatus.Queued;
-        request.Detail = $"Fetching the chosen {candidate.Title}";
+        request.Detail = keep ? $"Fetching the chosen {candidate.Title}, to keep it as it is" : $"Fetching the chosen {candidate.Title}";
         request.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
         await UpdateAncestorsAsync(request.ParentRequestId, ct);
@@ -262,27 +263,43 @@ public sealed class RequestService(MelodexDbContext db, RequestSignal signal, Re
     }
 
     /// <summary>
-    /// Queues a finished track request to keep the copy an attempt fetched but didn't keep for its quality: one turned off,
-    /// or lossless that seemed lossy. False if it isn't such an attempt of this request, or its copy isn't in staging.
+    /// Queues a finished track request to keep the copy an attempt fetched but a check turned away: for its length, or
+    /// for its quality (one turned off, or lossless that seemed lossy). False if it isn't such an attempt of this
+    /// request, or its copy isn't in staging.
     /// </summary>
     public async Task<bool> KeepAsync(Request request, Guid jobId, CancellationToken ct)
     {
-        if (!Finished.Contains(request.Status) || request.Status == RequestStatus.InLibrary || request.UpgradesFileId is not null
-            || await db.Requests.AnyAsync(r => r.ParentRequestId == request.Id, ct))
+        if (!await MayKeepAsync(request, ct))
             return false;
         var job = await db.Jobs.FirstOrDefaultAsync(j => j.Id == jobId && j.RequestId == request.Id, ct);
-        if (job is not { Verification: VerificationResult.SuspectLossless or VerificationResult.QualityRefused, PluginInstanceId: { } plugin, CandidateJson: { } json, StagingDirectory: { } staged }
-            || !Directory.Exists(Path.Combine(Path.GetFullPath(options.Value.StagingPath), staged)))
+        if (job is null || !Keepable(job) || job is not { PluginInstanceId: { } plugin, CandidateJson: { } json })
             return false;
         var candidate = JsonSerializer.Deserialize<Candidate>(json, RetrievalJson.Options)!;
         request.ChoiceJson = JsonSerializer.Serialize(new Choice(plugin, candidate, job.Id), RetrievalJson.Options);
         request.Status = RequestStatus.Queued;
-        request.Detail = "Keeping the copy that wasn't kept";
+        request.Detail = "Keeping the copy that was turned away";
         request.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
         await UpdateAncestorsAsync(request.ParentRequestId, ct);
         signal.Wake();
         return true;
+    }
+
+    // A finished track request that didn't end in the library, nor upgrades a file, can have a copy kept by hand.
+    private async Task<bool> MayKeepAsync(Request request, CancellationToken ct) =>
+        request.TargetKind == EntityKind.Track && Finished.Contains(request.Status) && request.Status != RequestStatus.InLibrary
+        && request.UpgradesFileId is null && request.Mode == RequestMode.Permanent
+        && !await db.Requests.AnyAsync(r => r.ParentRequestId == request.Id, ct);
+
+    // An attempt whose copy a check turned away, for its length or its quality, with its audio still in staging.
+    private bool Keepable(Job job)
+    {
+        if (job is not { Verification: VerificationResult.DurationMismatch or VerificationResult.SuspectLossless or VerificationResult.QualityRefused,
+                PluginInstanceId: not null, CandidateJson: not null, StagingDirectory: { } staged })
+            return false;
+        var directory = Path.Combine(Path.GetFullPath(options.Value.StagingPath), staged);
+        return Directory.Exists(directory) && Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories)
+            .Any(f => LibraryScanner.AudioExtensions.Contains(Path.GetExtension(f)));
     }
 
     /// <summary>Recomputes the state of every request above this one from its parts.</summary>
@@ -341,10 +358,11 @@ public sealed class RequestService(MelodexDbContext db, RequestSignal signal, Re
             return null;
         var children = await db.Requests.Where(r => r.ParentRequestId == id).OrderBy(r => r.CreatedAt).ToListAsync(ct);
         var childInfos = await ToInfosAsync(children, ct);
+        var mayKeep = await MayKeepAsync(request, ct);
         return (await ToInfoAsync(request, ct)) with
         {
             Children = childInfos,
-            Jobs = request.Jobs.OrderBy(j => j.CreatedAt).Select(ToInfo).ToList(),
+            Jobs = request.Jobs.OrderBy(j => j.CreatedAt).Select(j => ToInfo(j) with { Keepable = mayKeep && Keepable(j) }).ToList(),
         };
     }
 
@@ -390,7 +408,7 @@ public sealed class RequestService(MelodexDbContext db, RequestSignal signal, Re
         return new RequestInfo(r.Id, ToKind(r.TargetKind), r.TargetId, r.EditionId, r.Title, (RequestState)(int)r.Status, r.Detail,
             r.ParentRequestId, r.CreatedAt, r.UpdatedAt, parts is { Total: > 0 } ? parts : null, ListenNow: r.Mode == RequestMode.ListenNow,
             Paused: r.Paused, QueueOrder: r.QueueOrder, Upgrade: r.UpgradesFileId != null && !r.Replace, Target: target, Ended: ended,
-            Replace: r.Replace);
+            Replace: r.Replace, KeptAnyway: r.KeptAnyway);
     }
 
     // What each request is for, as the catalogue has it now, in a few queries for them all; missing once that's gone from it.
@@ -521,4 +539,6 @@ public sealed class RequestCancellations
 
 /// <summary>A candidate the user picked, and the plugin instance that offered it.</summary>
 /// <param name="Keep">The attempt whose copy, still in staging, is kept as it is, without fetching or checking its quality.</param>
-public sealed record Choice(Guid PluginInstanceId, Candidate Candidate, Guid? Keep = null);
+/// <param name="Keep">An attempt whose copy, turned away, is to be kept as it is.</param>
+/// <param name="Unchecked">Keep what the candidate fetches as it is, without checking its length or quality.</param>
+public sealed record Choice(Guid PluginInstanceId, Candidate Candidate, Guid? Keep = null, bool Unchecked = false);
