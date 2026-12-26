@@ -1,3 +1,4 @@
+@implements IDisposable
 @inject Player Player
 @inject AuthState Auth
 @inject MelodexClient Api
@@ -173,7 +174,10 @@
     [Parameter] public IReadOnlyList<PlaylistItem>? Keep { get; set; }
 
     /// <summary>Being fetched into the library: given by the <see cref="RequestSpinner"/> it's the menu of.</summary>
-    [CascadingParameter(Name = "Fetching")] public bool Fetching { get; set; }
+    [CascadingParameter] public RequestSpinner? Spinner { get; set; }
+
+    // Being fetched, as the RequestSpinner it's in says (#278).
+    private bool Fetching => Spinner?.ShownFetching == true;
 
     // A song being fetched can go in a playlist already, which keeps it by its song until it's filed.
     private IReadOnlyList<PlaylistItem>? Keeping => Keep ?? (Fetching && ListenTrackId is { } song ? [new PlaylistItem(song)] : null);
@@ -385,4 +389,15 @@
             _open = false;
         }
     }
+
+    // Drawn again as the RequestSpinner it's in changes what it shows (#420).
+    private void SpinnerChanged() => StateHasChanged();
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        Spinner?.Watch(SpinnerChanged);
+    }
+
+    public void Dispose() => Spinner?.Unwatch(SpinnerChanged);
 }
