@@ -6,6 +6,9 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ### Added
 
+- Search asks a busy catalogue again by itself (#414): after 5, 10 and 20 seconds, counting down, with **Try now**
+  and **Stop**, then **Try again** if it's still busy. What's shown stays, and only the kinds that didn't answer are
+  asked again.
 - The player bar's lyrics button opens the lyrics in a pop-up above the bar, as the queue's button does, instead of the
   full-screen player (#305). They follow along there too, and the button in its corner opens them full screen. While
   a Listen now song is still on its way, the button waits and the pop-up closes, and the full-screen player says it's

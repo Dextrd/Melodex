@@ -20,6 +20,9 @@ you're missing is for **Library → Browse**. As you type, what Melodex already 
 arrow at the end of the box, to search the catalogue: the page says it's searching until the answers are in, then
 shows them all at once, best first. If the catalogue takes more than a few seconds, what Melodex holds shows
 meanwhile, and the catalogue's answers are added below it as they come.
+If the catalogue is too busy to answer, or can't be reached, Search asks it again by itself after 5, 10 and 20
+seconds, counting down, with **Try now** and **Stop** beside the note; what's shown stays, and what it finds is added.
+After that it stops and says so, with **Try again**. A new search, clearing the box or leaving the page stops it.
 
 On **All**, artists and albums are each a row that scrolls sideways; **Show all** in the corner, when there's more than
 fits, opens the row out into all of them, and **Show less** folds it back. Click a section's title to shut it, or open it again; the page remembers.

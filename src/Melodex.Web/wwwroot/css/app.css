@@ -1564,6 +1564,9 @@ svg.flip { transform: scaleY(-1); }
 .search-go:disabled { background: var(--bg); border-color: var(--border); color: var(--muted); cursor: default; }
 .search-go svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .search-go .spinner { width: .9rem; height: .9rem; margin: 0; } /* in the middle: not a label's, with a gap after */
+/* A catalogue too busy to answer, asked again by itself (#414). */
+.search-retry { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+.search-retry .spinner { margin: 0; }
 /* Searching is what the page is for, so its box is never folded into a button, and takes whatever the row has spare. */
 .search-bar .toolbar.one-line .filter { flex: 1 1 12rem; max-width: none; }
 /* On a phone: the box and the sort buttons share the first line, the box taking what's left; the kinds take the line
