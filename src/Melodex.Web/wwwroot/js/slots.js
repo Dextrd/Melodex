@@ -24,4 +24,10 @@ customElements.define('melodex-slots', class extends HTMLElement {
 });
 
 // Resolves once the browser has drawn the page as it is now: after the next frame, not before it (Browse, #405).
-window.melodexPainted = () => new Promise(done => requestAnimationFrame(() => setTimeout(done, 0)));
+// A page whose frames are held back (a tab out of sight) doesn't wait on them for longer than a moment.
+window.melodexPainted = () => new Promise(done => {
+    let gone = false;
+    const go = () => gone || (gone = true, setTimeout(done, 0));
+    requestAnimationFrame(go);
+    setTimeout(go, 50);
+});

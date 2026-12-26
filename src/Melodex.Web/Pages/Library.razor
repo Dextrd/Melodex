@@ -140,39 +140,17 @@ else
                     </thead>
                     @* Only the rows near the screen are drawn; the rest are slots, which shimmer if they're scrolled to before they are. *@
                     <tbody>
-                        <Virtualize Items="tracks" Context="track" ItemSize="56" OverscanCount="15" SpacerElement="tr">
-                            <tr @key="track.FileId" class="@(Player.IsNow(track.TrackId) ? "playing" : "")">
-                                <td class="cover-col">
-                                    @if (Format.AlbumHref(track) is { } albumHref) { <a href="@albumHref" tabindex="-1"><Cover Url="@track.CoverUrl" /></a> }
-                                    else { <Cover Url="@track.CoverUrl" /> }
-                                </td>
-                                <td class="track-main">
-                                    <div class="ellipsis"><a href="@(track.Local ? Format.AlbumHref(track) : $"tracks/{track.TrackId}")" class="plain">@track.Title</a></div>
-                                    <div class="muted small ellipsis">
-                                        @if (track.ArtistId is { } artistId) { <a class="muted" href="artists/@artistId">@track.ArtistCredit</a> } else { @track.ArtistCredit }
-                                        <QualityBadge Quality="track.Quality" Dot="true" />
-                                    </div>
-                                </td>
-                                <td class="hide-narrow muted small ellipsis">
-                                    @if (Format.AlbumHref(track) is { } href) { <a class="muted" href="@href">@track.AlbumTitle</a> } else { @track.AlbumTitle }
-                                </td>
-                                <td class="num hide-narrow muted">@Format.Duration(track.DurationSeconds)</td>
-                                <td class="num actions">
-                                    @if (track.Local)
-                                    {
-                                        <IconButton Icon="play" Requires="@UserPermissions.Listen" Title="Play the tracks listed from here" OnClick="() => PlayFromAsync(track)" />
-                                    }
-                                    else
-                                    {
-                                        @* A spinner in its place while it's being upgraded or replaced (#278). *@
-                                        <RequestSpinner Kind="RequestKind.Track" Id="track.TrackId"><IconButton Icon="play" Requires="@UserPermissions.Listen" Title="Play the tracks listed from here" OnClick="() => PlayFromAsync(track)" /></RequestSpinner>
-                                    }@* no space: buttons line up from row to row *@<ItemMenu Entry="PlayerEntry.Owned(track)" Keep="[new PlaylistItem(FileId: track.FileId)]" Name="@track.Title"
-                                              UpgradeTrackId="@(track.Local ? null : track.TrackId)" AlbumHref="@Format.AlbumHref(track)"
-                                              ArtistHref="@(track.ArtistId is { } artist ? $"artists/{artist}" : null)"
-                                              OnRemove="@EventCallback.Factory.Create(this, () => RemoveTrack(track))" />
-                                </td>
-                            </tr>
-                        </Virtualize>
+                        @* The first rows drawn straight away, in order; the rest only near the screen, as slots until then (#405). *@
+                        @foreach (var track in tracks.Take(FirstRows))
+                        {
+                            @TrackRow(track)
+                        }
+                        @if (tracks.Count > FirstRows)
+                        {
+                            <Virtualize Items="tracks.Skip(FirstRows).ToList()" Context="track" ItemSize="56" OverscanCount="15" SpacerElement="tr">
+                                @TrackRow(track)
+                            </Virtualize>
+                        }
                     </tbody>
                 </table>
             </div>
@@ -220,6 +198,45 @@ else
 }
 
 @code {
+    /// <summary>How many tracks are drawn straight away, before the rest are drawn as they're scrolled to.</summary>
+    private const int FirstRows = 20;
+
+    // One track's row.
+    private RenderFragment TrackRow(LibraryTrack track) => __builder =>
+    {
+                            <tr @key="track.FileId" class="@(Player.IsNow(track.TrackId) ? "playing" : "")">
+                                <td class="cover-col">
+                                    @if (Format.AlbumHref(track) is { } albumHref) { <a href="@albumHref" tabindex="-1"><Cover Url="@track.CoverUrl" /></a> }
+                                    else { <Cover Url="@track.CoverUrl" /> }
+                                </td>
+                                <td class="track-main">
+                                    <div class="ellipsis"><a href="@(track.Local ? Format.AlbumHref(track) : $"tracks/{track.TrackId}")" class="plain">@track.Title</a></div>
+                                    <div class="muted small ellipsis">
+                                        @if (track.ArtistId is { } artistId) { <a class="muted" href="artists/@artistId">@track.ArtistCredit</a> } else { @track.ArtistCredit }
+                                        <QualityBadge Quality="track.Quality" Dot="true" />
+                                    </div>
+                                </td>
+                                <td class="hide-narrow muted small ellipsis">
+                                    @if (Format.AlbumHref(track) is { } href) { <a class="muted" href="@href">@track.AlbumTitle</a> } else { @track.AlbumTitle }
+                                </td>
+                                <td class="num hide-narrow muted">@Format.Duration(track.DurationSeconds)</td>
+                                <td class="num actions">
+                                    @if (track.Local)
+                                    {
+                                        <IconButton Icon="play" Requires="@UserPermissions.Listen" Title="Play the tracks listed from here" OnClick="() => PlayFromAsync(track)" />
+                                    }
+                                    else
+                                    {
+                                        @* A spinner in its place while it's being upgraded or replaced (#278). *@
+                                        <RequestSpinner Kind="RequestKind.Track" Id="track.TrackId"><IconButton Icon="play" Requires="@UserPermissions.Listen" Title="Play the tracks listed from here" OnClick="() => PlayFromAsync(track)" /></RequestSpinner>
+                                    }@* no space: buttons line up from row to row *@<ItemMenu Entry="PlayerEntry.Owned(track)" Keep="[new PlaylistItem(FileId: track.FileId)]" Name="@track.Title"
+                                              UpgradeTrackId="@(track.Local ? null : track.TrackId)" AlbumHref="@Format.AlbumHref(track)"
+                                              ArtistHref="@(track.ArtistId is { } artist ? $"artists/{artist}" : null)"
+                                              OnRemove="@EventCallback.Factory.Create(this, () => RemoveTrack(track))" />
+                                </td>
+                            </tr>
+    };
+
     // A view's shape while it's on its way: tiles for artists and albums, rows of songs for tracks. Held back a
     // moment, so a view that's quick to come doesn't flash it.
     private static RenderFragment Slots(string view) => @<div class="view-slots">@SlotsOf(view)</div>;
