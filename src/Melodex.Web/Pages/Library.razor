@@ -78,6 +78,8 @@
 }
 else
 {
+@* Faded in once drawn, so a list settling into place (a long one's first rows) isn't seen doing it. *@
+<div class="browse-view">
 @switch (_view)
 {
     case "albums":
@@ -214,11 +216,15 @@ else
         }
         break;
 }
+</div>
 }
 
 @code {
-    // A view's shape while it's on its way: tiles for artists and albums, rows of songs for tracks.
-    private static RenderFragment Slots(string view) => view switch
+    // A view's shape while it's on its way: tiles for artists and albums, rows of songs for tracks. Held back a
+    // moment, so a view that's quick to come doesn't flash it.
+    private static RenderFragment Slots(string view) => @<div class="view-slots">@SlotsOf(view)</div>;
+
+    private static RenderFragment SlotsOf(string view) => view switch
     {
         "tracks" => @<SongSlots Count="10" />,
         "albums" => @<TileSlots Row="false" Count="12" />,

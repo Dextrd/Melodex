@@ -1275,6 +1275,7 @@ fieldset.row { border: 0; margin: 0; padding: 0; min-width: 0; }
 .segmented.ownership.missing .thumb { background: var(--missing-bg); }
 .segmented.ownership.missing button.selected { color: var(--missing); }
 @media (prefers-reduced-motion: reduce) { .segmented.slider .thumb { transition: none; } }
+.segmented.slider.still .thumb, .segmented.slider.still button { transition: none; }
 .ownership-busy { width: 1rem; height: 1rem; color: var(--accent); opacity: 0; transition: opacity 0s; }
 .ownership-busy.on { opacity: 1; transition-delay: .12s; }
 /* The page itself doesn't take part in transitions, only the tiles, so the rest changes at once without a flicker. */
@@ -2329,3 +2330,10 @@ a.toast-body:hover .toast-title { text-decoration: underline; }
 
 /* Review's upgrades: play the original or the upgrade, under each (#239). */
 .review-item .held-play { margin-top: .4rem; }
+
+/* Browse (#405): a view's slots come after a moment, so a quick one doesn't flash them, and the view fades in once
+   drawn, so its list settling into place isn't seen. */
+@keyframes browse-in { from { opacity: 0; } }
+.view-slots { animation: browse-in .25s ease-out .15s both; }
+.browse-view { animation: browse-in .18s ease-out .06s both; }
+@media (prefers-reduced-motion: reduce) { .view-slots, .browse-view { animation: none; } }

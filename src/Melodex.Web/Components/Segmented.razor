@@ -1,7 +1,10 @@
 @typeparam T
 
-@* A row of choices, one picked, with a highlight that slides to it. *@
-<div class="segmented slider @Class @(Disabled ? "disabled" : "")" role="radiogroup" aria-disabled="@(Disabled ? "true" : null)" aria-label="@Label" style="--count: @Options.Count; --index: @Index">
+@*
+    A row of choices, one picked, with a highlight that slides to it. It starts where the first choice it's given is,
+    rather than sliding there from the first option while the page works out which that is (#405).
+*@
+<div class="segmented slider @Class @(Disabled ? "disabled" : "") @(_settled ? "" : "still")" role="radiogroup" aria-disabled="@(Disabled ? "true" : null)" aria-label="@Label" style="--count: @Options.Count; --index: @Index">
     <span class="thumb" aria-hidden="true"></span>
     @foreach (var (value, label, hint) in Options)
     {
@@ -23,6 +26,24 @@
 
     /// <summary>Shown, but can't be changed, such as while the page loads.</summary>
     [Parameter] public bool Disabled { get; set; }
+
+    // Shown at a real choice once: from then on, the highlight slides.
+    private bool _settled;
+
+    private bool Known => Options.Any(o => EqualityComparer<T>.Default.Equals(o.Value, Value));
+
+    // A moment after, so the browser has drawn it in place before the highlight may slide.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_settled || _settling || !Known)
+            return;
+        _settling = true;
+        await Task.Delay(100);
+        _settled = true;
+        StateHasChanged();
+    }
+
+    private bool _settling;
 
     private int Index => Math.Max(0, Options.ToList().FindIndex(o => EqualityComparer<T>.Default.Equals(o.Value, Value)));
 }
