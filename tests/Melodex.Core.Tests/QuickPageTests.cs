@@ -61,6 +61,9 @@ public sealed class QuickPageTests : IDisposable
         while (await RefreshedAsync(known.Id) <= old && DateTime.UtcNow < deadline)
             await Task.Delay(100);
         Assert.True(await RefreshedAsync(known.Id) > old);
+        // The fetch saves the editions before it finishes, so it may still be going for a moment (#280).
+        while ((await _api.GetAlbumAsync(known.Id, quick: true))!.Fetching && DateTime.UtcNow < deadline)
+            await Task.Delay(100);
         Assert.False((await _api.GetAlbumAsync(known.Id, quick: true))!.Fetching);
     }
 

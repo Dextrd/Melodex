@@ -75,6 +75,9 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ### Changed
 
+- A library scan says how many files it has read at least every second, not only every 50, and when it's saving them,
+  so a slow one shows where it is (#280).
+
 - Browse switches between Artists, Albums and Tracks at once (#405): the toggle slides as you click, and the view
   shows as shimmering tiles or song rows straight away, then fills in, showing what was loaded last while a fresh copy
   loads. The search box, filters and count stay usable meanwhile. A view that comes quickly fades in without
