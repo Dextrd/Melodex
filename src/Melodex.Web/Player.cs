@@ -308,7 +308,11 @@ public sealed class Player : IAsyncDisposable
         {
             lyrics = none;
         }
-        return _lyrics[key] = lyrics;
+        // A song fetched to listen to may still get its own, as it's added to the library or once they're found:
+        // what it has so far isn't kept, so it's asked again.
+        if (entry.ListenId is null || entry.ListenState == ListenNowState.InLibrary || lyrics.Kind != LyricsKind.None)
+            _lyrics[key] = lyrics;
+        return lyrics;
     }
 
     /// <summary>Remembers lyrics just found, so the player shows them.</summary>

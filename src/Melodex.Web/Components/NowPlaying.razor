@@ -134,49 +134,7 @@
         }
         else if (Player.Panel == PlayerPanel.Lyrics)
         {
-            <aside class="np-panel np-lyrics @(_lyrics?.Kind == LyricsKind.Plain ? "plain" : "")" @ref="_lyricsPanel">
-                @if (now is null)
-                {
-                    <p class="muted np-note">Nothing's playing.</p>
-                }
-                else if (_lyrics is null)
-                {
-                    <Loading Inline="true" />
-                    @if (now.ListenId is not null)
-                    {
-                        <p class="muted small np-note">Looking for its lyrics…</p>
-                    }
-                }
-                else if (_lyrics.Kind == LyricsKind.Synced)
-                {
-                    @foreach (var line in _lyrics.Lines)
-                    {
-                        <div class="line @(line.Text.Length == 0 ? "gap" : "")" data-time="@line.Seconds?.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)">@(line.Text.Length == 0 ? "♪" : line.Text)</div>
-                    }
-                }
-                else if (_lyrics.Kind == LyricsKind.Plain)
-                {
-                    <p class="muted small np-note">These lyrics aren't timed, so they don't follow along.</p>
-                    @foreach (var line in _lyrics.Lines)
-                    {
-                        <div class="line @(line.Text.Length == 0 ? "gap" : "")">@line.Text</div>
-                    }
-                }
-                else
-                {
-                    <div class="np-note">
-                        <p>No lyrics for this song.</p>
-                        @if (now.ListenId is null && now.FileId is null && Auth.May(UserPermissions.Format))
-                        {
-                            <button @onclick="FindLyricsAsync" disabled="@_finding">
-                                @if (_finding) { <span class="spinner"></span> }
-                                Find lyrics
-                            </button>
-                            @if (_findError is not null) { <p class="error small">@_findError</p> }
-                        }
-                    </div>
-                }
-            </aside>
+            <LyricsView Class="np-panel" />
         }
     </div>
     @* Inside, so it shows in full screen too. *@
@@ -197,7 +155,7 @@
         _ => "Repeat: go round the queue again at the end (R)",
     };
 
-    private ElementReference _root, _canvas, _lyricsPanel;
+    private ElementReference _root, _canvas;
     private PlayerEntry? _adding;
     private IJSObjectReference? _script;
     private bool _visualiser = true, _visualising, _fullscreen;
@@ -206,12 +164,6 @@
     private bool _barsOff;
 
     private bool Visualiser => _visualiser && !_barsOff;
-    private TrackLyrics? _lyrics;
-    private Timer? _lyricsRetry;
-    private PlayerEntry? _lyricsOf;
-    private bool _following, _finding;
-    private string? _findError;
-    private PlayerPanel _lastPanel;
 
     protected override async Task OnInitializedAsync()
     {
@@ -228,45 +180,7 @@
         }
     }
 
-    protected override async Task OnParametersSetAsync() => await LoadLyricsAsync();
-
-    private void Redraw() => InvokeAsync(async () =>
-    {
-        await LoadLyricsAsync();
-        StateHasChanged();
-    });
-
-    // The lyrics of what's playing, when the panel shows them; fetched again when the song changes.
-    private async Task LoadLyricsAsync()
-    {
-        if (Player.Panel != PlayerPanel.Lyrics || Player.Now is not { } now || ReferenceEquals(now, _lyricsOf))
-            return;
-        _lyricsOf = now;
-        _lyrics = null;
-        _following = false;
-        _findError = null;
-        try
-        {
-            var lyrics = await Player.LyricsAsync(now);
-            if (ReferenceEquals(Player.Now, now))
-                _lyrics = lyrics;
-            // Still on their way, for a song fetched to listen to: asked again in a moment.
-            _lyricsRetry?.Dispose();
-            if (lyrics is null && ReferenceEquals(Player.Now, now))
-                _lyricsRetry = new Timer(_ => InvokeAsync(async () =>
-                {
-                    if (!ReferenceEquals(Player.Now, now) || !ReferenceEquals(_lyricsOf, now))
-                        return;
-                    _lyricsOf = null;
-                    await LoadLyricsAsync();
-                }), null, TimeSpan.FromSeconds(2), Timeout.InfiniteTimeSpan);
-        }
-        catch (Exception e) when (e is HttpRequestException or MelodexApiException)
-        {
-            _lyrics = new TrackLyrics(LyricsKind.None, [], null);
-        }
-        StateHasChanged();
-    }
+    private void Redraw() => InvokeAsync(StateHasChanged);
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -278,25 +192,6 @@
         {
             _visualising = Player.Visualising = true;
             await _script.InvokeVoidAsync("startVisualiser", _canvas);
-        }
-
-        // The panel changed, or the lyrics did: follow them, or stop.
-        var synced = Player.Panel == PlayerPanel.Lyrics && _lyrics?.Kind == LyricsKind.Synced;
-        if (synced && !_following)
-        {
-            _following = true;
-            await _script.InvokeVoidAsync("followLyrics", _lyricsPanel);
-        }
-        else if (!synced && _following)
-        {
-            _following = false;
-            await _script.InvokeVoidAsync("unfollowLyrics");
-        }
-        if (Player.Panel != _lastPanel)
-        {
-            _lastPanel = Player.Panel;
-            if (Player.Panel == PlayerPanel.Lyrics)
-                await LoadLyricsAsync();
         }
     }
 
@@ -315,28 +210,6 @@
     {
         _script ??= await Player.ScriptAsync();
         _fullscreen = await _script.InvokeAsync<bool>("toggleFullscreen", _root);
-    }
-
-    private async Task FindLyricsAsync()
-    {
-        if (Player.Now is not { } now)
-            return;
-        _finding = true;
-        _findError = null;
-        try
-        {
-            var lyrics = await Api.FindTrackLyricsAsync(now.TrackId);
-            Player.SetLyrics(now, lyrics);
-            if (ReferenceEquals(Player.Now, now))
-                _lyrics = lyrics;
-            if (lyrics.Kind == LyricsKind.None)
-                _findError = "None of the lyrics sources has lyrics for it.";
-        }
-        catch (Exception e) when (e is HttpRequestException or MelodexApiException)
-        {
-            _findError = e.Message;
-        }
-        _finding = false;
     }
 
     private async Task KeyAsync(KeyboardEventArgs e)
@@ -362,7 +235,6 @@
 
     public async ValueTask DisposeAsync()
     {
-        _lyricsRetry?.Dispose();
         Player.Changed -= Redraw;
         Player.TimeChanged -= Redraw;
         Player.Visualising = false;
@@ -371,7 +243,6 @@
             try
             {
                 await _script.InvokeVoidAsync("stopVisualiser");
-                await _script.InvokeVoidAsync("unfollowLyrics");
             }
             catch (JSDisconnectedException)
             {
