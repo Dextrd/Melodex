@@ -1,3 +1,4 @@
+@implements IDisposable
 @inject AuthState Auth
 @inject Player Player
 
@@ -12,7 +13,7 @@
     }
     else
     {
-        <Icon Name="@(_done ? "done" : Follows && Lit == "playing" ? "pause" : Icon)" />
+        @Melodex.Web.Components.Icon.Glyph(_done ? "done" : Follows && Lit == "playing" ? "pause" : Icon)
     }
     @if (Label is not null) { <span>@Label</span> }
 </button>
@@ -46,7 +47,9 @@
     /// "playing", "paused" or "ready", from a song's <see cref="RequestSpinner"/>. Its play or Listen now button follows
     /// the player's own while it's the song playing: pause while it plays, carrying on while it's paused; and is lit.
     /// </summary>
-    [CascadingParameter(Name = "Lit")] public string? Lit { get; set; }
+    [CascadingParameter] public RequestSpinner? Spinner { get; set; }
+
+    private string? Lit => Spinner?.ShownLit;
 
     // A song's play or Listen now button, told how it's doing.
     private bool Follows => Icon is "play" or "listen" && Lit is not null;
@@ -81,4 +84,15 @@
         await Task.Delay(1500);
         _done = false;
     }
+
+    // Drawn again as the RequestSpinner it's in changes what it shows (#420).
+    private void SpinnerChanged() => StateHasChanged();
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        Spinner?.Watch(SpinnerChanged);
+    }
+
+    public void Dispose() => Spinner?.Unwatch(SpinnerChanged);
 }

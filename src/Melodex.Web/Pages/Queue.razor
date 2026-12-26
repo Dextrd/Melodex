@@ -57,7 +57,9 @@ else
                         var now = index == Player.Current;
                         var albumHref = entry.AlbumHref;
                     }
-                    <tr @key="entry" class="@(now ? "playing" : index < Player.Current ? "played" : "") @(entry.Unplayable ? "dim" : "") @Drag.Class(index)"
+                    @* Drawn once, and again only when something it shows changes (#420): a queue's songs change as they're fetched. *@
+                    <StableRow @key="entry" Version="(entry, index, now, index < Player.Current, now && Player.Playing, entry.Unplayable, State(entry), Drag.Class(index), index == Player.Queue.Count - 1)">
+                    <tr class="@(now ? "playing" : index < Player.Current ? "played" : "") @(entry.Unplayable ? "dim" : "") @Drag.Class(index)"
                         @ondragover="() => Drag.Over(index)" @ondragover:preventDefault="true" @ondrop="() => Drag.Drop(index, Player.Move)" @ondrop:preventDefault="true">
                         <td class="num muted"><div class="drag-num"><DragHandle OnStart="() => Drag.Start(index)" OnEnd="Drag.End" />@(index + 1)</div></td>
                         <td class="cover-col">
@@ -88,6 +90,7 @@ else
                             </div>
                         </td>
                     </tr>
+                    </StableRow>
                 </Virtualize>
             </tbody>
         </table>

@@ -82,6 +82,9 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ### Fixed
 
+- Long lists of songs scroll smoothly (#420): on Browse, playlists, the queue and import lists, a row is drawn once
+  and again only when what it shows changes, and its menu and icons are lighter to draw, so scrolling no longer stops
+  every few rows to redraw what's already on screen.
 - With shuffle on, picking the first song of a list plays it, rather than a random one, with the rest shuffled after
   it, as any other song picked does. Play and Shuffle for a whole list still start with a random song (#399).
 - On the settings pages, a note after a tick box no longer sits right against it, and the schedule note has a space

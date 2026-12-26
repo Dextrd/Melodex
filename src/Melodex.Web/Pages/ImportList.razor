@@ -158,7 +158,9 @@ else
             <colgroup><col class="num-col" /><col class="import-given-col hide-narrow" /><col class="cover-col" /><col /><col class="import-state-col hide-narrow" /><col class="icons-2-col" /></colgroup>
             <tbody>
                 <Virtualize Items="Shown" Context="line" ItemSize="56" OverscanCount="15" SpacerElement="tr">
-                    <tr @key="line.Id" class="@(line.Outcome == ImportOutcome.Dropped ? "dim" : "")">
+                    @* Drawn once, and again only when something it shows changes (#420). *@
+                    <StableRow @key="line.Id" Version="(line, line.Id == matching, ImportCounts.Request(Tracker.Requests, summary, line), summary.State, summary.Albums)">
+                    <tr class="@(line.Outcome == ImportOutcome.Dropped ? "dim" : "")">
                         <td class="num muted">@(line.Position + 1)</td>
                         <td class="hide-narrow">
                             <div class="ellipsis" title="@line.Song.Title">@(line.Song.Title.Length > 0 ? line.Song.Title : "A YouTube video, to look up")</div>
@@ -218,6 +220,7 @@ else
                             }
                         </td>
                     </tr>
+                    </StableRow>
                 </Virtualize>
             </tbody>
         </table>

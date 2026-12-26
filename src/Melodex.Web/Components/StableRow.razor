@@ -1,0 +1,27 @@
+@*
+    A row in a long list that's drawn once and then only again when what it shows changes (#420): its Version, a value
+    made of everything the row shows. When the list scrolls on, or the page redraws for something else, the rows already
+    drawn are left as they are and only new ones are built, so scrolling doesn't stall on redrawing what's on screen.
+    What a row's own parts follow themselves (a spinner, an open menu) still redraws them.
+*@
+@ChildContent
+
+@code {
+    /// <summary>Everything the row shows: a tuple or record that's equal when nothing it shows has changed.</summary>
+    [Parameter, EditorRequired] public object? Version { get; set; }
+
+    [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = null!;
+
+    private object? _drawn;
+
+    // Its first drawing always happens; what it showed then is what later ones are checked against.
+    protected override void OnInitialized() => _drawn = Version;
+
+    protected override bool ShouldRender()
+    {
+        if (Equals(_drawn, Version))
+            return false;
+        _drawn = Version;
+        return true;
+    }
+}
