@@ -128,7 +128,7 @@ else
                 </thead>
                 @* Only the rows near the screen are drawn; the rest are slots, which shimmer if they're scrolled to before they are. *@
                 <tbody>
-                    <Virtualize Items="_rows" Context="row" ItemSize="56" OverscanCount="15" SpacerElement="tr">
+                    <Virtualize Items="_rows" Context="row" ItemSize="56" OverscanCount="5" SpacerElement="tr">
                         @{
                             var (song, index) = row;
                             var canPlay = song.State is PlaylistSongState.Library or PlaylistSongState.Local;
@@ -141,7 +141,7 @@ else
                             @ondrop="() => Drag.DropAsync(index, MoveToAsync)" @ondrop:preventDefault="true">
                             <td class="num muted"><div class="drag-num"><DragHandle Disabled="_busy" OnStart="() => Drag.Start(index)" OnEnd="Drag.End" />@(index + 1)</div></td>
                             <td class="cover-col">
-                                @if (albumHref is not null) { <a href="@albumHref" tabindex="-1"><Cover Url="@song.CoverUrl" /></a> } else { <Cover Url="@song.CoverUrl" /> }
+                                @if (albumHref is not null) { <a href="@albumHref" tabindex="-1">@Cover.Draw(song.CoverUrl)</a> } else { @Cover.Draw(song.CoverUrl) }
                             </td>
                             <td class="track-main">
                                 <div class="ellipsis">

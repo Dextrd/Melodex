@@ -28,6 +28,15 @@
     /// <summary>Several files' worst quality, of files not all alike.</summary>
     [Parameter] public bool Mixed { get; set; }
 
+    /// <summary>The dot alone, for a list that draws many (one in each row) without a component for each (#420).</summary>
+    public static RenderFragment DotOf(FileQuality? quality) => __builder =>
+    {
+        if (quality is { Codec: not null } known)
+        {
+            <span class="quality-dot @Class(known)" title="@known.Label · @known.Details" role="img" aria-label="@known.Label, @known.Details"></span>
+        }
+    };
+
     private static string Class(FileQuality quality) => (quality.Level switch
     {
         QualityLevel.HiRes => "hires",

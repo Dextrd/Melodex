@@ -147,7 +147,7 @@ else
                         }
                         @if (tracks.Count > FirstRows)
                         {
-                            <Virtualize Items="tracks.Skip(FirstRows).ToList()" Context="track" ItemSize="56" OverscanCount="15" SpacerElement="tr">
+                            <Virtualize Items="tracks.Skip(FirstRows).ToList()" Context="track" ItemSize="56" OverscanCount="5" SpacerElement="tr">
                                 <StableRow @key="track.FileId" Version="(track, Player.IsNow(track.TrackId))">@TrackRow(track)</StableRow>
                             </Virtualize>
                         }
@@ -207,14 +207,14 @@ else
     {
                             <tr class="@(Player.IsNow(track.TrackId) ? "playing" : "")">
                                 <td class="cover-col">
-                                    @if (Format.AlbumHref(track) is { } albumHref) { <a href="@albumHref" tabindex="-1"><Cover Url="@track.CoverUrl" /></a> }
-                                    else { <Cover Url="@track.CoverUrl" /> }
+                                    @if (Format.AlbumHref(track) is { } albumHref) { <a href="@albumHref" tabindex="-1">@Cover.Draw(track.CoverUrl)</a> }
+                                    else { @Cover.Draw(track.CoverUrl) }
                                 </td>
                                 <td class="track-main">
                                     <div class="ellipsis"><a href="@(track.Local ? Format.AlbumHref(track) : $"tracks/{track.TrackId}")" class="plain">@track.Title</a></div>
                                     <div class="muted small ellipsis">
                                         @if (track.ArtistId is { } artistId) { <a class="muted" href="artists/@artistId">@track.ArtistCredit</a> } else { @track.ArtistCredit }
-                                        <QualityBadge Quality="track.Quality" Dot="true" />
+                                        @QualityBadge.DotOf(track.Quality)
                                     </div>
                                 </td>
                                 <td class="hide-narrow muted small ellipsis">

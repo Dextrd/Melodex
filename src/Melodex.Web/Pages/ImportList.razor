@@ -157,7 +157,7 @@ else
         <table class="table track-list import-lines">
             <colgroup><col class="num-col" /><col class="import-given-col hide-narrow" /><col class="cover-col" /><col /><col class="import-state-col hide-narrow" /><col class="icons-2-col" /></colgroup>
             <tbody>
-                <Virtualize Items="Shown" Context="line" ItemSize="56" OverscanCount="15" SpacerElement="tr">
+                <Virtualize Items="Shown" Context="line" ItemSize="56" OverscanCount="5" SpacerElement="tr">
                     @* Drawn once, and again only when something it shows changes (#420). *@
                     <StableRow @key="line.Id" Version="(line, line.Id == matching, ImportCounts.Request(Tracker.Requests, summary, line), summary.State, summary.Albums)">
                     <tr class="@(line.Outcome == ImportOutcome.Dropped ? "dim" : "")">
@@ -167,8 +167,8 @@ else
                             <div class="muted small ellipsis">@Given(line.Song)</div>
                         </td>
                         <td class="cover-col">
-                            @if (line.Match?.AlbumId is { } albumId) { <a href="albums/@albumId" tabindex="-1"><Cover Url="@line.Match.CoverUrl" /></a> }
-                            else { <Cover Url="@line.Match?.CoverUrl" /> }
+                            @if (line.Match?.AlbumId is { } albumId) { <a href="albums/@albumId" tabindex="-1">@Cover.Draw(line.Match.CoverUrl)</a> }
+                            else { @Cover.Draw(line.Match?.CoverUrl) }
                         </td>
                         <td class="track-main">
                             @if (line.Match is { } match)
