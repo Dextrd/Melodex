@@ -1471,7 +1471,9 @@ svg.flip { transform: scaleY(-1); }
 
 /* Browse (#337): the search box is always a box. Where there's room, everything's on one line; short of it, the view
    takes a line to itself, then the box fills the next beside one button that opens the rest below. */
-.browse-bar .bar-filters, .browse-bar .bar-filters-inner { display: contents; }
+.browse-bar .bar-filters, .browse-bar .bar-filters-inner { display: contents; gap: inherit; }
+/* The box takes the room the line has spare, however wide. */
+.browse-bar .toolbar.one-line .filter { max-width: none; }
 .browse-bar .bar-filters-inner > * { flex: none; }
 /* Owned, all or missing as a menu where the toggle won't fit on the filters' line (#337). */
 .ownership-menu { display: none; }

@@ -54,7 +54,8 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 - Browse switches between Artists, Albums and Tracks at once (#405): the toggle slides as you click, and the view
   shows as shimmering tiles or song rows straight away, then fills in, showing what was loaded last while a fresh copy
   loads. The search box, filters and count stay usable meanwhile. A view that comes quickly fades in without
-  flashing the shimmer first, and the toggle starts on the view you were last on rather than sliding there.
+  flashing the shimmer first, and the toggle starts on the view you were last on rather than sliding there. Its search box fills the
+  row, and the sort buttons have their usual space between them again.
 - Top bars fit a phone (#337). Rows of tabs too wide for the screen fade at the edge with more beyond it, and the open
   tab scrolls into view: Library, Review, Activity and a user's. On Browse, Artists / Albums / Tracks take a line of
   their own, and the search box is always a box, filling the line beside one button for starred only, sort, audio and
