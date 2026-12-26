@@ -143,12 +143,12 @@ else
                         @* The first rows drawn straight away, in order; the rest only near the screen, as slots until then (#405). *@
                         @foreach (var track in tracks.Take(FirstRows))
                         {
-                            @TrackRow(track)
+                            <StableRow @key="track.FileId" Version="(track, Player.IsNow(track.TrackId))">@TrackRow(track)</StableRow>
                         }
                         @if (tracks.Count > FirstRows)
                         {
                             <Virtualize Items="tracks.Skip(FirstRows).ToList()" Context="track" ItemSize="56" OverscanCount="15" SpacerElement="tr">
-                                @TrackRow(track)
+                                <StableRow @key="track.FileId" Version="(track, Player.IsNow(track.TrackId))">@TrackRow(track)</StableRow>
                             </Virtualize>
                         }
                     </tbody>
@@ -201,11 +201,10 @@ else
     /// <summary>How many tracks are drawn straight away, before the rest are drawn as they're scrolled to.</summary>
     private const int FirstRows = 20;
 
-    // One track's row.
+    // One track's row, in a StableRow keyed by its file where it's used: a key only counts there, directly in the list,
+    // not inside this (#420). Drawn again only when the song or whether it's playing changes.
     private RenderFragment TrackRow(LibraryTrack track) => __builder =>
     {
-                            @* Drawn once, and again only when the song or whether it's playing changes (#420). *@
-                            <StableRow @key="track.FileId" Version="(track, Player.IsNow(track.TrackId))">
                             <tr class="@(Player.IsNow(track.TrackId) ? "playing" : "")">
                                 <td class="cover-col">
                                     @if (Format.AlbumHref(track) is { } albumHref) { <a href="@albumHref" tabindex="-1"><Cover Url="@track.CoverUrl" /></a> }
@@ -237,7 +236,6 @@ else
                                               OnRemove="@EventCallback.Factory.Create(this, () => RemoveTrack(track))" />
                                 </td>
                             </tr>
-                            </StableRow>
     };
 
     // A view's shape while it's on its way: tiles for artists and albums, rows of songs for tracks. Held back a
