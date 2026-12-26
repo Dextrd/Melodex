@@ -137,7 +137,11 @@ else
     <div class="search-results" @onclick="UsedResultsAsync">
     @if (_remoteBusy)
     {
-        <Loading Inline="true" Text="The catalogue is taking a while: here's what Melodex already holds, with its answers to follow below." />
+        @* In a box as the busy catalogue's note is: plain while it's on its way, amber while it's busy, red once it stops trying. *@
+        <div class="notice search-retry" role="status">
+            <span class="spinner"></span>
+            <span>The catalogue is taking a while: here's what Melodex already holds, with its answers to follow below.</span>
+        </div>
     }
     else if (_localOnly && Catalogue)
     {
@@ -561,7 +565,7 @@ else
         or System.Net.HttpStatusCode.TooManyRequests or System.Net.HttpStatusCode.BadGateway or System.Net.HttpStatusCode.GatewayTimeout;
 
     /// <summary>How long it waits before each time it asks again; then it stops and says so.</summary>
-    private static readonly TimeSpan[] RetryAfter = [TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(20)];
+    private static readonly TimeSpan[] RetryAfter = [TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10)];
 
     // The kinds still to ask for while it's busy, when it asks next, and whether it's asking or has stopped.
     private List<string>? _retryKinds;
@@ -571,7 +575,7 @@ else
     private CancellationTokenSource? _retrying;
     private TaskCompletionSource? _retryNow;
 
-    // Asks the catalogue again for the kinds it was too busy to answer, after 5, 10 and 20 seconds (at once first, if
+    // Asks the catalogue again for the kinds it was too busy to answer, after 3, 5 and 10 seconds (at once first, if
     // asked to), adding what they find to what's shown, as any search does; a new search, clearing the box or leaving the
     // page stops it.
     private async Task RetryAsync(string text, List<string> kinds, int search, bool now)
@@ -669,7 +673,7 @@ else
         if (_retryKinds is null)
             return;
         var seconds = Math.Max(1, (int)Math.Ceiling((_retryAt - DateTime.UtcNow).TotalSeconds));
-        <div class="notice search-retry" role="status">
+        <div class="notice search-retry @(_retryStopped ? "failed" : "warning")" role="status">
             @if (_retryAsking)
             {
                 <span class="spinner"></span>

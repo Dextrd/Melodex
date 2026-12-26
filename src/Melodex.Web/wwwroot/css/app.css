@@ -1567,6 +1567,8 @@ svg.flip { transform: scaleY(-1); }
 /* A catalogue too busy to answer, asked again by itself (#414). */
 .search-retry { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
 .search-retry .spinner { margin: 0; }
+.notice.search-retry { margin: 0 0 1rem; }
+.notice.search-retry.failed { border-color: var(--missing); background: var(--missing-bg); color: var(--text); }
 /* Searching is what the page is for, so its box is never folded into a button, and takes whatever the row has spare. */
 .search-bar .toolbar.one-line .filter { flex: 1 1 12rem; max-width: none; }
 /* On a phone: the box and the sort buttons share the first line, the box taking what's left; the kinds take the line

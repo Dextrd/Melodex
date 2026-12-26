@@ -20,7 +20,7 @@ you're missing is for **Library → Browse**. As you type, what Melodex already 
 arrow at the end of the box, to search the catalogue: the page says it's searching until the answers are in, then
 shows them all at once, best first. If the catalogue takes more than a few seconds, what Melodex holds shows
 meanwhile, and the catalogue's answers are added below it as they come.
-If the catalogue is too busy to answer, or can't be reached, Search asks it again by itself after 5, 10 and 20
+If the catalogue is too busy to answer, or can't be reached, Search asks it again by itself after 3, 5 and 10
 seconds, counting down, with **Try now** and **Stop** beside the note; what's shown stays, and what it finds is added.
 After that it stops and says so, with **Try again**. A new search, clearing the box or leaving the page stops it.
 
