@@ -12,7 +12,12 @@
 <div class="tile-grid" @ref="_element">
     @* An empty grid laid out as the rows are, to measure how many fit. *@
     <div class="tiles tile-probe" aria-hidden="true"></div>
-    @if (_columns > 0)
+    @if (_columns == 0 && Items.Count > 0)
+    {
+        @* Until it's measured, the shape of the tiles to come, so nothing blinks out between them (#405). *@
+        <TileSlots Row="false" Count="@Math.Min(Items.Count, 12)" Artist="ArtistSlots" />
+    }
+    else if (_columns > 0)
     {
         <Virtualize Items="Rows" Context="row" ItemSize="_rowHeight" OverscanCount="3" SpacerElement="melodex-slots">
             <div class="tiles tile-row" @key="row.Start">
@@ -29,6 +34,9 @@
     [Parameter, EditorRequired] public IReadOnlyList<TItem> Items { get; set; } = [];
 
     [Parameter, EditorRequired] public RenderFragment<TItem> ChildContent { get; set; } = null!;
+
+    /// <summary>Round covers in the slots shown before it's measured, as artists' are.</summary>
+    [Parameter] public bool ArtistSlots { get; set; }
 
     private sealed record Row(int Start);
 
