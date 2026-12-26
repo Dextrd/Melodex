@@ -242,6 +242,110 @@ public sealed class FormatTests(RequestFixture fixture)
         }
     }
 
+    // Excluded files of one's own under Daft Punk: one whose tags name an album, and one whose don't.
+    private async Task<(LibraryFile Placed, LibraryFile Loose)> ExcludedFilesAsync(MelodexDbContext db)
+    {
+        var source = Directory.EnumerateFiles(fixture.Music, "*", SearchOption.AllDirectories)
+            .First(f => LibraryScanner.AudioExtensions.Contains(Path.GetExtension(f).ToLowerInvariant()) && !f.Contains("Own Rips"));
+        Directory.CreateDirectory(Path.Combine(fixture.Music, "Own Rips"));
+        LibraryFile Add(string name, FileTags tags)
+        {
+            name += Path.GetExtension(source);
+            File.Copy(source, Path.Combine(fixture.Music, "Own Rips", name), overwrite: true);
+            var file = new LibraryFile { Path = $"Own Rips/{name}", Size = 1, ModifiedAt = DateTime.UtcNow, TagsJson = tags.ToJson(), ExcludedAt = DateTime.UtcNow };
+            db.LibraryFiles.Add(file);
+            return file;
+        }
+        var placed = Add("placed", new FileTags { Title = "Live Jam", Artist = "Daft Punk", Album = "Basement Tapes", Track = 1 });
+        var loose = Add("loose", new FileTags { Title = "Untitled Jam", Artist = "Daft Punk" });
+        await db.SaveChangesAsync();
+        return (placed, loose);
+    }
+
+    private async Task ForgetAsync(MelodexDbContext db, params Guid[] ids)
+    {
+        await db.LibraryFiles.Where(f => ids.Contains(f.Id)).ExecuteDeleteAsync();
+        Directory.Delete(Path.Combine(fixture.Music, "Own Rips"), recursive: true);
+    }
+
+    [TestLibraryFact]
+    public async Task Moving_moves_excluded_files_by_their_own_tags_and_leaves_those_without_enough()
+    {
+        using var services = fixture.Factory.Services.CreateScope();
+        var db = services.ServiceProvider.GetRequiredService<MelodexDbContext>();
+        var (placed, loose) = await ExcludedFilesAsync(db);
+        try
+        {
+            var artist = await db.Artists.FirstAsync(a => a.Name == "Daft Punk");
+            var scope = new FormatScope(FormatScopeKind.Artist, artist.Id);
+            var plan = await Api.GetFormatPlanAsync(scope);
+            Assert.Equal((1, 1), (plan.ExcludedMoving, plan.ExcludedStaying));
+            var library = await Api.GetFormatPlanAsync(new FormatScope(FormatScopeKind.Library));
+            Assert.True(library.ExcludedMoving >= 1 && library.ExcludedStaying >= 1);
+
+            // Without moving, they're left alone.
+            var keep = new FormatOptions { Titles = FormatSources.Keep, Numbers = FormatSources.Keep, Release = FormatSources.Keep, Identifiers = FormatSources.Keep,
+                Genres = FormatSources.Keep, Artwork = FormatSources.Keep };
+            var before = fixture.Importer.Formats.Count;
+            Assert.Equal(TaskState.Succeeded, (await WaitAsync(await Api.StartFormatAsync(new StartFormat(scope, keep with { Titles = FormatSources.Catalogue })))).State);
+            Assert.DoesNotContain(fixture.Importer.Formats.Skip(before).SelectMany(r => r.Files), f => f.Path.StartsWith("Own Rips/"));
+
+            // Moving, the one with an album goes by its own tags, which aren't rewritten, nor its cover.
+            before = fixture.Importer.Formats.Count;
+            var task = await WaitAsync(await Api.StartFormatAsync(new StartFormat(scope, keep with { Move = true })));
+            Assert.Equal(TaskState.Succeeded, task.State);
+            var sent = fixture.Importer.Formats.Skip(before).Where(r => r.Files.Any(f => f.Path.StartsWith("Own Rips/"))).ToList();
+            var own = Assert.Single(Assert.Single(sent).Files);
+            Assert.Equal(placed.Path, own.Path);
+            Assert.Empty(own.Tags);
+            Assert.Null(own.Artwork);
+            Assert.False(own.RemoveArtwork);
+            Assert.NotNull(sent[0].PathTemplate);
+            var row = Assert.Single((await Api.GetTaskRowsAsync(task.Id))!.Rows, r => r.Key == placed.Path);
+            Assert.StartsWith("local/albums/", row.Href);
+        }
+        finally
+        {
+            await ForgetAsync(db, placed.Id, loose.Id);
+        }
+    }
+
+    [TestLibraryFact]
+    public async Task An_excluded_files_own_tags_can_be_edited_and_are_written_to_it()
+    {
+        using var services = fixture.Factory.Services.CreateScope();
+        var db = services.ServiceProvider.GetRequiredService<MelodexDbContext>();
+        var (placed, loose) = await ExcludedFilesAsync(db);
+        try
+        {
+            var read = (await Api.GetFileTagsAsync(loose.Id))!;
+            Assert.Equal(("Untitled Jam", "Daft Punk", null), (read.Title, read.Artist, read.Album));
+
+            var before = fixture.Importer.Formats.Count;
+            await Api.SetFileTagsAsync(loose.Id, read with { Album = " Basement Tapes ", Track = 2, Year = "1996", Genres = ["House", "house", "Electronic"] });
+            var sent = Assert.Single(fixture.Importer.Formats.Skip(before));
+            Assert.Null(sent.PathTemplate);
+            var tags = Assert.Single(sent.Files).Tags;
+            Assert.Equal("Basement Tapes", tags["album"]);
+            Assert.Equal("2", tags["track"]);
+            Assert.Equal("1996", tags["date"]);
+            Assert.Equal("House\nElectronic", tags["genres"]);
+            Assert.Equal("", tags["disc"]);
+            Assert.Equal("", tags["albumartist"]);
+
+            var wrong = await Assert.ThrowsAsync<MelodexApiException>(() => Api.SetFileTagsAsync(loose.Id, read with { Year = "the nineties" }));
+            Assert.Equal(HttpStatusCode.BadRequest, wrong.Status);
+            var matched = await db.LibraryFiles.FirstAsync(f => f.TrackId != null);
+            var refused = await Assert.ThrowsAsync<MelodexApiException>(() => Api.SetFileTagsAsync(matched.Id, read));
+            Assert.Equal(HttpStatusCode.Conflict, refused.Status);
+            Assert.Null(await Api.GetFileTagsAsync(Guid.NewGuid()));
+        }
+        finally
+        {
+            await ForgetAsync(db, placed.Id, loose.Id);
+        }
+    }
+
     [TestLibraryFact]
     public async Task Unknown_sources_are_refused()
     {

@@ -169,6 +169,10 @@ Excluded files with a title and an artist are listed as their tags say: under th
 that name, or one of their own, with the picture embedded in the file or beside it (such as `folder.jpg`). Excluded
 files without them are listed under *Incomplete metadata* on Review.
 
+To put an excluded file's tags right, choose **Edit its tags** on it in Review's *Excluded* or *Incomplete metadata*
+list: its title, artist, album artist, album, track and disc number, year and up to three genres, written into the file.
+It needs the **Format** permission. The library then shows it as they say, and [formatting](#formatting) moves it by them.
+
 **Settings → Library → File metadata** shows matched music that way too, wherever its files have them: **Use your
 files' tags** for titles, artists and albums, and **Use your files' cover art** for covers. Each is on its own.
 
@@ -224,6 +228,11 @@ rip logs and the like (or nothing at all, or only empty folders and the clutter 
 `.DS_Store` and `Thumbs.db`) goes, its artwork and the like moving along with the songs, and so does each folder above
 it left the same. Formatting the whole library also clears away such folders that were already there, and lists them
 before you confirm; a folder of an album's artwork beside its music, such as `Scans`, is the album's and stays. A folder with anything else in it, such as a video or a PDF, stays. Activity says how many went.
+
+**Excluded files move too**, when formatting the whole library, or an artist whose name their tags give: into the same
+layout, by their own tags, which stay as they are, as no catalogue has any to write. One whose tags don't name a title,
+an artist and an album stays where it is, and the format says how many those are before you confirm. Deferred files
+stay where they are until they're matched, and hidden ones are left alone.
 
 **While a format runs, songs may not play reliably**, in Melodex or in your media server's apps. Each file is written
 to a copy that then takes its place, so a song already playing carries on, but a song whose file has just been moved

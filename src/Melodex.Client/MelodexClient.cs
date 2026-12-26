@@ -56,6 +56,17 @@ public sealed class MelodexClient(HttpClient http)
         await EnsureAsync(response, ct);
     }
 
+    /// <summary>An excluded file's own tags, to edit; null when there's no such file.</summary>
+    public Task<FileTagsEdit?> GetFileTagsAsync(Guid fileId, CancellationToken ct = default) =>
+        GetOrNullAsync<FileTagsEdit>($"{Api}/library/files/{fileId}/tags", ct);
+
+    /// <summary>Writes an excluded file's tags to it, as given.</summary>
+    public async Task SetFileTagsAsync(Guid fileId, FileTagsEdit tags, CancellationToken ct = default)
+    {
+        using var response = await http.PutAsJsonAsync($"{Api}/library/files/{fileId}/tags", tags, MelodexJson.Options, ct);
+        await EnsureAsync(response, ct);
+    }
+
     /// <summary>As <see cref="SetFileAsideAsync"/>, for many files.</summary>
     public async Task<ReviewDone> SetFilesAsideAsync(IReadOnlyList<Guid> fileIds, SetAside setAside, CancellationToken ct = default)
     {

@@ -3,7 +3,7 @@
 
 @*
     Formats an artist, album, track or the whole library: rewrites matched files' tags from the catalogue, their embedded
-    cover from an artwork plugin, and if asked, where they live. Each part can come from a different source, or stay as
+    cover from an artwork plugin, and if asked, where they live; excluded files then move too, by their own tags (#15). Each part can come from a different source, or stay as
     the file has it. Says plainly that it writes the music files before starting.
 *@
 <Dialog Title="@($"Format {_plan?.Title ?? Name}")" Class="format-dialog" OnClose="CloseAsync">
@@ -17,7 +17,7 @@
     {
         @if (_error is not null) { <p class="error">@_error</p> } else { <Loading Inline="true" /> }
     }
-    else if (_plan.Formattable == 0)
+    else if (_plan.Formattable == 0 && _plan.ExcludedMoving == 0)
     {
         <p>
             @(_plan.Files == 0 ? "There are no files of it in the library" : $"None of its {Format.Count(_plan.Files, "file", "files")} is matched to the catalogue"),
@@ -28,13 +28,13 @@
     else
     {
         <p class="notice warning">
-            This rewrites @Format.Count(_plan.Formattable, "file", "files") in your music folder@(Writes). It can't be undone.
+            This rewrites @Format.Count(Count, "file", "files") in your music folder@(Writes). It can't be undone.
             @if (Scope.Kind == FormatScopeKind.Library) { <span>Over the whole library this can take a while. It runs in the background, and you can pause it on Activity.</span> }
         </p>
         <p class="notice warning">@PlayingWarning</p>
-        @if (_plan.Files > _plan.Formattable)
+        @if (Unmatched > 0)
         {
-            <p class="muted small">@Format.Count(_plan.Files - _plan.Formattable, "file isn't", "files aren't") matched to the catalogue, so @(_plan.Files - _plan.Formattable == 1 ? "it's" : "they're") left as @(_plan.Files - _plan.Formattable == 1 ? "it is" : "they are").</p>
+            <p class="muted small">@Format.Count(Unmatched, "file isn't", "files aren't") matched to the catalogue, so @(Unmatched == 1 ? "it's" : "they're") left as @(Unmatched == 1 ? "it is" : "they are").</p>
         }
 
         <div class="format-choices">
@@ -62,6 +62,26 @@
                 <span class="muted small">To where an import would put them now, going by their new tags: <code>@_plan.PathTemplate</code>. The layout is set under <a href="settings/fetching">Fetching</a> in Settings.</span>
             </span>
         </label>
+        @if (_plan.ExcludedMoving + _plan.ExcludedStaying > 0)
+        {
+            @* Excluded files only move, by their own tags (#15). *@
+            <p class="muted small">
+                @if (_plan.ExcludedMoving > 0)
+                {
+                    <span>
+                        @Format.Count(_plan.ExcludedMoving, "excluded file", "excluded files") @(_options.Move ? "move" + (_plan.ExcludedMoving == 1 ? "s" : "") + " too" : "would move too, with moving on"),
+                        by @(_plan.ExcludedMoving == 1 ? "its" : "their") own tags, which stay as they are.
+                    </span>
+                }
+                @if (_plan.ExcludedStaying > 0)
+                {
+                    <span>
+                        @Format.Count(_plan.ExcludedStaying, "excluded file stays", "excluded files stay") where @(_plan.ExcludedStaying == 1 ? "it is" : "they are"),
+                        as @(_plan.ExcludedStaying == 1 ? "its" : "their") tags don't name a title, an artist and an album. You can edit them in <a href="review">Review</a>.
+                    </span>
+                }
+            </p>
+        }
         @if (_options.Move)
         {
             <p class="muted small">
@@ -89,14 +109,14 @@
         }
         else if (Nothing)
         {
-            <p class="muted small">Everything is set to stay as it is, so there's nothing to do.</p>
+            <p class="muted small">@(Count == 0 ? "Its excluded files only move, so turn moving on to move them." : "Everything is set to stay as it is, so there's nothing to do.")</p>
         }
         @if (_error is not null) { <p class="error small">@_error</p> }
         <div class="toolbar dialog-buttons">
             <button @onclick="CloseAsync" disabled="@_busy">Cancel</button>
             <button class="danger" @onclick="StartAsync" disabled="@(_busy || !_plan.WorkerReady || Nothing)">
                 @if (_busy) { <span class="spinner"></span> }
-                Format @Format.Count(_plan.Formattable, "file", "files")
+                Format @Format.Count(Count, "file", "files")
             </button>
         </div>
     }
@@ -135,8 +155,14 @@
         new("Cover", "The picture embedded in each file", () => _options.Artwork, v => _options = _options with { Artwork = v }, p => p.Artwork),
     ];
 
-    private bool Nothing => !_options.Move && _options.Artwork == FormatSources.Keep
+    private bool Nothing => Count == 0 || !_options.Move && _options.Artwork == FormatSources.Keep
                             && new[] { _options.Titles, _options.Numbers, _options.Release, _options.Identifiers, _options.Genres }.All(s => s == FormatSources.Keep);
+
+    // The files it writes: matched ones, and excluded ones when moving.
+    private int Count => _plan is null ? 0 : _plan.Formattable + (_options.Move ? _plan.ExcludedMoving : 0);
+
+    // Files in it that it leaves alone for not being matched, besides the excluded ones it moves.
+    private int Unmatched => _plan is null ? 0 : Math.Max(0, _plan.Files - _plan.Formattable - _plan.ExcludedMoving - _plan.ExcludedStaying);
 
     // What the format changes, as the end of "This rewrites N files in your music folder".
     private string Writes

@@ -1,0 +1,96 @@
+@inject MelodexClient Api
+
+@*
+    Edits an excluded file's own tags and writes them to it (#15). The library shows it by them, and a format that moves
+    files moves it by them, so this is the way to put it right before a move.
+*@
+<Dialog Title="Edit its tags" Class="tags-dialog" OnClose="CloseAsync">
+    <p class="muted small path">@Path</p>
+    @if (_tags is null)
+    {
+        @if (_error is not null) { <p class="error">@_error</p> } else { <Loading Inline="true" /> }
+    }
+    else
+    {
+        <form @onsubmit="SaveAsync" @onsubmit:preventDefault>
+            <div class="tags-grid">
+                <label class="field"><span class="field-label">Title</span><input type="text" @bind="_title" /></label>
+                <label class="field"><span class="field-label">Artist</span><input type="text" @bind="_artist" /></label>
+                <label class="field"><span class="field-label">Album artist</span><input type="text" @bind="_albumArtist" placeholder="@_artist" /></label>
+                <label class="field"><span class="field-label">Album</span><input type="text" @bind="_album" /></label>
+                <div class="tags-numbers">
+                    <label class="field"><span class="field-label">Track</span><input type="number" min="1" max="999" @bind="_track" /></label>
+                    <label class="field"><span class="field-label">Disc</span><input type="number" min="1" max="99" @bind="_disc" /></label>
+                    <label class="field"><span class="field-label">Year</span><input type="text" inputmode="numeric" placeholder="1994" @bind="_year" /></label>
+                </div>
+                <label class="field"><span class="field-label">Genres</span><input type="text" placeholder="Up to three, with commas between" @bind="_genres" /></label>
+            </div>
+            <p class="notice warning small">This writes the file in your music folder. An empty one is cleared from it.</p>
+            @if (_error is not null) { <p class="error small">@_error</p> }
+            <div class="toolbar dialog-buttons">
+                <button type="button" @onclick="CloseAsync" disabled="@_busy">Cancel</button>
+                <button type="submit" class="primary" disabled="@_busy">@if (_busy) { <span class="spinner"></span> }Write them</button>
+            </div>
+        </form>
+    }
+</Dialog>
+
+@code {
+    [Parameter, EditorRequired] public Guid FileId { get; set; }
+
+    /// <summary>Where the file is, to say which it is.</summary>
+    [Parameter] public string Path { get; set; } = "";
+
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    /// <summary>Once they're written.</summary>
+    [Parameter] public EventCallback OnSaved { get; set; }
+
+    private FileTagsEdit? _tags;
+    private string? _title, _artist, _albumArtist, _album, _year, _genres;
+    private int? _track, _disc;
+    private bool _busy;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _tags = await Api.GetFileTagsAsync(FileId);
+            if (_tags is null)
+            {
+                _error = "It isn't in the library any more.";
+                return;
+            }
+            (_title, _artist, _albumArtist, _album, _track, _disc, _year) = (_tags.Title, _tags.Artist, _tags.AlbumArtist, _tags.Album, _tags.Track, _tags.Disc, _tags.Year);
+            _genres = string.Join(", ", _tags.Genres ?? []);
+        }
+        catch (Exception e) when (e is HttpRequestException or MelodexApiException)
+        {
+            _error = $"Couldn't read its tags: {e.Message}";
+        }
+    }
+
+    private Task CloseAsync() => _busy ? Task.CompletedTask : OnClose.InvokeAsync();
+
+    private async Task SaveAsync()
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            var genres = (_genres ?? "").Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            await Api.SetFileTagsAsync(FileId, new FileTagsEdit(_title, _artist, _albumArtist, _album, _track, _disc, _year, genres));
+            _busy = false;
+            await OnSaved.InvokeAsync();
+        }
+        catch (Exception e) when (e is HttpRequestException or MelodexApiException)
+        {
+            _error = e.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

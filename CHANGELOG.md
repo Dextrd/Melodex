@@ -6,6 +6,11 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ### Added
 
+- Formatting moves excluded files too, when it moves files (#15): over the whole library, or an artist their tags
+  name, into the same layout by their own tags, which aren't rewritten. Those whose tags don't name a title, an
+  artist and an album stay where they are, and the format says how many before it starts. Deferred and hidden files
+  are left alone. In Review's Excluded and Incomplete metadata lists, **Edit its tags** writes a file's title,
+  artists, album, numbers, year and genres into it.
 - Review → Matching's Excluded and Deferred lists show each file's own art, and the album and artist its tags name
   link to where the library shows it (#329). The Incomplete and Hidden lists show the art too.
 - Keep a copy anyway when it was turned away for its length, not only for its quality (#288). In Review → Couldn't

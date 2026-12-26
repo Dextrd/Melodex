@@ -83,6 +83,10 @@ public sealed record FormatSource(string Id, string Name);
 /// <param name="WorkerProblem">Why not, when it isn't.</param>
 /// <param name="MusiclessFolders">For the whole library, the folders already with no music in them (nothing but artwork,
 /// notes and the like, or nothing at all), which moving the files removes too; null when it couldn't be looked at.</param>
+/// <param name="ExcludedMoving">Excluded files in it (for the whole library or an artist, those the library shows under them) that moving
+/// the files moves too, by their own tags, which aren't rewritten.</param>
+/// <param name="ExcludedStaying">Excluded files in it that stay where they are even when moving, as their tags don't name a title, an artist
+/// and an album.</param>
 public sealed record FormatPlan(
     string Title,
     int Files,
@@ -93,7 +97,9 @@ public sealed record FormatPlan(
     bool WorkerReady,
     string? WorkerProblem,
     IReadOnlyList<string>? MusiclessFolders = null,
-    IReadOnlyList<FormatSource>? Genres = null);
+    IReadOnlyList<FormatSource>? Genres = null,
+    int ExcludedMoving = 0,
+    int ExcludedStaying = 0);
 
 /// <summary>Body of <c>POST /library/format</c>.</summary>
 public sealed record StartFormat(FormatScope Scope, FormatOptions Options);
@@ -134,3 +140,17 @@ public sealed record ChooseCover(string? Source = null, string? Upload = null);
 /// <param name="Failed">Files it couldn't be written to, with why.</param>
 /// <param name="CoverUrl">The cover as Melodex now shows it.</param>
 public sealed record CoverChosen(int Written, IReadOnlyList<string> Failed, string CoverUrl);
+
+/// <summary>An excluded file's own tags, as <c>GET /library/files/{id}/tags</c> reads them and <c>PUT</c> writes them to the file.
+/// Each is written as given: an empty or missing one is cleared from the file.</summary>
+/// <param name="Year">The year, or a full date (yyyy-MM-dd).</param>
+/// <param name="Genres">Up to three.</param>
+public sealed record FileTagsEdit(
+    string? Title = null,
+    string? Artist = null,
+    string? AlbumArtist = null,
+    string? Album = null,
+    int? Track = null,
+    int? Disc = null,
+    string? Year = null,
+    IReadOnlyList<string>? Genres = null);

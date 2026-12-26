@@ -247,7 +247,8 @@ public static class LibraryEndpoints
                 await formatter.PlanAsync(new FormatScope(kind, id), ct) is { } plan ? Results.Ok(plan) : Results.NotFound())
             .RequireScope(Scopes.Format).WithName("GetFormatPlan")
             .WithSummary("Before formatting the whole library or an artist, album or track: how many files it covers and which of them can be formatted "
-                         + "(those matched to the catalogue), the sources each part of the metadata can come from, and whether the beets worker is ready.")
+                         + "(those matched to the catalogue), how many excluded files moving would move by their own tags and how many it leaves, "
+                         + "the sources each part of the metadata can come from, and whether the beets worker is ready.")
             .Produces<FormatPlan>().Produces(StatusCodes.Status404NotFound);
 
         library.MapPost("/format", async (StartFormat body, LibraryFormatter formatter, CancellationToken ct) =>
@@ -269,7 +270,7 @@ public static class LibraryEndpoints
             .RequireScope(Scopes.Format).WithName("StartFormat")
             .WithSummary("Rewrite files in the library: their tags from the catalogue, their embedded cover from an artwork plugin, and, if asked, "
                          + "where they live, by the path template. Each part can keep the file's own instead. It runs in the background "
-                         + "like a scan; only matched files are formatted. This writes your music files.")
+                         + "like a scan; only matched files are formatted, though moving moves excluded files too, by their own tags. This writes your music files.")
             .Produces<TaskInfo>().ProducesValidationProblem().Produces(StatusCodes.Status404NotFound);
 
         library.MapPost("/replaygain", async (StartReplayGain body, MelodexDbContext db, TaskQueue queue, CancellationToken ct) =>
@@ -469,6 +470,31 @@ public static class LibraryEndpoints
             .WithSummary("Exclude a file from matching, for music no catalogue knows: it's never matched and leaves the review list. "
                          + "Including it again puts it on the review list, to be matched again at the next scan. Set-aside does this and more.")
             .Produces(StatusCodes.Status204NoContent).Produces(StatusCodes.Status404NotFound);
+
+        library.MapGet("/files/{id:guid}/tags", async (Guid id, MelodexDbContext db, CancellationToken ct) =>
+                await db.LibraryFiles.FindAsync([id], ct) is { } file ? Results.Ok(FileTagEditor.Read(file)) : Results.NotFound())
+            .RequireScope(Scopes.Review).WithName("GetFileTags")
+            .WithSummary("A file's own tags, as an excluded file's can be edited: its title, artists, album, numbers, year and genres.")
+            .Produces<FileTagsEdit>().Produces(StatusCodes.Status404NotFound);
+
+        library.MapPut("/files/{id:guid}/tags", async (Guid id, FileTagsEdit body, MelodexDbContext db, FileTagEditor editor, CancellationToken ct) =>
+            {
+                if (await db.LibraryFiles.FindAsync([id], ct) is not { } file)
+                    return Results.NotFound();
+                if (file.ExcludedAt is null)
+                    return Results.Problem("Only an excluded file's own tags are edited here: a matched file's come from the catalogue when it's formatted.",
+                        statusCode: StatusCodes.Status409Conflict, title: "It isn't excluded");
+                if (FileTagEditor.Validate(body) is { Count: > 0 } errors)
+                    return Results.ValidationProblem(errors);
+                return await editor.WriteAsync(file, body, ct) is { } problem
+                    ? Results.Problem($"Couldn't write its tags: {problem}", statusCode: StatusCodes.Status502BadGateway, title: "Couldn't write its tags")
+                    : Results.NoContent();
+            })
+            .RequireScope(Scopes.Format).WithName("SetFileTags")
+            .WithSummary("Write an excluded file's own tags to it, as given: an empty or missing one is cleared. The library shows it by them, "
+                         + "and a format that moves files moves it by them. This writes your music file.")
+            .Produces(StatusCodes.Status204NoContent).Produces(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesValidationProblem().ProducesProblem(StatusCodes.Status502BadGateway);
 
         library.MapPost("/files/{id:guid}/match", async (Guid id, MatchFile body, MelodexDbContext db, RequestPlanner planner, CancellationToken ct) =>
             {
