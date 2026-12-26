@@ -12,7 +12,7 @@
     }
     else
     {
-        <Icon Name="@(_done ? "done" : Follows && Lit == "playing" ? "pause" : Icon)" />
+        @Melodex.Web.Components.Icon.Glyph(_done ? "done" : Follows && Lit == "playing" ? "pause" : Icon)
     }
     @if (Label is not null) { <span>@Label</span> }
 </button>

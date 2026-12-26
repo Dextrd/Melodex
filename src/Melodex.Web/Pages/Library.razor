@@ -204,7 +204,9 @@ else
     // One track's row.
     private RenderFragment TrackRow(LibraryTrack track) => __builder =>
     {
-                            <tr @key="track.FileId" class="@(Player.IsNow(track.TrackId) ? "playing" : "")">
+                            @* Drawn once, and again only when the song or whether it's playing changes (#420). *@
+                            <StableRow @key="track.FileId" Version="(track, Player.IsNow(track.TrackId))">
+                            <tr class="@(Player.IsNow(track.TrackId) ? "playing" : "")">
                                 <td class="cover-col">
                                     @if (Format.AlbumHref(track) is { } albumHref) { <a href="@albumHref" tabindex="-1"><Cover Url="@track.CoverUrl" /></a> }
                                     else { <Cover Url="@track.CoverUrl" /> }
@@ -235,6 +237,7 @@ else
                                               OnRemove="@EventCallback.Factory.Create(this, () => RemoveTrack(track))" />
                                 </td>
                             </tr>
+                            </StableRow>
     };
 
     // A view's shape while it's on its way: tiles for artists and albums, rows of songs for tracks. Held back a
