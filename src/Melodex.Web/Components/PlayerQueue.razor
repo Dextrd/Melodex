@@ -6,7 +6,7 @@
 
 @*
     The queue: what's playing and what's next, to jump to or take out, with the songs played before it greyed out above
-    to go back to. It opens at the song playing. In the player bar's pop-up and the full-screen player, either of which
+    to go back to. It opens at the song playing, its header staying put as the songs scroll under it. In the player bar's pop-up and the full-screen player, either of which
     can open it as a page of its own.
 *@
 <div class="section-head" style="margin: 0 0 .25rem;">
@@ -16,6 +16,8 @@
     <button class="link small" @onclick="Player.ClearAsync">Clear</button>
     <IconButton Icon="open" Class="small" Title="Open the queue as a page" OnClick="OpenPage" />
 </div>
+@* The songs scroll under the header, which stays put, and fade where there are more out of sight (#431). *@
+<div class="queue-scroll" @ref="_scroll">
 @* Only the songs near the top or bottom of what it shows are drawn: playing a long playlist puts all of it here. *@
 <ol class="queue-list" data-reorder @ref="_list">
     <Virtualize Items="Format.Indexed(Player.Queue)" Context="row" ItemSize="46" OverscanCount="5" SpacerElement="li">
@@ -42,10 +44,11 @@
         </StableRow>
     </Virtualize>
 </ol>
+</div>
 
 @code {
     private readonly DragOrder Drag = new();
-    private ElementReference _list;
+    private ElementReference _list, _scroll;
 
     /// <summary>Closes whatever the queue is shown in, as the queue page opens.</summary>
     [Parameter] public EventCallback OnOpenPage { get; set; }
@@ -65,6 +68,8 @@
     {
         if (firstRender && Player.Current > 0)
             await JS.InvokeVoidAsync("melodexScroll.toQueueRow", _list, Player.Current, 46);
+        if (firstRender)
+            await JS.InvokeVoidAsync("melodexScroll.edges", _scroll);
     }
 
     public void Dispose() => Player.Changed -= Redraw;

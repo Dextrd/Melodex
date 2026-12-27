@@ -15,6 +15,8 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
   player fetches them as each song starts (#430). While a song's bars take more than a moment to come, faded bars
   sweep slowly from side to side in their place (or stay still, for those who'd rather nothing moved), and blend into the
   music's when they arrive.
+- The queue's header stays at the top of its pop-up, and in the full-screen player, while its songs scroll under it,
+  and the songs fade out at an edge with more beyond it, as the lyrics pop-up's do (#431).
 
 ## [2.1.0] - 2026-12-27
 

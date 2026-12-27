@@ -932,6 +932,14 @@ button.icon.play .spinner { margin: 0; vertical-align: middle; }
     mask-image: linear-gradient(to bottom, transparent, #000 .6rem, #000 calc(100% - .6rem), transparent); }
 .player-lyrics .np-lyrics.plain { padding: .5rem .25rem; font-size: 1rem; mask-image: none; }
 .player-lyrics .np-lyrics:has(.np-note:only-child), .player-lyrics .np-lyrics:has(> .loading) { padding: 1rem; mask-image: none; }
+/* The queue's songs scroll under its header, which stays put, and fade at an edge with more beyond it (#431), as the
+   lyrics' pop-up does. In the pop-up and the full-screen player; on the queue page the page scrolls. */
+.player-queue:not(.player-lyrics), .np-panel.np-queue { display: flex; flex-direction: column; overflow: hidden; }
+:is(.player-queue, .np-queue) .queue-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; --edge: 1.25rem; }
+:is(.player-queue, .np-queue) .queue-scroll.can-up { mask-image: linear-gradient(to bottom, transparent, #000 var(--edge)); }
+:is(.player-queue, .np-queue) .queue-scroll.can-down { mask-image: linear-gradient(to top, transparent, #000 var(--edge)); }
+:is(.player-queue, .np-queue) .queue-scroll.can-up.can-down {
+    mask-image: linear-gradient(to bottom, transparent, #000 var(--edge), #000 calc(100% - var(--edge)), transparent); }
 .queue-list { list-style: none; margin: 0; padding: 0; }
 .queue-list li { display: flex; gap: .5rem; align-items: center; height: 46px; box-sizing: border-box; padding: .3rem .25rem; border-radius: 6px; }
 /* Where songs aren't drawn, the room they'd take; nothing more. */

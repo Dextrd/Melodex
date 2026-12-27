@@ -35,6 +35,23 @@ window.melodexScroll = {
     // A queue opened at the song playing: its row a quarter of the way down whatever scrolls the list (a pop-up's own
     // box, or the page), so a played song or two shows above it. Rows are all one height, as the list only draws those
     // near the screen, so it's found by its place rather than looked for.
+    // A box that scrolls on its own, such as the queue's (#431): marked can-up or can-down while there's more out of
+    // sight that way, for the stylesheet to fade that edge. Kept up as it scrolls, and as it or what's in it changes size.
+    edges: box => {
+        if (!box || box.dataset.edges)
+            return;
+        box.dataset.edges = '1';
+        const update = () => {
+            box.classList.toggle('can-up', box.scrollTop > 1);
+            box.classList.toggle('can-down', box.scrollTop + box.clientHeight < box.scrollHeight - 1);
+        };
+        box.addEventListener('scroll', update, { passive: true });
+        const sizes = new ResizeObserver(update);
+        sizes.observe(box);
+        if (box.firstElementChild)
+            sizes.observe(box.firstElementChild);
+        update();
+    },
     toQueueRow: (list, index, rowHeight) => {
         if (!list)
             return;
