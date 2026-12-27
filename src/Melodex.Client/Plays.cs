@@ -61,6 +61,7 @@ public enum TopKind { Song, Album, Artist }
 /// <summary>A song, album or artist among someone's most played.</summary>
 /// <param name="Id">The track (or own file), album or artist; for an artist no catalogue knows, empty.</param>
 /// <param name="ArtistCredit">For a song or album, its artist.</param>
+/// <param name="CoverUrl">A song's or album's cover; an artist's picture, or for an artist of your own files, the cover of their song played last.</param>
 /// <param name="Local">Of your own files, which no catalogue knows: its pages are the own-music ones.</param>
 public sealed record TopItem(
     Guid Id,
