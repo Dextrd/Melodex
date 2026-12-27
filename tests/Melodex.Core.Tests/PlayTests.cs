@@ -76,6 +76,8 @@ public sealed class PlayTests : IDisposable
         Assert.Equal([(roads, 2), (glory, 1)], (await _api.ListMostPlayedAsync(TopKind.Song, PlayPeriod.Month)).Select(s => (s.Id, s.Plays)));
         Assert.Equal([(album, 3)], (await _api.ListMostPlayedAsync(TopKind.Album)).Select(a => (a.Id, a.Plays)));
         Assert.Equal([(artist, "Portishead", 4)], (await _api.ListMostPlayedAsync(TopKind.Artist)).Select(a => (a.Id, a.Name, a.Plays)));
+        // With the artist's picture, as songs and albums come with their covers (#429).
+        Assert.Equal($"api/v1/artwork/artist/{artist}", Assert.Single(await _api.ListMostPlayedAsync(TopKind.Artist)).CoverUrl);
 
         await _api.DeletePlayAsync(old.Id);
         Assert.Equal(3, (await _api.ListPlaysAsync()).Total);
