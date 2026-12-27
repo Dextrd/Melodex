@@ -1195,10 +1195,11 @@ public sealed class Player : IAsyncDisposable
                         // Loaded ahead again as it plays: a start of the next song that this overtook took the spare with it.
                         _prepared = null;
                         Begin(entry, _resumeAt ?? 0);
-                        await PlaybackAsync();
+                        var playback = await PlaybackAsync();
                         // Loading until the script hears it can play, or that it's playing; it says at once if it's there already.
                         _buffering = true;
-                        await audio.InvokeVoidAsync("load", url, Meta(entry), length, Level(entry));
+                        // Its bars fetched with it where the server keeps them already, so the full-screen player has them at once (#430).
+                        await audio.InvokeVoidAsync("load", url, Meta(entry), length, Level(entry), playback.Visualiser == VisualiserBars.WhenMatching);
                         if (_visualising)
                             _ = WarmNextAsync();
                         if (_resumeAt is { } at)

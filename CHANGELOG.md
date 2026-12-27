@@ -9,6 +9,13 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 - History's **Artists** tab shows each artist's picture, as the Songs and Albums tabs show covers (#429). An artist of
   your own files has the cover of their song played last.
 
+### Changed
+
+- The full-screen player's visualiser moves at once when the server keeps every song's bars (**When matching**): the
+  player fetches them as each song starts (#430). While a song's bars take more than a moment to come, faded bars
+  sweep slowly from side to side in their place (or stay still, for those who'd rather nothing moved), and blend into the
+  music's when they arrive.
+
 ## [2.1.0] - 2026-12-27
 
 ### Added
