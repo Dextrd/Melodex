@@ -1066,7 +1066,11 @@ function skip(quiet) {
     advance(quiet);
 }
 
-export function load(url, meta, length, level = 1) {
+/**
+ * Loads a song and plays it. With bars ahead, its visualiser bars are fetched now too, so the full-screen player has
+ * them the moment it opens (#430): Player.cs asks for that when the server keeps every song's bars beside it already.
+ */
+export function load(url, meta, length, level = 1, barsAhead = false) {
     epoch++;
     songLevels.set(audio, level);
     turn(audio);
@@ -1095,6 +1099,8 @@ export function load(url, meta, length, level = 1) {
     // From the start of the new song at once, rather than where the last one was until this one has loaded.
     start(length);
     play();
+    if (barsAhead && nowSrc())
+        loadBars(nowSrc());
 }
 
 export function play() {
@@ -1299,6 +1305,32 @@ function loadBars(src) {
         .finally(() => { if (loading?.src === src) loading = null; });
 }
 
+/** The song playing's own address, which its bars are fetched by. */
+function nowSrc() {
+    return stream ? stream.now?.url : audio?.getAttribute("src");
+}
+
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+
+/**
+ * While a song's bars are on their way (#430): faded bars with a swell that sweeps slowly from side to side, or held
+ * still in the middle for those who'd rather nothing moved.
+ */
+function drawWaiting(g, width, height, bar, count) {
+    const centre = still.matches ? 0.5 : 0.5 + 0.42 * Math.sin(performance.now() / 650);
+    g.save();
+    g.globalAlpha = 0.3;
+    for (let i = 0; i < count; i++) {
+        const at = (i + 0.5) / count;
+        const h = Math.max(2, height * (0.06 + 0.34 * Math.exp(-Math.pow((at - centre) / 0.13, 2))));
+        const r = Math.min(bar * 0.35, 3);
+        g.beginPath();
+        g.roundRect(i * bar + bar * 0.15, height - h, bar * 0.7, h, [r, r, 0, 0]);
+        g.fill();
+    }
+    g.restore();
+}
+
 /** Each bar's height at this moment of the song, between the frames either side of it; with no moment, falling away. */
 function spectrum(at) {
     if (at < 0 || !bars || bars.frames.length < bars.count) {
@@ -1325,7 +1357,7 @@ export function startVisualiser(target) {
             stopVisualiser();
             return;
         }
-        const src = stream ? stream.now.url : audio.getAttribute("src");
+        const src = nowSrc();
         if (src)
             loadBars(src);
         const ratio = window.devicePixelRatio || 1;
@@ -1337,13 +1369,19 @@ export function startVisualiser(target) {
         const g = canvas.getContext("2d");
         g.setTransform(ratio, 0, 0, ratio, 0, 0);
         g.clearRect(0, 0, width, height);
+        const half = Math.max(8, Math.floor(width / 14));
+        const bar = width / (half * 2);
+        g.fillStyle = getComputedStyle(canvas).color;
+        // Its bars still coming: a sweep until they're here.
+        if (src && loading?.src === src) {
+            levels.fill(0);
+            drawWaiting(g, width, height, bar, half * 2);
+            return;
+        }
         // Still while paused, falling away as they would.
         spectrum(bars && barsSrc === src && !audio.paused ? here() : -1);
         // Mirrored from the middle out: bass in the centre. Each bar drawn is the loudest of the bands it covers, about
         // 40 Hz to 16 kHz on a logarithmic scale, as we hear pitch.
-        const half = Math.max(8, Math.floor(width / 14));
-        const bar = width / (half * 2);
-        g.fillStyle = getComputedStyle(canvas).color;
         for (let i = 0; i < half; i++) {
             const from = Math.floor(i * levels.length / half);
             const to = Math.max(from + 1, Math.floor((i + 1) * levels.length / half));

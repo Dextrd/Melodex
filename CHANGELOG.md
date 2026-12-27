@@ -4,6 +4,12 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+### Changed
+
+- The full-screen player's visualiser moves at once when the server keeps every song's bars (**When matching**): the
+  player fetches them as each song starts (#430). While a song's bars are still on their way, faded bars sweep slowly
+  from side to side in their place, or stay still for those who'd rather nothing moved.
+
 ## [2.1.0] - 2026-12-27
 
 ### Added
