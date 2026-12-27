@@ -73,11 +73,16 @@ public sealed class LibraryScanner(MelodexDbContext db, IOptions<MelodexOptions>
             logger.LogWarning("...and {Count} more folders that couldn't be opened", walk.Skipped.Count - 50);
 
         var index = 0;
+        // Every 50 files, and at least every second, so a slow read always says how far it's got (#280).
+        var reported = System.Diagnostics.Stopwatch.StartNew();
         foreach (var fullPath in files)
         {
             ct.ThrowIfCancellationRequested();
-            if (++index % 50 == 0)
+            if (++index % 50 == 0 || reported.Elapsed >= TimeSpan.FromSeconds(1))
+            {
                 progress?.Report($"Reading files: {index} of {files.Count}");
+                reported.Restart();
+            }
             var path = Path.GetRelativePath(root, fullPath).Replace('\\', '/');
             seen.Add(path);
             var info = new FileInfo(fullPath);
@@ -160,6 +165,7 @@ public sealed class LibraryScanner(MelodexDbContext db, IOptions<MelodexOptions>
                 await db.SaveChangesAsync(ct);
         }
 
+        progress?.Report($"Reading files: all {files.Count} read, saving");
         var skipped = walk.Skipped.Select(d => Path.GetRelativePath(root, d).Replace('\\', '/') + "/").ToList();
         var removed = known.Values.Where(f => !seen.Contains(f.Path) && !skipped.Any(f.Path.StartsWith)).ToList();
         db.LibraryFiles.RemoveRange(removed);

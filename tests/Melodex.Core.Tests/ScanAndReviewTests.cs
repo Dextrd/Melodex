@@ -338,17 +338,23 @@ public sealed class ScanAndReviewTests(RequestFixture fixture)
         return $"{folder}/{Path.GetFileName(source)}";
     }
 
+    // The file the scan read in, straight from the database: the library's lists can take a moment longer on a busy
+    // machine to catch up, and a copy of a song the library has may not be the file they list for it (#280).
     private async Task<Guid> FileAsync(string path)
     {
-        for (var i = 0; i < 50; i++)
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
+        while (true)
         {
-            if ((await Api.GetLibraryTracksAsync()).FirstOrDefault(t => t.Path == path) is { } track)
-                return track.FileId;
-            if ((await Api.GetReviewAsync()).FirstOrDefault(r => r.Path == path) is { } review)
-                return review.FileId;
+            using (var scope = fixture.Factory.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<Melodex.Core.Data.MelodexDbContext>();
+                if (await db.LibraryFiles.Where(f => f.Path == path && f.MatchedAt != null).Select(f => (Guid?)f.Id).FirstOrDefaultAsync() is { } id)
+                    return id;
+            }
+            if (DateTime.UtcNow > deadline)
+                throw new InvalidOperationException($"{path} isn't in the library.");
             await Task.Delay(100);
         }
-        throw new InvalidOperationException($"{path} isn't in the library.");
     }
 
     private async Task<TaskInfo> ScanAsync(Rematch rematch = Rematch.None)
