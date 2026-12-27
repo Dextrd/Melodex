@@ -4,6 +4,11 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+### Added
+
+- History's **Artists** tab shows each artist's picture, as the Songs and Albums tabs show covers (#429). An artist of
+  your own files has the cover of their song played last.
+
 ### Changed
 
 - The full-screen player's visualiser moves at once when the server keeps every song's bars (**When matching**): the

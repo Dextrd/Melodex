@@ -113,7 +113,9 @@ public sealed class PlayService(MelodexDbContext db, SubsonicLibrary library, Sc
                     g.Plays.Count, g.Latest.PlayedAt, Info(g.Latest).Local),
                 TopKind.Album => new TopItem(g.Latest.AlbumId!.Value, g.Latest.AlbumTitle ?? "", g.Latest.ArtistCredit, g.Latest.ArtistId, g.Latest.AlbumId,
                     g.Latest.CoverUrl, g.Plays.Count, g.Latest.PlayedAt, Info(g.Latest).Local),
-                _ => new TopItem(g.Latest.ArtistId ?? Guid.Empty, g.Latest.ArtistCredit, null, g.Latest.ArtistId, null, null,
+                // A catalogue artist's picture; one of your own files' has none of its own, so the cover of their song played last (#429).
+                _ => new TopItem(g.Latest.ArtistId ?? Guid.Empty, g.Latest.ArtistCredit, null, g.Latest.ArtistId, null,
+                    g.Latest.ArtistId is { } artist && !Info(g.Latest).Local ? Melodex.Core.Library.LibraryView.ArtistImageUrl(artist) : g.Latest.CoverUrl,
                     g.Plays.Count, g.Latest.PlayedAt, Info(g.Latest).Local),
             })
             .ToList();

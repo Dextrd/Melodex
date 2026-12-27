@@ -97,7 +97,7 @@ else
                     var item = _top[i];
                     <tr @key="(item.Id, item.Name)">
                         <td class="num muted">@(i + 1)</td>
-                        <td class="cover-col">@if (_view != "artists") { <Cover Url="@item.CoverUrl" /> }</td>
+                        <td class="cover-col"><Cover Url="@item.CoverUrl" Artist="@(_view == "artists")" /></td>
                         <td>
                             <div class="ellipsis">
                                 @switch (_view)
