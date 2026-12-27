@@ -1312,23 +1312,43 @@ function nowSrc() {
 
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 
-/**
- * While a song's bars are on their way (#430): faded bars with a swell that sweeps slowly from side to side, or held
- * still in the middle for those who'd rather nothing moved.
- */
-function drawWaiting(g, width, height, bar, count) {
-    const centre = still.matches ? 0.5 : 0.5 + 0.42 * Math.sin(performance.now() / 650);
-    g.save();
-    g.globalAlpha = 0.3;
-    for (let i = 0; i < count; i++) {
-        const at = (i + 0.5) / count;
-        const h = Math.max(2, height * (0.06 + 0.34 * Math.exp(-Math.pow((at - centre) / 0.13, 2))));
-        const r = Math.min(bar * 0.35, 3);
-        g.beginPath();
-        g.roundRect(i * bar + bar * 0.15, height - h, bar * 0.7, h, [r, r, 0, 0]);
-        g.fill();
+// While a song's bars are on their way (#430): faded bars with a swell that sweeps slowly from side to side, or held
+// still in the middle for those who'd rather nothing moved. Only once they've been a moment coming, so bars that come
+// at once don't flash it, and faded in; when they come it blends into them rather than jumping.
+const waitShowsAfter = 300, waitFadesIn = 250, waitBlendsOut = 500;
+let waitingSince = 0, waitShown = false, waitEndedAt = 0;
+
+/** How much of the sweep to draw now, 0 to 1, as its song's bars are waited for or have just come. */
+function waitWeight(waiting, now) {
+    if (waiting) {
+        waitingSince ||= now;
+        const waited = now - waitingSince - waitShowsAfter;
+        if (waited <= 0)
+            return 0;
+        waitShown = true;
+        return Math.min(1, waited / waitFadesIn);
     }
-    g.restore();
+    if (waitingSince) {
+        if (waitShown)
+            waitEndedAt = now;
+        waitingSince = 0;
+        waitShown = false;
+    }
+    if (!waitEndedAt)
+        return 0;
+    const t = (now - waitEndedAt) / waitBlendsOut;
+    if (t >= 1) {
+        waitEndedAt = 0;
+        return 0;
+    }
+    // Easing out: quick to start with, settling gently into the music.
+    return Math.pow(1 - t, 2);
+}
+
+/** The sweep's height at a point across the visualiser, 0 (left) to 1 (right), as a share of its height. */
+function sweepAt(at, now) {
+    const centre = still.matches ? 0.5 : 0.5 + 0.42 * Math.sin(now / 650);
+    return 0.06 + 0.34 * Math.exp(-Math.pow((at - centre) / 0.13, 2));
 }
 
 /** Each bar's height at this moment of the song, between the frames either side of it; with no moment, falling away. */
@@ -1351,6 +1371,8 @@ export function startVisualiser(target) {
     if (!audio || !canvas)
         return;
     cancelAnimationFrame(frame);
+    waitingSince = waitEndedAt = 0;
+    waitShown = false;
     const draw = () => {
         frame = requestAnimationFrame(draw);
         if (!canvas.isConnected) {
@@ -1372,14 +1394,13 @@ export function startVisualiser(target) {
         const half = Math.max(8, Math.floor(width / 14));
         const bar = width / (half * 2);
         g.fillStyle = getComputedStyle(canvas).color;
-        // Its bars still coming: a sweep until they're here.
-        if (src && loading?.src === src) {
-            levels.fill(0);
-            drawWaiting(g, width, height, bar, half * 2);
-            return;
-        }
-        // Still while paused, falling away as they would.
-        spectrum(bars && barsSrc === src && !audio.paused ? here() : -1);
+        // Still while paused, falling away as they would, and while its bars are coming.
+        const waiting = !!src && loading?.src === src;
+        spectrum(!waiting && bars && barsSrc === src && !audio.paused ? here() : -1);
+        const now = performance.now();
+        const sweep = waitWeight(waiting, now);
+        // The sweep drawn faded; the music's bars at full strength, blended between as one gives way to the other.
+        g.globalAlpha = 1 - 0.7 * sweep;
         // Mirrored from the middle out: bass in the centre. Each bar drawn is the loudest of the bands it covers, about
         // 40 Hz to 16 kHz on a logarithmic scale, as we hear pitch.
         for (let i = 0; i < half; i++) {
@@ -1388,14 +1409,16 @@ export function startVisualiser(target) {
             let peak = 0;
             for (let b = from; b < to && b < levels.length; b++)
                 peak = Math.max(peak, levels[b]);
-            const h = Math.max(2, Math.pow(peak / 255, 1.6) * height);
+            const music = Math.pow(peak / 255, 1.6) * height;
             const r = Math.min(bar * 0.35, 3);
             for (const x of [width / 2 + i * bar, width / 2 - (i + 1) * bar]) {
+                const h = Math.max(2, sweep > 0 ? music * (1 - sweep) + sweepAt((x + bar / 2) / width, now) * height * sweep : music);
                 g.beginPath();
                 g.roundRect(x + bar * 0.15, height - h, bar * 0.7, h, [r, r, 0, 0]);
                 g.fill();
             }
         }
+        g.globalAlpha = 1;
     };
     draw();
 }
