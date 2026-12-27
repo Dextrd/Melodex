@@ -122,6 +122,9 @@ builder.Services.AddScoped<ITaskHandler, GenresTask>();
 builder.Services.AddScoped<ITaskHandler, SimilarMusicTask>();
 builder.Services.AddScoped<ITaskHandler, BarsTask>();
 builder.Services.AddScoped<ITaskHandler, ImportTask>();
+builder.Services.AddScoped<MusicExports>();
+builder.Services.AddScoped<ITaskHandler, MusicExportTask>();
+builder.Services.AddHostedService<MusicExportSweeper>();
 builder.Services.AddHostedService<TaskWorker>();
 
 // Requests: fetch, verify, import with beets, tell the media server

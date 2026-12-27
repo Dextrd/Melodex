@@ -192,6 +192,9 @@ public sealed record LibrarySettings
     /// <summary>Where lyrics that are found are written.</summary>
     public LyricsStorage LyricsStorage { get; init; } = LyricsStorage.Sidecar;
 
+    /// <summary>How long an export made by a task is kept to download, in hours, from 1 to a week (#428).</summary>
+    public int ExportKeepHours { get; init; } = 24;
+
     // Settings saved before each kind had its own choice, and tags and covers their own switch, are read into the above.
     private IReadOnlyList<AlbumType>? _oldShownTypes;
     private bool? _oldHideSecondary;

@@ -17,6 +17,12 @@ public class MelodexOptions
     /// <summary>Temporary listen-now files, outside every media-server library.</summary>
     public string ListenNowPath { get; set; } = "listen-now";
 
+    /// <summary>
+    /// Where exports made by a task are written until they're downloaded and removed (#428): under the data folder unless
+    /// set. A whole library can be as big as the music folder, so it can be put on a bigger disk.
+    /// </summary>
+    public string? ExportsPath { get; set; }
+
     /// <summary>Where in-process plugin assemblies (index plugins and connectors) are loaded from.</summary>
     public string PluginsPath { get; set; } = "plugins";
 

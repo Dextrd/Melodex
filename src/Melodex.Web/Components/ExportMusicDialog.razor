@@ -1,0 +1,292 @@
+@implements IDisposable
+@using Microsoft.JSInterop
+@inject MelodexClient Api
+@inject Preferences Prefs
+@inject TaskNotices Tasks
+@inject IJSRuntime JS
+
+@*
+    Exports music as files (#428): songs, an album, an artist, a playlist, listen-now songs or the whole library, as they
+    are or converted, with the quality in your hands. Before it starts it says how many songs, how big, and how long
+    converting takes. Copied as they are, it downloads at once; converting, a task makes it, and it downloads from here
+    when it's ready, or later from Tools → Export music. The quality chosen last is remembered.
+*@
+<Dialog Title="@($"Export {Name}")" OnClose="CloseAsync">
+    @if (_export is { } export)
+    {
+        @if (export.State == MusicExportState.Ready)
+        {
+            <p>@(export.Songs == 1 ? "It's downloading." : $"It's downloading: {Format.Count(export.Songs, "song", "songs")} in a zip.")
+                If it doesn't start, <a href="@export.DownloadUrl" download>download it here</a>.</p>
+        }
+        else if (export.State is MusicExportState.Failed or MusicExportState.Cancelled)
+        {
+            <p class="error">@(export.State == MusicExportState.Cancelled ? "It was cancelled." : $"It couldn't be made: {export.Error}")</p>
+        }
+        else
+        {
+            <p>
+                It's being made: @export.Done of @Format.Count(export.Songs, "song", "songs").
+                It downloads from here when it's ready, or from <a href="tools/export/music">Tools → Export music</a> for a while after.
+                You can close this; it carries on, on <a href="activity">Activity</a>.
+            </p>
+            <div class="meter export-meter" role="progressbar" aria-valuemin="0" aria-valuemax="@export.Songs" aria-valuenow="@export.Done">
+                <span style="width: @(export.Songs == 0 ? 0 : 100 * export.Done / export.Songs)%"></span>
+            </div>
+        }
+        <div class="toolbar dialog-buttons"><button class="primary" @onclick="CloseAsync">Close</button></div>
+    }
+    else
+    {
+        <div class="export-quality">
+            <Segmented T="bool" Value="_converted" Options="Ways" OnChange="SetConvertedAsync" Label="How" />
+            @if (_converted)
+            {
+                <div class="chips" role="group" aria-label="Start from">
+                    @foreach (var (name, preset) in MusicExportQuality.Presets)
+                    {
+                        <button type="button" class="chip @(_quality == preset.Normalised() ? "on" : "")" @onclick="() => SetAsync(preset.Normalised())">@name</button>
+                    }
+                </div>
+                <Segmented T="MusicExportFormat" Value="_quality.Format" Options="Formats" OnChange="f => SetAsync(new MusicExportQuality(f, LeaveLossy: _quality.LeaveLossy))" Label="Format" />
+                @if (_quality.Format == MusicExportFormat.Mp3)
+                {
+                    <Segmented T="Mp3Mode" Value="_quality.Mp3Mode" Options="Modes" OnChange="m => SetAsync(_quality with { Mp3Mode = m, Kbps = null, Vbr = null })" Label="MP3 bitrate" />
+                }
+                @if (_quality.Format == MusicExportFormat.Mp3 && _quality.Mp3Mode == Mp3Mode.Variable)
+                {
+                    var vbr = _quality.Vbr ?? 0;
+                    <label class="export-slider">
+                        <span>Quality <strong>V@(vbr)</strong> <span class="muted small">about @MusicExportQuality.VbrKbps[vbr] kbps@(vbr == 0 ? ", the best" : "")</span></span>
+                        <input type="range" min="0" max="9" step="1" value="@vbr" aria-label="Quality, V0 to V9"
+                               @oninput="SetVbrAsync" />
+                    </label>
+                }
+                else
+                {
+                    var (min, max, _) = MusicExportQuality.Range(_quality.Format);
+                    <label class="export-slider">
+                        <span>Bitrate <strong>@_quality.TargetKbps kbps</strong></span>
+                        <input type="range" min="@min" max="@max" step="@Step(_quality.Format)" value="@_quality.TargetKbps" aria-label="Bitrate, in kbps"
+                               @oninput="SetKbpsAsync" />
+                    </label>
+                }
+                <label class="check">
+                    <input type="checkbox" checked="@_quality.LeaveLossy" @onchange="e => SetAsync(_quality with { LeaveLossy = e.Value is true })" />
+                    <span>Leave lossy files as they are <span class="muted small">— only lossless ones are converted; MP3s, AACs and the like come in their own format</span></span>
+                </label>
+                <p class="muted small">
+                    Lossless songs are converted. Lossy ones in the same format are only if they're above what's chosen, never up; in another format, they come as chosen.
+                </p>
+            }
+        </div>
+
+        <div class="export-plan" aria-live="polite">
+            @if (_plan is { } plan)
+            {
+                <p>
+                    <strong>@Format.Count(plan.Songs, "song", "songs")</strong>, @(plan.Estimated ? "about " : "")@Format.Size(plan.Bytes)@(plan.Zip ? ", in a zip" : "").
+                    @if (plan.Missing > 0) { <span class="muted">@Format.Count(plan.Missing, "song", "songs") you don't have @(plan.Missing == 1 ? "is" : "are") left out.</span> }
+                </p>
+                @if (plan.Converted > 0)
+                {
+                    <p class="small">
+                        @(plan.Converted == plan.Songs ? (plan.Songs == 1 ? "It's" : "They're all") : $"{plan.Converted} {(plan.Converted == 1 ? "is" : "are")}") converted to @_quality.Describe(),
+                        which takes @Took(plan.ConvertSeconds), roughly.
+                    </p>
+                }
+                @if (plan.LossyToLossy > 0)
+                {
+                    <p class="notice warning small">
+                        @(plan.LossyToLossy == 1 ? "One is" : $"{plan.LossyToLossy} are") lossy already: converting @(plan.LossyToLossy == 1 ? "it" : "them") to another format loses a little more.
+                        Tick <em>Leave lossy files as they are</em> to have @(plan.LossyToLossy == 1 ? "it" : "them") as @(plan.LossyToLossy == 1 ? "it is" : "they are").
+                    </p>
+                }
+                @if (plan.Task)
+                {
+                    <p class="muted small">It's made in the background, in Activity, then downloads.</p>
+                }
+            }
+            else if (_planError is null)
+            {
+                <p class="muted"><span class="spinner"></span> Working out what's in it…</p>
+            }
+        </div>
+        @if (_planError is not null) { <p class="error">@_planError</p> }
+        @if (_error is not null) { <p class="error">@_error</p> }
+        <div class="toolbar dialog-buttons">
+            <button @onclick="CloseAsync">Cancel</button>
+            <button class="primary" disabled="@(_busy || _plan is not { Songs: > 0 })" @onclick="StartAsync">
+                @if (_busy) { <span class="spinner"></span> }@(_plan is { Task: true } ? "Export" : "Download")
+            </button>
+        </div>
+    }
+</Dialog>
+
+@code {
+    /// <summary>What to export.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<MusicExportItem> Items { get; set; } = [];
+
+    /// <summary>What it is, for the title: a song's, album's, artist's or playlist's name, or "the library".</summary>
+    [Parameter] public string Name { get; set; } = "";
+
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private const string QualityKey = "export.quality";
+
+    private static readonly IReadOnlyList<(bool, string, string?)> Ways =
+        [(false, "As they are", "Each file untouched"), (true, "Converted", "Into MP3, Opus or AAC, at the quality you choose")];
+
+    private static readonly IReadOnlyList<(MusicExportFormat, string, string?)> Formats =
+        [(MusicExportFormat.Mp3, "MP3", "Plays everywhere"), (MusicExportFormat.Aac, "AAC", "In an .m4a file: Apple's devices, and most others"), (MusicExportFormat.Opus, "Opus", "The smallest for its sound, on newer players")];
+
+    private static readonly IReadOnlyList<(Mp3Mode, string, string?)> Modes =
+        [(Mp3Mode.Constant, "Constant", "The same bitrate throughout"), (Mp3Mode.Variable, "Variable", "More where the music needs it, less where it doesn't: V0 to V9")];
+
+    private MusicExportQuality _quality = new();
+    // The converted choice last made, kept while "as they are" is chosen.
+    private MusicExportQuality _lastConverted = MusicExportQuality.Presets[0].Quality.Normalised();
+    private bool _converted;
+    private MusicExportPlan? _plan;
+    private MusicExportInfo? _export;
+    private string? _planError, _error;
+    private bool _busy;
+    private CancellationTokenSource? _planning;
+    private Timer? _following;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var saved = (await Prefs.GetAsync<MusicExportQuality?>(QualityKey, null))?.Normalised();
+        if (saved is { Format: not MusicExportFormat.Original })
+            _lastConverted = saved with { };
+        _quality = saved ?? new MusicExportQuality();
+        _converted = _quality.Format != MusicExportFormat.Original;
+        await PlanAsync();
+    }
+
+    private static int Step(MusicExportFormat format) => format switch
+    {
+        MusicExportFormat.Mp3 => 32,
+        MusicExportFormat.Opus => 16,
+        _ => 32,
+    };
+
+    private Task SetVbrAsync(ChangeEventArgs e) =>
+        int.TryParse(e.Value?.ToString(), out var vbr) ? SetAsync(_quality with { Vbr = vbr }) : Task.CompletedTask;
+
+    private Task SetKbpsAsync(ChangeEventArgs e) =>
+        int.TryParse(e.Value?.ToString(), out var kbps) ? SetAsync(_quality with { Kbps = kbps }) : Task.CompletedTask;
+
+    private Task SetConvertedAsync(bool converted)
+    {
+        _converted = converted;
+        return SetAsync(converted ? _lastConverted : new MusicExportQuality());
+    }
+
+    private async Task SetAsync(MusicExportQuality quality)
+    {
+        // A constant MP3's bitrate goes in LAME's own steps: 128, 160, 192, 224, 256, 320.
+        if (quality is { Format: MusicExportFormat.Mp3, Mp3Mode: Mp3Mode.Constant, Kbps: > 256 and < 320 })
+            quality = quality with { Kbps = quality.Kbps >= 288 ? 320 : 256 };
+        _quality = quality.Normalised();
+        if (_quality.Format != MusicExportFormat.Original)
+            _lastConverted = _quality;
+        await PlanAsync();
+    }
+
+    // What it'd be, worked out again a moment after the last change, so dragging the slider doesn't ask at every step.
+    private async Task PlanAsync()
+    {
+        _planning?.Cancel();
+        var planning = _planning = new CancellationTokenSource();
+        try
+        {
+            await Task.Delay(_plan is null ? 0 : 250, planning.Token);
+            var plan = await Api.PlanMusicExportAsync(Body, planning.Token);
+            if (planning.IsCancellationRequested)
+                return;
+            _plan = plan;
+            _planError = null;
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (Exception e) when (e is HttpRequestException or MelodexApiException)
+        {
+            _plan = null;
+            _planError = e.Message;
+        }
+        StateHasChanged();
+    }
+
+    private StartMusicExport Body => new(Items, _quality);
+
+    private async Task StartAsync()
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            await Prefs.SetAsync(QualityKey, _quality);
+            _export = await Api.StartMusicExportAsync(Body);
+            if (_export.State == MusicExportState.Ready)
+                await SaveAsync(_export);
+            else
+            {
+                if (_export.TaskId is not null)
+                    Tasks.Started(new TaskInfo(_export.TaskId.Value, "tools-export", TaskState.Queued, null, null, DateTime.UtcNow, null, null));
+                _following = new Timer(_ => _ = InvokeAsync(FollowAsync), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2));
+            }
+        }
+        catch (Exception e) when (e is HttpRequestException or MelodexApiException)
+        {
+            _error = e.Message;
+        }
+        _busy = false;
+    }
+
+    // While it's made: how far it's got, and once it's ready, the download.
+    private async Task FollowAsync()
+    {
+        if (_export is not { State: MusicExportState.Queued or MusicExportState.Running } export)
+            return;
+        try
+        {
+            _export = await Api.GetMusicExportAsync(export.Id) ?? export with { State = MusicExportState.Cancelled };
+            if (_export.State != MusicExportState.Queued && _export.State != MusicExportState.Running)
+            {
+                _following?.Dispose();
+                _following = null;
+                if (_export.State == MusicExportState.Ready)
+                    await SaveAsync(_export);
+            }
+            StateHasChanged();
+        }
+        catch (Exception e) when (e is HttpRequestException or MelodexApiException)
+        {
+            // Asked again in a moment.
+        }
+    }
+
+    private async Task SaveAsync(MusicExportInfo export)
+    {
+        if (export.DownloadUrl is { } url)
+            await JS.InvokeVoidAsync("melodexSave", url);
+    }
+
+    private Task CloseAsync() => _busy ? Task.CompletedTask : OnClose.InvokeAsync();
+
+    private static string Took(double seconds) =>
+        seconds < 45 ? "under a minute"
+        : seconds < 90 ? "about a minute"
+        : seconds < 3600 ? $"about {Math.Round(seconds / 60):0} minutes"
+        : seconds < 5400 ? "about an hour"
+        : $"about {seconds / 3600:0.#} hours";
+
+    public void Dispose()
+    {
+        _planning?.Cancel();
+        _following?.Dispose();
+    }
+}

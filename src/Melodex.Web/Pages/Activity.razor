@@ -329,7 +329,7 @@ else
     private readonly Dictionary<Guid, bool> _openTasks = [];
 
     // Kinds of task that show what they're doing, row by row.
-    private static readonly HashSet<string> Opens = ["library-scan", "library-format", "library-lyrics", "artist-refresh", "catalogue-update", "tools-import"];
+    private static readonly HashSet<string> Opens = ["library-scan", "library-format", "library-lyrics", "artist-refresh", "catalogue-update", "tools-import", "tools-export"];
     private static readonly IReadOnlyList<(bool Value, string Label, string? Hint)> Times =
         [(true, "Recent", "Still going, or changed in the last hour"), (false, "Earlier", "Everything before that")];
 
@@ -345,6 +345,7 @@ else
         "library-bars" => "Bars",
         "library-spectrum" => "Quality",
         "tools-import" => "Import",
+        "tools-export" => "Export",
         _ => "Catalogue",
     };
 

@@ -8,6 +8,14 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 - History's **Artists** tab shows each artist's picture, as the Songs and Albums tabs show covers (#429). An artist of
   your own files has the cover of their song played last.
+- **Export music** (#428): a song, an album, an artist, a playlist, songs fetched to listen to, or the whole library, as
+  files, from their **⋯** menus and **Tools → Export music**, and through the API. One song comes as its file, more as
+  a zip in the library's folders (a playlist's numbered in its order), with their tags, covers and lyrics. They come as
+  they are, or converted to MP3 (128 to 320 kbps, or V0 to V9), AAC (96 to 320) or Opus (64 to 256): lossless songs
+  are converted, lossy ones never to more than they have in the same format, and can be left as they are. It says how
+  big it'll be and how long converting takes before it starts. Converting, or the whole library, runs as a task in
+  Activity, and is kept to download for 24 hours (a setting under **Settings → Library**); downloads carry on where
+  they left off. A new **Export music** permission, off for new users, says who can.
 
 ### Changed
 

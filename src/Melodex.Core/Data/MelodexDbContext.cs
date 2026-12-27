@@ -102,6 +102,7 @@ public partial class MelodexDbContext(DbContextOptions<MelodexDbContext> options
     public DbSet<Mix> Mixes => Set<Mix>();
     public DbSet<ListImport> Imports => Set<ListImport>();
     public DbSet<ImportLine> ImportLines => Set<ImportLine>();
+    public DbSet<MusicExport> MusicExports => Set<MusicExport>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -294,6 +295,13 @@ public partial class MelodexDbContext(DbContextOptions<MelodexDbContext> options
             e.HasOne<User>().WithMany().HasForeignKey(i => i.UserId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(i => i.UserId);
             e.HasIndex(i => i.BatchId);
+        });
+
+        modelBuilder.Entity<MusicExport>(e =>
+        {
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.UserId);
+            e.HasIndex(x => x.ExpiresAt);
         });
 
         modelBuilder.Entity<ImportLine>(e =>

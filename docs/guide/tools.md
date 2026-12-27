@@ -1,7 +1,7 @@
 # Tools
 
-The **Tools** page holds things you run now and then. **Import / Export** has importing lists of songs, and exporting
-your playlists and library; importing needs the **Request** permission. **Maintenance** looks after what's in the
+The **Tools** page holds things you run now and then. **Import / Export** has importing lists of songs, exporting music
+as files, and exporting your playlists and library as lists; importing needs the **Request** permission. **Maintenance** looks after what's in the
 library: what new music gets as it comes, for music that was there before, and looking for upgrades. **Formatting**
 [formats](library.md#formatting) the whole library's files, which needs the **Format** permission. What each does
 shows in **Activity** as it goes.
@@ -153,9 +153,39 @@ here:
 - **Make visualiser bars** makes the [visualiser](requests-and-listening.md#the-visualiser)'s bars for every song
   without them, in a `.bars` file beside it. It's there while **Settings → Playback** keeps bars beside songs.
 
-## Exporting
+## Exporting music
 
-**Export** gets your playlists and library out of Melodex, as files to save.
+**Export…** gets music itself out of Melodex, as files: one song, or an album, an artist or a playlist, from its
+**⋯** menu (an album's, artist's, playlist's or song's page has it too), songs fetched to listen to from **Listen
+now**, or the whole library from **Tools → Export music**. It needs the **Export music** permission, which new users
+don't have.
+
+One song comes as its file; more come as a zip, without compressing them (music hardly compresses), and past 4 GB if
+it must be. Albums and artists come in the library's folders (artist, album, song); a playlist's songs in its order,
+numbered. Each song keeps its tags and cover, and its `.lrc` lyrics come with it if it has them.
+
+Songs come **as they are**, or **converted**:
+
+- **MP3**, at a constant bitrate from 128 to 320 kbps, or a variable quality from V0 (the best, about 245 kbps) to V9.
+- **AAC**, in an `.m4a` file, from 96 to 320 kbps.
+- **Opus**, from 64 to 256 kbps.
+
+**MP3 320**, **MP3 V0**, **AAC 256** and **Opus 160** are there to start from, and what you chose last is chosen
+next time. Lossless songs are converted to what you choose. A lossy song in the same format is only converted if it's
+above what you chose, and never up: an MP3 at 192 kbps asked for as MP3 320 comes as it is. In another format, it comes
+as you chose (Opus at 128 kbps asked for as MP3 320 is an MP3 at 320), as converting it loses a little more; **Leave
+lossy files as they are** has lossy songs come in their own format, and only lossless ones converted.
+
+Before it starts, it says how many songs, how big (about, when converting), how many are converted and how long that
+takes, and how many of those are lossy already. Songs only copied download at once, made as they download, so nothing is
+written on the server. Converting, or the whole library, is made in the background, as a task in **Activity**; it
+downloads when it's ready if you're still there, and is under **Tools → Export music** to download until it's removed,
+24 hours later unless **Settings → Library → Exports** says otherwise. Those downloads carry on where they left off if
+the connection drops.
+
+## Exporting lists
+
+**Export lists** gets your playlists and library out of Melodex as lists, as files to save.
 
 **Playlists**, for other players, other services' importers, or keeping (this needs the **Listen** permission). Choose
 which; all are chosen to start with, or only the one whose page you came from (by the export button on a playlist's

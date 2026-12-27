@@ -27,3 +27,14 @@ window.melodexCopy = async function (text) {
     pressed?.focus?.();
     return copied;
 };
+
+// Saves a file from a URL, as a link with download would when clicked: for an export once it's ready (#428).
+window.melodexSave = function (url) {
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "";
+    link.style.display = "none";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+};

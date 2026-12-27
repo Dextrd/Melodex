@@ -68,10 +68,23 @@
             </span>
         </a>
     }
+    @if (Auth.May(UserPermissions.Export))
+    {
+        <a class="card tool-card" href="tools/export/music">
+            <Icon Name="export" />
+            <span>
+                <strong>Export music</strong>
+                <span class="muted small">
+                    The whole library as files, as they are or converted to MP3, AAC or Opus, and your exports to download. A song, album, artist or
+                    playlist can be exported from its menu.
+                </span>
+            </span>
+        </a>
+    }
     <a class="card tool-card" href="tools/export">
         <Icon Name="export" />
         <span>
-            <strong>Export</strong>
+            <strong>Export lists</strong>
             <span class="muted small">
                 Your playlists as M3U8 or CSV, for other players or other services' importers, or the library as a CSV of its songs or
                 albums.

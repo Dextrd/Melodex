@@ -133,6 +133,10 @@ else
                             <button type="button" role="menuitem" title="Rewrite this artist's files, their tags, covers and where they live" @onclick="() => _formatting = true"><Icon Name="format" />Format…</button>
                             <button type="button" role="menuitem" title="Work out how loud this artist's songs are, and write it into their files as ReplayGain" @onclick="() => _levelling = true"><Icon Name="volume" />Even volume…</button>
                         }
+                        @if (_artist.InLibrary && Auth.May(UserPermissions.Export))
+                        {
+                            <button type="button" role="menuitem" title="Download their songs you have, as files, as they are or converted" @onclick="@(() => _export = (_artist.Name, [new MusicExportItem(MusicExportKind.Artist, _artist.Id)]))"><Icon Name="export" />Export…</button>
+                        }
                         @if (_artist.InLibrary && Auth.May(UserPermissions.Settings))
                         {
                             <button type="button" role="menuitem" title="Their own quality setting, or the one they follow" @onclick="() => _quality!.OpenAsync()"><Icon Name="quality" />Quality…</button>
@@ -267,7 +271,15 @@ else
                          OnSaved="async () => _artist = Pages.Keep(Key, await Api.GetArtistAsync(Id, quick: true))" />
 }
 
+@if (_export is { } exporting)
+{
+    <ExportMusicDialog Items="exporting.Items" Name="@exporting.Name" OnClose="() => _export = null" />
+}
+
 @code {
+    // What Export… exports, while its dialog is open (#428).
+    private (string Name, IReadOnlyList<MusicExportItem> Items)? _export;
+
     private bool _formatting, _levelling;
     private QualityButton? _quality;
 

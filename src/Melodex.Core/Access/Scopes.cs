@@ -15,6 +15,9 @@ public static class Scopes
     /// <summary>Listen now: fetch tracks to play without adding them, stream them and your own music, and keep them.</summary>
     public const string Listen = "listen";
 
+    /// <summary>Export music: download songs, albums, artists, playlists or the library as files, as they are or converted (#428).</summary>
+    public const string Export = "export";
+
     /// <summary>Review files: approve, match, exclude, defer and hide them.</summary>
     public const string Review = "review";
 
@@ -55,7 +58,7 @@ public static class Scopes
     public const string OwnKeys = "own-keys";
 
     /// <summary>The permissions a user can be given, in the order they're listed.</summary>
-    public static readonly IReadOnlyList<string> Permissions = [Read, Request, Listen, Review, Format, Remove, Scan, Settings, Keys, Users];
+    public static readonly IReadOnlyList<string> Permissions = [Read, Request, Listen, Export, Review, Format, Remove, Scan, Settings, Keys, Users];
 
     /// <summary>Every scope a key can have: the permissions, and admin.</summary>
     public static readonly IReadOnlyList<string> All = [.. Permissions, Admin];

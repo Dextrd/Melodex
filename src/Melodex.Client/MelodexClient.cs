@@ -967,6 +967,46 @@ public sealed class MelodexClient(HttpClient http)
         return await response.Content.ReadAsByteArrayAsync(ct);
     }
 
+    // ---- Music exports (#428) ----
+
+    /// <summary>What an export would be: songs, size, how many are converted, and about how long that takes.</summary>
+    public async Task<MusicExportPlan> PlanMusicExportAsync(StartMusicExport body, CancellationToken ct = default)
+    {
+        using var response = await http.PostAsJsonAsync($"{Api}/exports/music/plan", body, MelodexJson.Options, ct);
+        await EnsureAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<MusicExportPlan>(MelodexJson.Options, ct))!;
+    }
+
+    /// <summary>Starts an export: ready to download at once if it's only copied, otherwise made by a task.</summary>
+    public async Task<MusicExportInfo> StartMusicExportAsync(StartMusicExport body, CancellationToken ct = default)
+    {
+        using var response = await http.PostAsJsonAsync($"{Api}/exports/music", body, MelodexJson.Options, ct);
+        await EnsureAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<MusicExportInfo>(MelodexJson.Options, ct))!;
+    }
+
+    /// <summary>Your exports that haven't expired, newest first.</summary>
+    public async Task<IReadOnlyList<MusicExportInfo>> ListMusicExportsAsync(CancellationToken ct = default) =>
+        await http.GetFromJsonAsync<List<MusicExportInfo>>($"{Api}/exports/music", MelodexJson.Options, ct) ?? [];
+
+    /// <summary>One of your exports; null once it's gone.</summary>
+    public async Task<MusicExportInfo?> GetMusicExportAsync(Guid id, CancellationToken ct = default)
+    {
+        using var response = await http.GetAsync($"{Api}/exports/music/{id}", ct);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            return null;
+        await EnsureAsync(response, ct);
+        return await response.Content.ReadFromJsonAsync<MusicExportInfo>(MelodexJson.Options, ct);
+    }
+
+    /// <summary>Stops an export being made, and removes it and its file.</summary>
+    public async Task RemoveMusicExportAsync(Guid id, CancellationToken ct = default)
+    {
+        using var response = await http.DeleteAsync($"{Api}/exports/music/{id}", ct);
+        if (response.StatusCode != System.Net.HttpStatusCode.NotFound)
+            await EnsureAsync(response, ct);
+    }
+
     // ---- Playlists ----
 
     /// <summary>Your wishlist, less what the library has now.</summary>
