@@ -4,6 +4,8 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-27
+
 ### Added
 
 - Formatting moves excluded files too, when it moves files (#15): over the whole library, or an artist their tags
