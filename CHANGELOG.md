@@ -17,6 +17,16 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
   music's when they arrive.
 - The queue's header stays at the top of its pop-up, and in the full-screen player, while its songs scroll under it,
   and the songs fade out at an edge with more beyond it, as the lyrics pop-up's do (#431).
+- The full-screen player has no **Full screen** button on a phone or tablet, or once the app is opened from a home
+  screen, where it did nothing more (#440).
+
+### Fixed
+
+- Search: switching what's shown (to **Tracks**, say) while a search is still on its way no longer shows every kind,
+  each opened in full; it's searched again for the kind chosen, as it is once results are shown (#445).
+- For you: a mix's ⋯ button is in its picture's left-hand corner, no longer over its play button (#447).
+- Added to a phone's home screen, Melodex keeps the player, the top bar and the full-screen player clear of the screen's
+  rounded corners, notch and home bar (#437). In a browser tab it's as it was.
 - The full-screen player closes as it opens, fading out as it lowers, rather than vanishing (#438). For those who'd
   rather nothing moved, it goes at once.
 

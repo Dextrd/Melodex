@@ -1016,6 +1016,9 @@ button.icon.play .spinner { margin: 0; vertical-align: middle; }
 .np-head { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: .5rem; padding: .75rem 1rem; }
 .np-head-start, .np-head-end { display: flex; align-items: center; gap: .25rem; min-width: 0; }
 .np-head-end { justify-content: flex-end; }
+/* No full screen on a touch screen, a phone's or a tablet's, nor once the app fills the screen from a home screen (#440):
+   there it does nothing more. As specific as button.icon, which shows it, and later. */
+@media (hover: none) and (pointer: coarse), (display-mode: standalone), (display-mode: fullscreen) { button.icon.np-fullscreen { display: none; } }
 .np-from { max-width: min(36rem, 50vw); min-width: 0; display: flex; justify-content: center; align-items: baseline; font-size: .85rem; white-space: nowrap; }
 .np-from > .muted { flex: none; text-transform: uppercase; letter-spacing: .06em; font-size: .72rem; margin-right: .4rem; }
 .np-from-name { min-width: 0; color: var(--text); font-weight: 600; }
@@ -1401,6 +1404,9 @@ button .spinner { width: .85rem; height: .85rem; vertical-align: -2px; margin-ri
 @media (hover: none) { .tile-menu { display: none; } .tile-wrap:has(.tile-menu) { -webkit-touch-callout: none; } }
 /* Opened by a press, its menu shows though its button doesn't. */
 @media (hover: none) { .tile-wrap > .tile-menu:has(.menu) { display: block; } .tile-wrap > .tile-menu:has(.menu) > .icon-button { visibility: hidden; } }
+/* A mix's play button has the right-hand corner, so its menu button and menu are in the left-hand one (#447). */
+.tile-wrap:has(> .mix-corner) > .tile-menu > .icon-button { right: auto; left: .4rem; }
+.tile-wrap:has(> .mix-corner) > .tile-menu > .menu { right: auto; left: .4rem; }
 .icon-button.remove:hover:not(:disabled) { color: var(--missing); border-color: var(--missing); }
 
 /* The library's sort: what by, and which way. */
@@ -2377,3 +2383,24 @@ a.toast-body:hover .toast-title { text-decoration: underline; }
 .view-slots { animation: browse-in .25s ease-out .15s both; }
 .browse-view { animation: browse-in .18s ease-out .06s both; }
 @media (prefers-reduced-motion: reduce) { .view-slots, .browse-view { animation: none; } }
+
+/* Opened from a phone's home screen (#437), the page reaches the screen's edges (standalone.js), so what runs along them
+   keeps clear of its rounded corners, notch and home bar: the top bar, the player and its spacer, and the full-screen
+   player. Elsewhere the insets are nothing, and in a browser tab none of this applies. */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+    .topbar { padding-top: calc(.6rem + env(safe-area-inset-top, 0px));
+              padding-left: max(1rem, env(safe-area-inset-left, 0px)); padding-right: max(1rem, env(safe-area-inset-right, 0px)); }
+    .player-bar { padding-bottom: calc(.5rem + env(safe-area-inset-bottom, 0px));
+                  padding-left: max(1rem, env(safe-area-inset-left, 0px)); padding-right: max(1rem, env(safe-area-inset-right, 0px)); }
+    .player-space { box-sizing: content-box; padding-bottom: env(safe-area-inset-bottom, 0px); }
+    body:has(.player-space) { --player-room: calc(5.75rem + env(safe-area-inset-bottom, 0px)); }
+    /* Notifications stay above the player, raised as far as it is, and above the home bar without one. */
+    .toasts { bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); }
+    body:has(.player) .toasts { bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px)); }
+    .now-playing { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
+}
+@media (display-mode: standalone) and (max-width: 760px), (display-mode: fullscreen) and (max-width: 760px) {
+    .toasts { bottom: calc(.5rem + env(safe-area-inset-bottom, 0px)); }
+    body:has(.player) .toasts { bottom: calc(5rem + env(safe-area-inset-bottom, 0px)); }
+    .player-bar { padding-left: max(.75rem, env(safe-area-inset-left, 0px)); padding-right: max(.75rem, env(safe-area-inset-right, 0px)); }
+}
