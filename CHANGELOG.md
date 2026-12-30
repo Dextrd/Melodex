@@ -17,6 +17,8 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
   music's when they arrive.
 - The queue's header stays at the top of its pop-up, and in the full-screen player, while its songs scroll under it,
   and the songs fade out at an edge with more beyond it, as the lyrics pop-up's do (#431).
+- The full-screen player closes as it opens, fading out as it lowers, rather than vanishing (#438). For those who'd
+  rather nothing moved, it goes at once.
 
 ## [2.1.0] - 2026-12-27
 
