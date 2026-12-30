@@ -22,6 +22,7 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 - Search: switching what's shown (to **Tracks**, say) while a search is still on its way no longer shows every kind,
   each opened in full; it's searched again for the kind chosen, as it is once results are shown (#445).
+- For you: a mix's ⋯ button is in its picture's left-hand corner, no longer over its play button (#447).
 
 ## [2.1.0] - 2026-12-27
 
