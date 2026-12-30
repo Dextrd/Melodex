@@ -2374,3 +2374,19 @@ a.toast-body:hover .toast-title { text-decoration: underline; }
 .view-slots { animation: browse-in .25s ease-out .15s both; }
 .browse-view { animation: browse-in .18s ease-out .06s both; }
 @media (prefers-reduced-motion: reduce) { .view-slots, .browse-view { animation: none; } }
+
+/* Opened from a phone's home screen (#437), the page reaches the screen's edges (standalone.js), so what runs along them
+   keeps clear of its rounded corners, notch and home bar: the top bar, the player and its spacer, and the full-screen
+   player. Elsewhere the insets are nothing, and in a browser tab none of this applies. */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+    .topbar { padding-top: calc(.6rem + env(safe-area-inset-top, 0px));
+              padding-left: max(1rem, env(safe-area-inset-left, 0px)); padding-right: max(1rem, env(safe-area-inset-right, 0px)); }
+    .player-bar { padding-bottom: calc(.5rem + env(safe-area-inset-bottom, 0px));
+                  padding-left: max(1rem, env(safe-area-inset-left, 0px)); padding-right: max(1rem, env(safe-area-inset-right, 0px)); }
+    .player-space { box-sizing: content-box; padding-bottom: env(safe-area-inset-bottom, 0px); }
+    body:has(.player-space) { --player-room: calc(5.75rem + env(safe-area-inset-bottom, 0px)); }
+    .now-playing { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
+}
+@media (display-mode: standalone) and (max-width: 760px), (display-mode: fullscreen) and (max-width: 760px) {
+    .player-bar { padding-left: max(.75rem, env(safe-area-inset-left, 0px)); padding-right: max(.75rem, env(safe-area-inset-right, 0px)); }
+}

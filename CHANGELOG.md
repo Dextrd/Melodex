@@ -18,6 +18,11 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 - The queue's header stays at the top of its pop-up, and in the full-screen player, while its songs scroll under it,
   and the songs fade out at an edge with more beyond it, as the lyrics pop-up's do (#431).
 
+### Fixed
+
+- Added to a phone's home screen, Melodex keeps the player, the top bar and the full-screen player clear of the screen's
+  rounded corners, notch and home bar (#437). In a browser tab it's as it was.
+
 ## [2.1.0] - 2026-12-27
 
 ### Added
