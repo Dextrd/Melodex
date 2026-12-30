@@ -63,9 +63,8 @@ else if (Id is null)
                                 var column = i;
                                 <th>
                                     <div class="muted small ellipsis" title="@_peek.Columns[column]">@_peek.Columns[column]</div>
-                                    <select aria-label="@($"What {_peek.Columns[column]} holds")" value="@_columns[column]" @onchange="e => _columns[column] = Enum.Parse<ImportColumn>((string)e.Value!)">
-                                        @foreach (var (value, label) in ColumnNames) { <option value="@value">@label</option> }
-                                    </select>
+                                    <Dropdown Label="@($"What {_peek.Columns[column]} holds")" Value="@_columns[column].ToString()" OnChange="v => _columns[column] = Enum.Parse<ImportColumn>(v)"
+                                              Options="ColumnNames.Select(c => (c.Item1.ToString(), c.Item2)).ToList()" />
                                 </th>
                             }
                         </tr>
@@ -251,9 +250,8 @@ else
                 {
                     <label class="indent small same-name">
                         <span>You have a playlist called <a href="playlists/@taken.Id">@taken.Name</a> already:</span>
-                        <select aria-label="What to do with it" value="@_sameName" @onchange="e => _sameName = Enum.Parse<ImportNameClash>((string)e.Value!)">
-                            @foreach (var choice in SameNameChoices.All) { <option value="@choice">@SameNameChoices.Of(choice)</option> }
-                        </select>
+                        <Dropdown Label="What to do with it" Value="@_sameName.ToString()" OnChange="v => _sameName = Enum.Parse<ImportNameClash>(v)"
+                                  Options="SameNameChoices.All.Select(c => (c.ToString(), SameNameChoices.Of(c))).ToList()" />
                     </label>
                 }
                 <label class="dialog-choice @(_playlists is { Count: > 0 } ? "" : "disabled")">
@@ -261,10 +259,8 @@ else
                            @onchange="() => _mode = ImportPlaylistMode.Existing" />
                     <span>
                         <strong>Add them to the end of a playlist</strong>
-                        <select aria-label="Which playlist" value="@_playlistId" @onchange="e => { _playlistId = Guid.TryParse((string?)e.Value, out var p) ? p : null; _mode = ImportPlaylistMode.Existing; }">
-                            <option value="">Choose one</option>
-                            @foreach (var playlist in _playlists ?? []) { <option value="@playlist.Id">@playlist.Name</option> }
-                        </select>
+                        <Dropdown Label="Which playlist" Value="@(_playlistId?.ToString() ?? "")" OnChange="ChoosePlaylist" Placeholder="Choose one"
+                                  Options="(_playlists ?? []).Select(p => (p.Id.ToString(), p.Name)).ToList()" />
                     </span>
                 </label>
                 <label class="dialog-choice">
@@ -329,6 +325,12 @@ else
     private ImportPlaylistMode _mode = ImportPlaylistMode.New;
     private ImportNameClash _sameName = ImportNameClash.Ignore;
     private Guid? _playlistId;
+
+    private void ChoosePlaylist(string value)
+    {
+        _playlistId = Guid.TryParse(value, out var id) ? id : null;
+        _mode = ImportPlaylistMode.Existing;
+    }
     private IReadOnlyList<PlaylistSummary>? _playlists;
     private Timer? _timer;
     private Guid? _loaded;

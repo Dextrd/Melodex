@@ -34,12 +34,8 @@
                 <strong>Its own cutoff</strong>
                 <span class="muted small">
                     Upgraded until it's
-                    <select @bind="_cutoff" @onfocus="() => _kind = QualityOverrideKind.Cutoff" aria-label="Cutoff">
-                        @foreach (var (step, _) in _steps.Where(s => s.Allowed))
-                        {
-                            <option value="@step.Key">@step.Name</option>
-                        }
-                    </select>
+                    <Dropdown Label="Cutoff" Value="@_cutoff" OnChange="v => _cutoff = v" OnOpen="() => _kind = QualityOverrideKind.Cutoff"
+                              Options="_steps.Where(s => s.Allowed).Select(s => (s.Step.Key, s.Step.Name)).ToList()" />
                     or better
                 </span>
             </span>

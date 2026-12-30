@@ -179,12 +179,8 @@ else
         <div class="toolbar">
             <label class="small">
                 Edition
-                <select value="@(_switching ?? detail.ShownEditionId)" disabled="@(_switching is not null)" @onchange="ChangeEditionAsync">
-                    @foreach (var edition in detail.Editions)
-                    {
-                        <option value="@edition.Id">@EditionLabel(edition)</option>
-                    }
-                </select>
+                <Dropdown Label="Edition" Value="@((_switching ?? detail.ShownEditionId)?.ToString())" Disabled="_switching is not null" OnChange="ChangeEditionAsync"
+                          Options="detail.Editions.Select(e => (e.Id.ToString(), EditionLabel(e))).ToList()" />
             </label>
             @if (detail.OwnedEditionId is { } owned && owned != (_switching ?? detail.ShownEditionId))
             {
@@ -205,7 +201,7 @@ else
             <div class="toolbar">
                 <label class="small">
                     Edition
-                    <select disabled><option>Loading editions…</option></select>
+                    <Dropdown Options="[]" Placeholder="Loading editions…" Disabled="true" />
                 </label>
             </div>
         }
@@ -523,7 +519,7 @@ else
         await LoadAsync(_album!.ShownEditionId);
     }
 
-    private Task ChangeEditionAsync(ChangeEventArgs e) => ShowEditionAsync(Guid.TryParse(e.Value?.ToString(), out var id) ? id : null);
+    private Task ChangeEditionAsync(string value) => ShowEditionAsync(Guid.TryParse(value, out var id) ? id : null);
 
     private string EditionLabel(EditionSummary e)
     {

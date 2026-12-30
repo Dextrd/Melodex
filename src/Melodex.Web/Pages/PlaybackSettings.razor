@@ -248,12 +248,8 @@ else
     {
         <div class="setting-line">
             @label
-            <select value="@get()" aria-label="@label" @onchange="e => { set(Enum.Parse<StreamQuality>((string)e.Value!)); _saver?.Changed(); }">
-                @foreach (var quality in Enum.GetValues<StreamQuality>())
-                {
-                    <option value="@quality">@QualityName(quality)</option>
-                }
-            </select>
+            <Dropdown Label="@label" Value="@get().ToString()" OnChange="v => { set(Enum.Parse<StreamQuality>(v)); _saver?.Changed(); }"
+                      Options="Enum.GetValues<StreamQuality>().Select(q => (q.ToString(), QualityName(q))).ToList()" />
         </div>
         <div class="muted small">@hint</div>
     };

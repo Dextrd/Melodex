@@ -19,12 +19,9 @@
             <label class="field-label" for="@($"{_prefix}-{name}")">@title@(Required.Contains(name) ? " *" : "")</label>
             @if (field.TryGetProperty("enum", out var options) && options.ValueKind == JsonValueKind.Array)
             {
-                <select id="@($"{_prefix}-{name}")" value="@Values[name]?.ToString()" @onchange="e => Values[name] = Parse(type, e.Value?.ToString())">
-                    @foreach (var option in options.EnumerateArray())
-                    {
-                        <option value="@option.ToString()">@option.ToString()</option>
-                    }
-                </select>
+                <Dropdown Id="@($"{_prefix}-{name}")" Label="@title" Value="@Values[name]?.ToString()" OnChange="v => Values[name] = Parse(type, v)"
+                          Placeholder="@(field.TryGetProperty("default", out var fallback) ? fallback.ToString() : options.EnumerateArray().FirstOrDefault().ToString())"
+                          Options="options.EnumerateArray().Select(o => (o.ToString(), o.ToString())).ToList()" />
             }
             else if (type is "integer" or "number")
             {

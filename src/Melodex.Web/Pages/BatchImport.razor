@@ -126,9 +126,8 @@ else
             {
                 <label class="same-name">
                     <span>@(taken == 1 ? "One list has the name of a playlist you have already." : $"{taken} lists have the names of playlists you have already.") For @(taken == 1 ? "it" : "each"):</span>
-                    <select aria-label="What to do with a playlist of the same name" value="@_sameName" @onchange="e => _sameName = Enum.Parse<ImportNameClash>((string)e.Value!)">
-                        @foreach (var choice in SameNameChoices.All) { <option value="@choice">@SameNameChoices.Of(choice)</option> }
-                    </select>
+                    <Dropdown Label="What to do with a playlist of the same name" Value="@_sameName.ToString()" OnChange="v => _sameName = Enum.Parse<ImportNameClash>(v)"
+                              Options="SameNameChoices.All.Select(c => (c.ToString(), SameNameChoices.Of(c))).ToList()" />
                 </label>
             }
             <div class="toolbar">

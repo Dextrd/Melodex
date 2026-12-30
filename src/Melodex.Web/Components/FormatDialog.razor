@@ -45,12 +45,8 @@
                         @part.Name
                         <span class="muted small">@part.Hint</span>
                     </span>
-                    <select value="@part.Get()" @onchange="e => part.Set(e.Value?.ToString() ?? FormatSources.Keep)">
-                        @foreach (var source in part.Sources?.Invoke(_plan) ?? _plan.Tags)
-                        {
-                            <option value="@source.Id">@source.Name</option>
-                        }
-                    </select>
+                    <Dropdown Label="@part.Name" Value="@part.Get()" OnChange="v => part.Set(v)"
+                              Options="(part.Sources?.Invoke(_plan) ?? _plan.Tags).Select(s => (s.Id, s.Name)).ToList()" />
                 </label>
             }
         </div>

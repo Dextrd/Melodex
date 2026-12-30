@@ -1,0 +1,74 @@
+@*
+    A choice of one from a list, drawn as the app's own menus are rather than the browser's (#444): a button showing what's
+    chosen, opening a menu of the choices with the chosen one lit, as the sort menu's are. Escape closes it.
+*@
+<div class="dropdown @Class">
+    <button type="button" class="dropdown-button @(_open ? "on" : "")" id="@Id" disabled="@Disabled" title="@Current" aria-label="@AriaLabel"
+            aria-haspopup="listbox" aria-expanded="@(_open ? "true" : "false")" @onclick="ToggleAsync" @onkeydown="Key">
+        <span class="dropdown-current">@Current</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+    </button>
+    @if (_open)
+    {
+        @* Not passed on to a label it's in, which would open it again. *@
+        <div class="menu-backdrop" @onclick="() => _open = false" @onclick:preventDefault></div>
+        <div class="menu dropdown-menu" role="listbox" aria-label="@Label" @onkeydown="Key">
+            @foreach (var (value, label) in Options)
+            {
+                <button type="button" role="option" aria-selected="@(value == Value ? "true" : "false")" class="@(value == Value ? "selected" : "")"
+                        @onclick="() => ChooseAsync(value)">@label</button>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    /// <summary>The choices: what each stands for, and what it says.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<(string Value, string Label)> Options { get; set; } = [];
+
+    [Parameter] public string? Value { get; set; }
+
+    [Parameter] public EventCallback<string> OnChange { get; set; }
+
+    /// <summary>What the choice is of, for those who can't see what's beside it.</summary>
+    [Parameter] public string? Label { get; set; }
+
+    /// <summary>Shown while nothing's chosen, or what's chosen isn't one of the choices.</summary>
+    [Parameter] public string Placeholder { get; set; } = "";
+
+    [Parameter] public bool Disabled { get; set; }
+
+    /// <summary>For a label's <c>for</c>.</summary>
+    [Parameter] public string? Id { get; set; }
+
+    [Parameter] public string? Class { get; set; }
+
+    /// <summary>Told as it opens, as a field is told it has the focus.</summary>
+    [Parameter] public EventCallback OnOpen { get; set; }
+
+    private bool _open;
+
+    private string Current => Options.FirstOrDefault(o => o.Value == Value).Label ?? Placeholder;
+
+    private string AriaLabel => Label is null ? Current : $"{Label}: {Current}";
+
+    private async Task ToggleAsync()
+    {
+        _open = !_open;
+        if (_open)
+            await OnOpen.InvokeAsync();
+    }
+
+    private async Task ChooseAsync(string value)
+    {
+        _open = false;
+        if (value != Value)
+            await OnChange.InvokeAsync(value);
+    }
+
+    private void Key(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape")
+            _open = false;
+    }
+}
