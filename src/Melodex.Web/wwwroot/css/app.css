@@ -2385,8 +2385,13 @@ a.toast-body:hover .toast-title { text-decoration: underline; }
                   padding-left: max(1rem, env(safe-area-inset-left, 0px)); padding-right: max(1rem, env(safe-area-inset-right, 0px)); }
     .player-space { box-sizing: content-box; padding-bottom: env(safe-area-inset-bottom, 0px); }
     body:has(.player-space) { --player-room: calc(5.75rem + env(safe-area-inset-bottom, 0px)); }
+    /* Notifications stay above the player, raised as far as it is, and above the home bar without one. */
+    .toasts { bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); }
+    body:has(.player) .toasts { bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px)); }
     .now-playing { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
 }
 @media (display-mode: standalone) and (max-width: 760px), (display-mode: fullscreen) and (max-width: 760px) {
+    .toasts { bottom: calc(.5rem + env(safe-area-inset-bottom, 0px)); }
+    body:has(.player) .toasts { bottom: calc(5rem + env(safe-area-inset-bottom, 0px)); }
     .player-bar { padding-left: max(.75rem, env(safe-area-inset-left, 0px)); padding-right: max(.75rem, env(safe-area-inset-right, 0px)); }
 }
