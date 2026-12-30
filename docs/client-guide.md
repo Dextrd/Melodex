@@ -536,8 +536,7 @@ that belongs to a user. Each step:
    as a `zip` and is made by a `task`.
 2. **Start it**: `POST /exports/music` with `items`, each a `kind` (`track`, `file`, `listenNow`, `album`, `artist`,
    `playlist` or `library`) and its `id` (none for the library), and a `quality`: `format` `original` (the default),
-   `mp3`, `opus` or `aac`; `kbps`; for MP3, `mp3Mode` `constant` or `variable` and `vbr` 0 to 9; and `leaveLossy` to
-   leave lossy files as they are. An optional `name` names the zip. Lossless songs are converted; lossy ones in the same
+   `mp3`, `opus` or `aac`; `kbps`; for MP3, `mp3Mode` `constant` or `variable` and `vbr` 0 to 9. An optional `name` names the zip. Lossless songs are converted; lossy ones in the same
    format only if they're above what's asked; in another format, as asked.
 3. **Follow it**: one only copied is `ready` at once. One that converts, or the library, is `queued`, then `running`
    (`done` of `songs`), then `ready`, as a task in `GET /tasks` (`taskId`). `GET /exports/music/{id}` says where it is;

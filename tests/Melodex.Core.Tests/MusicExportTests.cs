@@ -32,26 +32,23 @@ public sealed class MusicExportTests : IDisposable
 
     [Theory]
     // As they are: nothing is.
-    [InlineData("flac", null, MusicExportFormat.Original, 0, false, false, false)]
+    [InlineData("flac", null, MusicExportFormat.Original, 0, false, false)]
     // Lossless always is, whatever's asked.
-    [InlineData("flac", 900, MusicExportFormat.Mp3, 320, false, true, false)]
-    [InlineData("alac", 900, MusicExportFormat.Opus, 160, true, true, false)]
+    [InlineData("flac", 900, MusicExportFormat.Mp3, 320, true, false)]
+    [InlineData("alac", 900, MusicExportFormat.Opus, 160, true, false)]
     // The same format, at or below what's asked: never up.
-    [InlineData("mp3", 192, MusicExportFormat.Mp3, 320, false, false, false)]
-    [InlineData("mp3", 325, MusicExportFormat.Mp3, 320, false, false, false)]
-    [InlineData("opus", 128, MusicExportFormat.Opus, 160, false, false, false)]
-    [InlineData("mp3", null, MusicExportFormat.Mp3, 128, false, false, false)]
+    [InlineData("mp3", 192, MusicExportFormat.Mp3, 320, false, false)]
+    [InlineData("mp3", 325, MusicExportFormat.Mp3, 320, false, false)]
+    [InlineData("opus", 128, MusicExportFormat.Opus, 160, false, false)]
+    [InlineData("mp3", null, MusicExportFormat.Mp3, 128, false, false)]
     // The same format, above what's asked: brought down.
-    [InlineData("mp3", 320, MusicExportFormat.Mp3, 192, false, true, true)]
+    [InlineData("mp3", 320, MusicExportFormat.Mp3, 192, true, true)]
     // Another format: as asked, Opus at 124 as MP3 320, not MP3 124.
-    [InlineData("opus", 124, MusicExportFormat.Mp3, 320, false, true, true)]
-    [InlineData("vorbis", 160, MusicExportFormat.Opus, 160, false, true, true)]
-    // Unless lossy files are left as they are.
-    [InlineData("opus", 124, MusicExportFormat.Mp3, 320, true, false, false)]
-    public void Songs_are_converted_only_where_it_does_them_good(string codec, int? kbps, MusicExportFormat format, int asked, bool leaveLossy,
-        bool convert, bool lossyToLossy)
+    [InlineData("opus", 124, MusicExportFormat.Mp3, 320, true, true)]
+    [InlineData("vorbis", 160, MusicExportFormat.Opus, 160, true, true)]
+    public void Songs_are_converted_only_where_it_does_them_good(string codec, int? kbps, MusicExportFormat format, int asked, bool convert, bool lossyToLossy)
     {
-        var step = MusicExports.Decide(codec, kbps, new MusicExportQuality(format, asked, LeaveLossy: leaveLossy));
+        var step = MusicExports.Decide(codec, kbps, new MusicExportQuality(format, asked));
 
         Assert.Equal(convert, step.Convert);
         Assert.Equal(lossyToLossy, step.LossyToLossy);
@@ -74,7 +71,7 @@ public sealed class MusicExportTests : IDisposable
         Assert.Equal(new MusicExportQuality(MusicExportFormat.Opus, 256), new MusicExportQuality(MusicExportFormat.Opus, 900).Normalised());
         Assert.Equal(new MusicExportQuality(MusicExportFormat.Mp3, 128), new MusicExportQuality(MusicExportFormat.Mp3, 8).Normalised());
         Assert.Equal(new MusicExportQuality(MusicExportFormat.Aac, 256), new MusicExportQuality(MusicExportFormat.Aac).Normalised());
-        Assert.Equal(new MusicExportQuality(), new MusicExportQuality(MusicExportFormat.Original, 320, LeaveLossy: true).Normalised());
+        Assert.Equal(new MusicExportQuality(), new MusicExportQuality(MusicExportFormat.Original, 320).Normalised());
         Assert.Equal("Opus 160 kbps", new MusicExportQuality(MusicExportFormat.Opus).Describe());
     }
 

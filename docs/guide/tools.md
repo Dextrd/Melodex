@@ -173,8 +173,7 @@ Songs come **as they are**, or **converted**:
 **MP3 320**, **MP3 V0**, **AAC 256** and **Opus 160** are there to start from, and what you chose last is chosen
 next time. Lossless songs are converted to what you choose. A lossy song in the same format is only converted if it's
 above what you chose, and never up: an MP3 at 192 kbps asked for as MP3 320 comes as it is. In another format, it comes
-as you chose (Opus at 128 kbps asked for as MP3 320 is an MP3 at 320), as converting it loses a little more; **Leave
-lossy files as they are** has lossy songs come in their own format, and only lossless ones converted.
+as you chose (Opus at 128 kbps asked for as MP3 320 is an MP3 at 320), though converting it loses a little more.
 
 Before it starts, it says how many songs, how big (about, when converting), how many are converted and how long that
 takes, and how many of those are lossy already. Songs only copied download at once, made as they download, so nothing is

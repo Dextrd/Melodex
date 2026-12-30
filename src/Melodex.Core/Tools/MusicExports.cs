@@ -62,7 +62,7 @@ public sealed class MusicExports(MelodexDbContext db, ExportService lists, Playl
 
     /// <summary>
     /// Whether a song is converted for the quality asked for. Lossless ones always are. A lossy one in the same format is
-    /// only if it's above what's asked, never up; in another format, it is, unless lossy files are left as they are.
+    /// only if it's above what's asked, never up; in another format, it is.
     /// </summary>
     public static ExportStep Decide(string? codec, int? fileKbps, MusicExportQuality quality)
     {
@@ -70,8 +70,6 @@ public sealed class MusicExports(MelodexDbContext db, ExportService lists, Playl
             return new(false, false);
         if (codec is not null && LosslessCodecs.Contains(codec))
             return new(true, false);
-        if (quality.LeaveLossy)
-            return new(false, false);
         var same = (codec, quality.Format) is ("mp3", MusicExportFormat.Mp3) or ("opus", MusicExportFormat.Opus) or ("aac", MusicExportFormat.Aac);
         if (same)
             // A little over is the same bitrate, as files' own vary; not knowing it, it's left alone rather than risk going up.

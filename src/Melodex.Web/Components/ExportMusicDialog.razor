@@ -48,7 +48,7 @@
                         <button type="button" class="chip @(_quality == preset.Normalised() ? "on" : "")" @onclick="() => SetAsync(preset.Normalised())">@name</button>
                     }
                 </div>
-                <Segmented T="MusicExportFormat" Value="_quality.Format" Options="Formats" OnChange="f => SetAsync(new MusicExportQuality(f, LeaveLossy: _quality.LeaveLossy))" Label="Format" />
+                <Segmented T="MusicExportFormat" Value="_quality.Format" Options="Formats" OnChange="f => SetAsync(new MusicExportQuality(f))" Label="Format" />
                 @if (_quality.Format == MusicExportFormat.Mp3)
                 {
                     <Segmented T="Mp3Mode" Value="_quality.Mp3Mode" Options="Modes" OnChange="m => SetAsync(_quality with { Mp3Mode = m, Kbps = null, Vbr = null })" Label="MP3 bitrate" />
@@ -71,10 +71,6 @@
                                @oninput="SetKbpsAsync" />
                     </label>
                 }
-                <label class="check">
-                    <input type="checkbox" checked="@_quality.LeaveLossy" @onchange="e => SetAsync(_quality with { LeaveLossy = e.Value is true })" />
-                    <span>Leave lossy files as they are <span class="muted small">— only lossless ones are converted; MP3s, AACs and the like come in their own format</span></span>
-                </label>
                 <p class="muted small">
                     Lossless songs are converted. Lossy ones in the same format are only if they're above what's chosen, never up; in another format, they come as chosen.
                 </p>
@@ -99,7 +95,6 @@
                 {
                     <p class="notice warning small">
                         @(plan.LossyToLossy == 1 ? "One is" : $"{plan.LossyToLossy} are") lossy already: converting @(plan.LossyToLossy == 1 ? "it" : "them") to another format loses a little more.
-                        Tick <em>Leave lossy files as they are</em> to have @(plan.LossyToLossy == 1 ? "it" : "them") as @(plan.LossyToLossy == 1 ? "it is" : "they are").
                     </p>
                 }
                 @if (plan.Task)

@@ -111,14 +111,12 @@ public enum Mp3Mode
 /// <summary>
 /// What quality songs are exported in. A lossless file is converted to what's asked. A lossy one in the same format
 /// is converted only if it's above what's asked, never up: an MP3 at 192 kbps asked for as MP3 320 comes as it is. A
-/// lossy one in another format comes as asked (Opus at 128 asked for as MP3 320 is an MP3 at 320), unless
-/// <see cref="LeaveLossy"/>.
+/// lossy one in another format comes as asked (Opus at 128 asked for as MP3 320 is an MP3 at 320).
 /// </summary>
 /// <param name="Kbps">The bitrate, for a constant-bitrate MP3 (128 to 320), Opus (64 to 256) or AAC (96 to 320). The format's usual one when left out.</param>
 /// <param name="Vbr">A variable MP3's quality, from 0 (best, about 245 kbps) to 9 (about 65 kbps). 0 when left out.</param>
-/// <param name="LeaveLossy">Lossy files come as they are, whatever their format: only lossless ones are converted.</param>
 public sealed record MusicExportQuality(MusicExportFormat Format = MusicExportFormat.Original, int? Kbps = null, Mp3Mode Mp3Mode = Mp3Mode.Constant,
-    int? Vbr = null, bool LeaveLossy = false)
+    int? Vbr = null)
 {
     /// <summary>Starting points to choose from.</summary>
     public static readonly IReadOnlyList<(string Name, MusicExportQuality Quality)> Presets =
