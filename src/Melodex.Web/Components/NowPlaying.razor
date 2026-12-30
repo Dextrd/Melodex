@@ -12,7 +12,7 @@
 @{
     var now = Player.Now;
 }
-<div class="now-playing" role="dialog" aria-modal="true" aria-label="Now playing" tabindex="-1" @ref="_root" @onkeydown="KeyAsync">
+<div class="now-playing @(_closing ? "closing" : "")" role="dialog" aria-modal="true" aria-label="Now playing" tabindex="-1" @ref="_root" @onkeydown="KeyAsync">
     <div class="np-backdrop" style="@(now?.CoverUrl is { } cover ? $"background-image: url('{CoverSizes.Sized(cover, 160)}')" : "")"></div>
     <div class="np-shade"></div>
 
@@ -52,7 +52,7 @@
                     <svg viewBox="0 0 24 24"><path d="M5 20V12M9 20V6M13 20V9M17 20V4M21 20v-6" /></svg>
                 </button>
             }
-            <button class="icon" title="@(_fullscreen ? "Leave full screen" : "Full screen")" @onclick="ToggleFullscreenAsync">
+            <button class="icon np-fullscreen" title="@(_fullscreen ? "Leave full screen" : "Full screen")" @onclick="ToggleFullscreenAsync">
                 @if (_fullscreen)
                 {
                     <svg viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /></svg>
@@ -223,10 +223,20 @@
             await CloseAsync();
     }
 
+    // It closes as it opens, backwards (#438): faded out and lowered, then gone. For those who'd rather nothing moved,
+    // app.css hides it at once.
+    private bool _closing;
+    private const int ClosingMs = 200;
+
     private async Task CloseAsync()
     {
+        if (_closing)
+            return;
+        _closing = true;
         if (_script is not null)
             await _script.InvokeVoidAsync("exitFullscreen");
+        StateHasChanged();
+        await Task.Delay(ClosingMs);
         Player.Collapse();
     }
 
