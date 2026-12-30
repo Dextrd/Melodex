@@ -4,6 +4,8 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-30
+
 ### Added
 
 - History's **Artists** tab shows each artist's picture, as the Songs and Albums tabs show covers (#429). An artist of
@@ -19,6 +21,11 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
   and the songs fade out at an edge with more beyond it, as the lyrics pop-up's do (#431).
 - The full-screen player has no **Full screen** button on a phone or tablet, or once the app is opened from a home
   screen, where it did nothing more (#440).
+- The full-screen player closes as it opens, fading out as it lowers, rather than vanishing (#438). For those who'd
+  rather nothing moved, it goes at once.
+- Every dropdown is the app's own, opening a menu like the sort menu's, rather than the browser's list (#444): album
+  editions, History's period, quality cutoffs, stream qualities, the log's sources, imports' choices, formatting's
+  sources and plugin settings. Radio buttons are drawn as tick circles are, their dot the colour of a tick.
 
 ### Fixed
 
@@ -27,11 +34,6 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 - For you: a mix's ⋯ button is in its picture's left-hand corner, no longer over its play button (#447).
 - Added to a phone's home screen, Melodex keeps the player, the top bar and the full-screen player clear of the screen's
   rounded corners, notch and home bar (#437). In a browser tab it's as it was.
-- The full-screen player closes as it opens, fading out as it lowers, rather than vanishing (#438). For those who'd
-  rather nothing moved, it goes at once.
-- Every dropdown is the app's own, opening a menu like the sort menu's, rather than the browser's list (#444): album
-  editions, History's period, quality cutoffs, stream qualities, the log's sources, imports' choices, formatting's
-  sources and plugin settings. Radio buttons are drawn as tick circles are, their dot the colour of a tick.
 - The spinner beside a song's title in the player, while it's being added to the library, is level with the Listen now
   and star icons, no longer a little below them (#444).
 
