@@ -1398,6 +1398,9 @@ button .spinner { width: .85rem; height: .85rem; vertical-align: -2px; margin-ri
 @media (hover: none) { .tile-menu { display: none; } .tile-wrap:has(.tile-menu) { -webkit-touch-callout: none; } }
 /* Opened by a press, its menu shows though its button doesn't. */
 @media (hover: none) { .tile-wrap > .tile-menu:has(.menu) { display: block; } .tile-wrap > .tile-menu:has(.menu) > .icon-button { visibility: hidden; } }
+/* A mix's play button has the right-hand corner, so its menu button and menu are in the left-hand one (#447). */
+.tile-wrap:has(> .mix-corner) > .tile-menu > .icon-button { right: auto; left: .4rem; }
+.tile-wrap:has(> .mix-corner) > .tile-menu > .menu { right: auto; left: .4rem; }
 .icon-button.remove:hover:not(:disabled) { color: var(--missing); border-color: var(--missing); }
 
 /* The library's sort: what by, and which way. */

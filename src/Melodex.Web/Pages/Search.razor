@@ -369,12 +369,15 @@ else
         };
     }
 
-    private List<SearchArtist> Artists => _results is null ? [] : Sort(_results.Artists, a => a.Name, _ => null).ToList();
+    // Only the kind chosen, whatever the results hold: those of a search asked for more kinds aren't shown under one (#445).
+    private bool Shows(string key) => _kind == "" || _kind == key;
 
-    private List<AlbumSummary> Albums => _results is null ? [] :
+    private List<SearchArtist> Artists => _results is null || !Shows(ArtistsKey) ? [] : Sort(_results.Artists, a => a.Name, _ => null).ToList();
+
+    private List<AlbumSummary> Albums => _results is null || !Shows(AlbumsKey) ? [] :
         Sort(_results.Albums, a => a.Title, a => a.FirstReleaseDate).ToList();
 
-    private List<SearchTrack> Tracks => _results is null ? [] : Sort(_results.Tracks, t => t.Title, _ => null).ToList();
+    private List<SearchTrack> Tracks => _results is null || !Shows(TracksKey) ? [] : Sort(_results.Tracks, t => t.Title, _ => null).ToList();
 
     private IDisposable? _leaving;
     private double _scrollY;
@@ -879,10 +882,12 @@ else
         await Prefs.SetAsync(RecentArtistsKey, _recentArtists);
     }
 
+    // Switched while a search is still on its way (#445), the search is asked again for the new kind, as it is once
+    // results are shown: the one under way was for the kinds shown before.
     private async Task KindAsync(string kind)
     {
         _kind = kind;
-        if (_results is not null && _query.Trim().Length > 0)
+        if ((_results is not null || _waiting || _remoteBusy) && _query.Trim().Length > 0)
             await SearchAsync(_query.Trim());
     }
 
