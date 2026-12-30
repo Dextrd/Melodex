@@ -1,0 +1,160 @@
+@page "/tools/export/music"
+@inject MelodexClient Api
+@inject AuthState Auth
+@implements IDisposable
+
+<PageTitle>Export music · Melodex</PageTitle>
+
+@*
+    Exporting music as files (#428): the whole library from here, and every export of yours that's being made or is ready,
+    to download until it expires. A song, album, artist or playlist is exported from its own menu.
+*@
+<ToolsPlace />
+<p class="small"><a href="tools">← Tools</a></p>
+<h1>Export music</h1>
+<p class="muted">
+    Your music as files, as they are or converted to MP3, AAC or Opus. A song, an album, an artist or a playlist can be exported from its ⋯ menu;
+    the whole library from here.
+</p>
+
+@if (!Auth.May(UserPermissions.Export))
+{
+    <div class="empty card">Exporting music needs the Export music permission.</div>
+}
+else
+{
+    <div class="toolbar">
+        <button class="primary" @onclick="() => _exporting = true"><Icon Name="export" />Export the library…</button>
+    </div>
+
+    <h2>Your exports</h2>
+    @if (_error is not null)
+    {
+        <p class="error">@_error</p>
+    }
+    else if (_exports is null)
+    {
+        <Loading />
+    }
+    else if (_exports.Count == 0)
+    {
+        <div class="empty card">Nothing yet. Those that convert, or the whole library, are kept here to download for a while once they're made.</div>
+    }
+    else
+    {
+        <table class="list export-list">
+            <thead><tr><th>Export</th><th>Songs</th><th>Size</th><th></th><th class="actions"></th></tr></thead>
+            <tbody>
+                @foreach (var export in _exports)
+                {
+                    <tr>
+                        <td>
+                            <strong>@export.Name</strong>
+                            <div class="muted small">@export.Quality.Describe() · @Format.Ago(export.CreatedAt)</div>
+                        </td>
+                        <td>@(export.State is MusicExportState.Queued or MusicExportState.Running ? $"{export.Done:N0} of {export.Songs:N0}" : export.Songs.ToString("N0"))</td>
+                        <td>@(export.Bytes is { } bytes ? (export.State == MusicExportState.Ready ? "" : "about ") + Format.Size(bytes) : "")</td>
+                        <td>
+                            <span class="badge @Badge(export.State)" title="@export.Error">@Label(export.State)</span>
+                            @if (export.State == MusicExportState.Ready && export.ExpiresAt is { } expires)
+                            {
+                                <div class="muted small">Removed @Format.Until(expires)</div>
+                            }
+                        </td>
+                        <td class="actions">
+                            @if (export.State == MusicExportState.Ready && export.DownloadUrl is { } url)
+                            {
+                                <a class="button primary" href="@url" download>Download</a>
+                            }
+                            <IconButton Icon="@(export.State is MusicExportState.Queued or MusicExportState.Running ? "cancel" : "remove")"
+                                        Title="@(export.State is MusicExportState.Queued or MusicExportState.Running ? "Stop making it, and remove it" : "Remove it now")"
+                                        OnClick="() => RemoveAsync(export)" />
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+}
+
+@if (_exporting)
+{
+    <ExportMusicDialog Items="Library" Name="the library" OnClose="ClosedAsync" />
+}
+
+@code {
+    private static readonly IReadOnlyList<MusicExportItem> Library = [new(MusicExportKind.Library)];
+
+    private IReadOnlyList<MusicExportInfo>? _exports;
+    private string? _error;
+    private bool _exporting;
+    private Timer? _timer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+        // While one's being made, how far it's got.
+        _timer = new Timer(_ => _ = InvokeAsync(async () =>
+        {
+            if (_exports?.Any(x => x.State is MusicExportState.Queued or MusicExportState.Running) == true)
+            {
+                await LoadAsync();
+                StateHasChanged();
+            }
+        }), null, TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(3));
+    }
+
+    private async Task LoadAsync()
+    {
+        if (!Auth.May(UserPermissions.Export))
+            return;
+        try
+        {
+            _exports = await Api.ListMusicExportsAsync();
+            _error = null;
+        }
+        catch (Exception e) when (e is HttpRequestException or MelodexApiException)
+        {
+            _error = e.Message;
+        }
+    }
+
+    private async Task ClosedAsync()
+    {
+        _exporting = false;
+        await LoadAsync();
+    }
+
+    private async Task RemoveAsync(MusicExportInfo export)
+    {
+        try
+        {
+            await Api.RemoveMusicExportAsync(export.Id);
+            await LoadAsync();
+        }
+        catch (Exception e) when (e is HttpRequestException or MelodexApiException)
+        {
+            _error = e.Message;
+        }
+    }
+
+    private static string Label(MusicExportState state) => state switch
+    {
+        MusicExportState.Queued => "Waiting",
+        MusicExportState.Running => "Being made",
+        MusicExportState.Ready => "Ready",
+        MusicExportState.Cancelled => "Cancelled",
+        _ => "Failed",
+    };
+
+    private static string Badge(MusicExportState state) => state switch
+    {
+        MusicExportState.Queued => "active waiting",
+        MusicExportState.Running => "active",
+        MusicExportState.Ready => "owned",
+        MusicExportState.Failed => "missing",
+        _ => "neutral",
+    };
+
+    public void Dispose() => _timer?.Dispose();
+}

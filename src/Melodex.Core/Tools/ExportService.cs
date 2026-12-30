@@ -129,11 +129,11 @@ public sealed class ExportService(MelodexDbContext db, PlaylistService playlists
     }
 
     // A song with a file to point at.
-    private static bool Had(PlaylistSong song) => song.State is PlaylistSongState.Library or PlaylistSongState.Local;
+    internal static bool Had(PlaylistSong song) => song.State is PlaylistSongState.Library or PlaylistSongState.Local;
 
     // Each song's file, by its entry: a file of your own is its own, and a song you have is its track's (the first, if
     // there are copies), or with none of those, one of a recording sharing an ISRC with it, as the playlist plays (#295).
-    private async Task<Dictionary<Guid, string>> PathsAsync(IReadOnlyList<PlaylistSong> songs, CancellationToken ct)
+    internal async Task<Dictionary<Guid, string>> PathsAsync(IReadOnlyList<PlaylistSong> songs, CancellationToken ct)
     {
         var fileIds = songs.Select(s => s.FileId).OfType<Guid>().Distinct().ToList();
         var trackIds = songs.Where(s => s.FileId is null).Select(s => s.TrackId).OfType<Guid>().Distinct().ToList();
@@ -231,7 +231,7 @@ public sealed class ExportService(MelodexDbContext db, PlaylistService playlists
 
     private static string OneLine(string text) => text.Replace('\n', ' ').Replace('\r', ' ');
 
-    private static string FileName(string name)
+    internal static string FileName(string name)
     {
         var invalid = Path.GetInvalidFileNameChars().Concat(['/', '\\', ':', '*', '?', '"', '<', '>', '|']).ToHashSet();
         var safe = new string(name.Trim().Select(c => invalid.Contains(c) ? '_' : c).ToArray()).Trim('.', ' ');

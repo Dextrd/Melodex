@@ -111,6 +111,18 @@ else
         }
     </div>
 
+    <h2 id="exports">Exports</h2>
+    <div class="card settings-card">
+        <div>
+            Keep exports to download for <NumberField Min="1" Max="168" Label="Hours" Value="_settings.ExportKeepHours" ValueChanged="n => Set(_settings with { ExportKeepHours = n })" />
+            @(_settings.ExportKeepHours == 1 ? "hour" : "hours")
+        </div>
+        <div class="muted small">
+            Exports that convert songs, or hold the whole library, are made on the server and kept this long, then removed. Each user's are under
+            <a href="tools/export/music">Tools → Export music</a>. Those only copied download as they're made, and keep nothing.
+        </div>
+    </div>
+
     <AutoSave @ref="_saver" Save="SaveAsync" />
 
     <p class="muted small">

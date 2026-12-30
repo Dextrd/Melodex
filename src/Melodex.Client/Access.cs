@@ -60,6 +60,7 @@ public static class UserPermissions
     public const string Read = "read";
     public const string Request = "request";
     public const string Listen = "listen";
+    public const string Export = "export";
     public const string Review = "review";
     public const string Format = "format";
     public const string Remove = "remove";
@@ -78,6 +79,7 @@ public static class UserPermissions
         new(Read, "Browse", "See the library, the catalogue, what's being fetched and what's running"),
         new(Request, "Request", "Ask for music to be fetched into the library, and ignore albums and songs"),
         new(Listen, "Listen", "Play music, and fetch songs to listen to without adding them"),
+        new(Export, "Export music", "Download songs, albums, artists, playlists or the whole library as files, as they are or converted"),
         new(Review, "Review and match", "Approve, match, exclude, defer and hide files on the Review page"),
         new(Format, "Format", "Rewrite files' tags and covers, and move them"),
         new(Remove, "Remove music", "Delete music from the library, or hide it"),

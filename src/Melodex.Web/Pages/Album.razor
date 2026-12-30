@@ -154,6 +154,10 @@ else
                                 }
                                 <button type="button" role="menuitem" title="Choose the album's cover, from any of its editions or a picture of your own" @onclick="() => _choosingCover = true"><Icon Name="image" />Cover…</button>
                             }
+                            @if (album.Status is not AlbumStatus.Missing && Auth.May(UserPermissions.Export))
+                            {
+                                <button type="button" role="menuitem" title="Download the songs of it you have, as files, as they are or converted" @onclick="@(() => _export = (album.Title, [new MusicExportItem(MusicExportKind.Album, album.Id)]))"><Icon Name="export" />Export…</button>
+                            }
                             @if (album.Status is not AlbumStatus.Missing && Auth.May(UserPermissions.Settings))
                             {
                                 <button type="button" role="menuitem" title="Its own quality setting, or the one it follows" @onclick="() => _quality!.OpenAsync()"><Icon Name="quality" />Quality…</button>
@@ -344,7 +348,15 @@ else
     <ReplayGainDialog Scope="new FormatScope(FormatScopeKind.Album, _album.Album.Id)" Name="@_album.Album.Title" OnClose="() => _levelling = false" />
 }
 
+@if (_export is { } exporting)
+{
+    <ExportMusicDialog Items="exporting.Items" Name="@exporting.Name" OnClose="() => _export = null" />
+}
+
 @code {
+    // What Export… exports, while its dialog is open (#428).
+    private (string Name, IReadOnlyList<MusicExportItem> Items)? _export;
+
     [Parameter] public Guid Id { get; set; }
 
     // The same for the tracks on their way and those arrived, so they slot in without anything moving.

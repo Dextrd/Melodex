@@ -67,6 +67,10 @@
                     <button type="button" role="menuitem" @onclick="() => { _open = false; _adding = true; }"><Icon Name="playlist" />Add to a playlist…</button>
                 }
             }
+            @if (Exporting is { Count: > 0 } && Auth.May(UserPermissions.Export))
+            {
+                <button type="button" role="menuitem" title="Download it as files, as they are or converted" @onclick="() => { _open = false; _exporting = true; }"><Icon Name="export" />Export…</button>
+            }
             @if (Starring is { } star && Auth.May(UserPermissions.Read))
             {
                 var starred = Marks.IsStarred(star.Kind, star.Id);
@@ -128,6 +132,11 @@
         </div>
     }
 </span>
+
+@if (_exporting && Exporting is { Count: > 0 } exporting)
+{
+    <ExportMusicDialog Items="exporting" Name="@Name" OnClose="() => _exporting = false" />
+}
 
 @if (_adding && Keeping is not null)
 {
@@ -269,6 +278,43 @@
             : ListenTrackId ?? (What == "album" && Entries is null ? AlbumId : null));
 
     private FormatScope? UpgradeScope => Upgrade ?? (UpgradeTrackId is { } id ? new FormatScope(FormatScopeKind.Track, id) : null);
+
+    /// <summary>What to export (#428), where it isn't the album, artist or song an upgrade would look for, or the songs given.</summary>
+    [Parameter] public IReadOnlyList<MusicExportItem>? Export { get; set; }
+
+    private bool _exporting;
+
+    // What Export… exports: what's given; or the album, artist or song you have; or the songs you have of those given,
+    // each by its file, its listen-now copy or its track. Nothing when there's one you don't have.
+    private IReadOnlyList<MusicExportItem>? Exporting
+    {
+        get
+        {
+            if (Export is not null)
+                return Export;
+            if (UpgradeScope is { Id: { } id } scope && scope.Kind != FormatScopeKind.Library)
+                return [new(scope.Kind switch { FormatScopeKind.Artist => MusicExportKind.Artist, FormatScopeKind.Album => MusicExportKind.Album, _ => MusicExportKind.Track }, id)];
+            if (Playing is not { Count: > 0 } playing)
+                return null;
+            var items = new List<MusicExportItem>();
+            foreach (var entry in playing)
+            {
+                if (entry.FileId is { } file)
+                    items.Add(new(MusicExportKind.File, file));
+                else if (entry.ListenId is { } listen)
+                {
+                    if (entry.ListenState is not (ListenNowState.Playable or ListenNowState.InLibrary))
+                        return null;
+                    items.Add(new(MusicExportKind.ListenNow, listen));
+                }
+                else if (entry.HeldId is null && !entry.Missing)
+                    items.Add(new(MusicExportKind.Track, entry.TrackId));
+                else
+                    return null;
+            }
+            return items;
+        }
+    }
 
     private async Task Toggle()
     {

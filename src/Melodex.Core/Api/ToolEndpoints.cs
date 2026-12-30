@@ -1,5 +1,8 @@
 using Melodex.Client;
+using Microsoft.EntityFrameworkCore;
 using Melodex.Core.Access;
+using Melodex.Core.Data;
+using Melodex.Core.Listening;
 using Melodex.Core.Library;
 using Melodex.Core.Playlists;
 using Melodex.Core.Tools;
@@ -146,8 +149,90 @@ public static class ToolEndpoints
             .WithSummary("Export the library as a CSV: a row for each song you have, or each album you have some of, with the columns asked for (all of them if none are).")
             .Produces<byte[]>(contentType: "text/csv").ProducesValidationProblem();
 
+        MapMusicExports(api);
         return api;
     }
+
+    // Exporting music as files (#428): plan, start, follow, download, remove.
+    private static void MapMusicExports(RouteGroupBuilder api)
+    {
+        var music = api.MapGroup("/exports/music").WithTags("Exports");
+
+        music.MapPost("/plan", async (StartMusicExport body, HttpContext http, MusicExports service, CancellationToken ct) =>
+                Owner(http) is { } user ? await Refusable(async () => Results.Ok(await service.PlanAsync(user, body, ct))) : NoExportOwner())
+            .RequireScope(Scopes.Export)
+            .WithName("PlanMusicExport")
+            .WithSummary("What an export would be, without starting it: how many songs, how big (estimated when converting), how many are converted and "
+                + "how many of those are lossy already, about how long converting takes, and whether it comes as a zip and is made by a task.")
+            .Produces<MusicExportPlan>().ProducesValidationProblem();
+
+        music.MapPost("", async (StartMusicExport body, HttpContext http, MusicExports service, CancellationToken ct) =>
+                Owner(http) is { } user
+                    ? await Refusable(async () => { var made = await service.StartAsync(user, body, ct); return Results.Created($"/api/v1/exports/music/{made.Id}", made); })
+                    : NoExportOwner())
+            .RequireScope(Scopes.Export)
+            .WithName("StartMusicExport")
+            .WithSummary("Export music: songs, albums, artists, playlists, listen-now songs or the whole library (items), as they are or converted (quality). "
+                + "One song comes as its file, more as a zip. One only copied is ready at once: download it from downloadUrl, made as it downloads. "
+                + "One that converts, or the library, is made by a task in Activity: follow it with GET /exports/music/{id} until it's ready, then download it.")
+            .Produces<MusicExportInfo>(StatusCodes.Status201Created).ProducesValidationProblem();
+
+        music.MapGet("", async (HttpContext http, MusicExports service, CancellationToken ct) =>
+                Owner(http) is { } user ? Results.Ok(await service.ListAsync(user, ct)) : NoExportOwner())
+            .RequireScope(Scopes.Export)
+            .WithName("ListMusicExports")
+            .WithSummary("Your exports that haven't expired, newest first.")
+            .Produces<IReadOnlyList<MusicExportInfo>>();
+
+        music.MapGet("/{id:guid}", async (Guid id, HttpContext http, MusicExports service, CancellationToken ct) =>
+                Owner(http) is { } user ? await service.GetAsync(user, id, ct) is { } found ? Results.Ok(found) : Results.NotFound() : NoExportOwner())
+            .RequireScope(Scopes.Export)
+            .WithName("GetMusicExport")
+            .WithSummary("An export of yours: whether it's ready, how far it's got, and once it's ready, a signed URL to download it from.")
+            .Produces<MusicExportInfo>().Produces(StatusCodes.Status404NotFound);
+
+        music.MapDelete("/{id:guid}", async (Guid id, HttpContext http, MusicExports service, CancellationToken ct) =>
+                Owner(http) is { } user ? await service.RemoveAsync(user, id, ct) ? Results.NoContent() : Results.NotFound() : NoExportOwner())
+            .RequireScope(Scopes.Export)
+            .WithName("RemoveMusicExport")
+            .WithSummary("Stop an export being made, if it is, and remove it and its file.")
+            .Produces(StatusCodes.Status204NoContent).Produces(StatusCodes.Status404NotFound);
+
+        music.MapGet("/{id:guid}/file", async (Guid id, long? exp, string? sig, HttpContext http, MelodexDbContext db, MusicExports service, StreamSigner signer,
+                Microsoft.Extensions.Options.IOptions<MelodexOptions> options, CancellationToken ct) =>
+            {
+                if (!signer.Verify(MusicExports.FilePath(id.ToString()), exp ?? 0, sig))
+                    return Results.StatusCode(StatusCodes.Status403Forbidden);
+                if (await db.MusicExports.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && x.ExpiresAt > DateTime.UtcNow, ct) is not { } export
+                    || export.State != MusicExportState.Ready)
+                    return Results.NotFound();
+                if (export.Stored)
+                {
+                    var stored = service.StoredPath(export);
+                    return File.Exists(stored)
+                        ? Results.File(stored, ContentType(export.FileName), export.FileName, enableRangeProcessing: true)
+                        : Results.NotFound();
+                }
+                var (songs, quality) = await service.ContentAsync(export, ct);
+                if (songs.Count == 0)
+                    return Results.NotFound();
+                if (songs.Count == 1)
+                    return Results.File(songs[0].Source, ContentType(songs[0].Source), export.FileName, enableRangeProcessing: true);
+                // Made as it downloads: nothing written on the server, so no ranges.
+                return Results.Stream(async body => await MusicExports.WriteZipAsync(body, songs, quality, null, null, http.RequestAborted),
+                    "application/zip", export.FileName);
+            })
+            .AllowAnyone()
+            .WithName("DownloadMusicExport")
+            .WithSummary("Download an export, once it's ready. Needs the signature from its downloadUrl. One made by a task honours range requests, so a "
+                + "dropped download can carry on; one made as it downloads can't.")
+            .Produces<byte[]>(contentType: "application/zip").Produces(StatusCodes.Status403Forbidden).Produces(StatusCodes.Status404NotFound);
+    }
+
+    private static string ContentType(string name) => Path.GetExtension(name).ToLowerInvariant() is ".zip" ? "application/zip" : MediaTypes.For(name);
+
+    private static IResult NoExportOwner() =>
+        Results.Problem("Exports belong to a user, and this key doesn't: make a new one.", statusCode: StatusCodes.Status403Forbidden, title: "No user");
 
     // The files of a multipart form, each read whole, up to the most an export may be.
     private static async Task<IReadOnlyList<(string Name, byte[] Bytes)>> FilesAsync(HttpRequest request, CancellationToken ct)
@@ -183,6 +268,10 @@ public static class ToolEndpoints
             return Results.ValidationProblem(new Dictionary<string, string[]> { [e.Field] = [e.Message] });
         }
         catch (PlaylistRefusedException e)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { [e.Field] = [e.Message] });
+        }
+        catch (ExportRefusedException e)
         {
             return Results.ValidationProblem(new Dictionary<string, string[]> { [e.Field] = [e.Message] });
         }

@@ -9,6 +9,7 @@ Most settings are in the web app, under **Settings**. The rest are environment v
 | `Melodex__LibraryPath` | Your music, read-only | `/music` |
 | `Melodex__StagingPath` | Downloads waiting to be filed, and files upgrades replaced while they're held | `/staging` |
 | `Melodex__ListenNowPath` | Songs fetched to listen to | `/listen-now` |
+| `Melodex__ExportsPath` | [Music exports](tools.md#exporting-music) made by a task, until they're removed. A whole library's is as big as the music folder, so it can go on a bigger disk | `/config/exports` |
 | `Melodex__PluginsPath` | Extra in-process plugins (catalogue and media-server) | `/plugins` |
 | `Melodex__ImportWorker__Url` | The beets worker | `http://beets-worker:8080` |
 | `Melodex__ResetLogin` | `true` clears the admin's password at start: see [Users](users-and-permissions.md#a-lost-admin-password) | |

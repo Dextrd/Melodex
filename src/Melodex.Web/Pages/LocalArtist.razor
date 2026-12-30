@@ -68,6 +68,10 @@ else
                         {
                             <button type="button" role="menuitem" class="@HeadMenu.Fold(playlist)" @onclick="AddToPlaylistAsync"><Icon Name="playlist" />Add to a playlist…</button>
                         }
+                        @if (Auth.May(UserPermissions.Export))
+                        {
+                            <button type="button" role="menuitem" title="Download their songs, as files, as they are or converted" @onclick="ExportAsync"><Icon Name="export" />Export…</button>
+                        }
                     </ChildContent>
                 </HeadMenu>
                 <span class="spacer"></span>
@@ -83,7 +87,18 @@ else
     <AddToPlaylistDialog Name="@adding.Name" Songs="adding.Songs" Art="@_artist?.ImageUrl" OnClose="() => _adding = null" />
 }
 
+@if (_export is { } exporting)
+{
+    <ExportMusicDialog Items="exporting.Items" Name="@exporting.Name" OnClose="() => _export = null" />
+}
+
 @code {
+    // What Export… exports, while its dialog is open (#428).
+    private (string Name, IReadOnlyList<MusicExportItem> Items)? _export;
+
+    private async Task ExportAsync() =>
+        _export = (_artist!.Name, (await AlbumsAsync()).SelectMany(own => own.Tracks).Select(t => new MusicExportItem(MusicExportKind.File, t.FileId)).ToList());
+
     [Parameter] public Guid Id { get; set; }
 
     private LocalArtistDetail? _artist;

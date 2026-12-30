@@ -890,6 +890,10 @@ public static class LibraryEndpoints
         var importIds = tasks.Where(t => t.Kind == Tools.ImportTask.TaskKind && t.PayloadJson is not null)
             .Select(t => JsonSerializer.Deserialize<Guid>(t.PayloadJson!)).Distinct().ToList();
         var imports = await db.Imports.Where(i => importIds.Contains(i.Id)).ToDictionaryAsync(i => i.Id, i => i.Name, ct);
+        // Exports say what they're exporting.
+        var exportIds = tasks.Where(t => t.Kind == Tools.MusicExports.TaskKind && t.PayloadJson is not null)
+            .Select(t => JsonSerializer.Deserialize<Guid>(t.PayloadJson!)).Distinct().ToList();
+        var exports = await db.MusicExports.Where(x => exportIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.Name, ct);
         return tasks.Select(t => TaskQueue.ToInfo(t) with
         {
             Title = t.Kind switch
@@ -907,6 +911,7 @@ public static class LibraryEndpoints
                 SimilarMusicTask.TaskKind => SimilarMusicTask.Title,
                 BarsTask.TaskKind => BarsTask.Title(t.PayloadJson),
                 Tools.ImportTask.TaskKind => Tools.ImportTask.Title(t.PayloadJson is null ? null : imports.GetValueOrDefault(JsonSerializer.Deserialize<Guid>(t.PayloadJson))),
+                Tools.MusicExports.TaskKind => Tools.MusicExports.Title(t.PayloadJson is null ? null : exports.GetValueOrDefault(JsonSerializer.Deserialize<Guid>(t.PayloadJson))),
                 _ => t.Kind,
             },
             Link = Link(t),
@@ -926,6 +931,7 @@ public static class LibraryEndpoints
                 FormatTask.TaskKind => ScopeLink(JsonSerializer.Deserialize<FormatTask.Job>(t.PayloadJson, MelodexJson.Options)?.Scope),
                 ReplayGainTask.TaskKind => ScopeLink(JsonSerializer.Deserialize<ReplayGainTask.Job>(t.PayloadJson, MelodexJson.Options)?.Scope),
                 Tools.ImportTask.TaskKind => $"tools/import/{JsonSerializer.Deserialize<Guid>(t.PayloadJson)}",
+                Tools.MusicExports.TaskKind => "tools/export/music",
                 _ => null,
             };
         }

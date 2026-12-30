@@ -26,6 +26,7 @@ guide covers what the reference can't: how the pieces fit together.
 - [Similar music and recommendations](#similar-music-and-recommendations)
 - [Radio](#radio)
 - [For you](#for-you)
+- [Exporting music](#exporting-music)
 - [The API reference](#the-api-reference)
 
 ## Getting a key
@@ -60,6 +61,7 @@ Each key has one or more scopes, the same permissions users are given:
 | `read` | Reading the library, the catalogue, requests, listen-now tracks and tasks, and following `GET /events` |
 | `request` | Making, cancelling, retrying and choosing for requests; ignoring and un-ignoring albums and tracks |
 | `listen` | Starting, adding and discarding listen-now tracks, and playing tracks and files |
+| `export` | Exporting music as files, as they are or converted |
 | `review` | The review lists: approving, matching, excluding, deferring and hiding files |
 | `format` | Planning and running formatting, which rewrites files' tags and covers and moves them |
 | `remove` | Removing music from the library |
@@ -522,6 +524,27 @@ What the web app's For you tab shows, with the `listen` scope and a key that bel
 - `GET /for-you/artists` and `GET /for-you/albums` give artists and albums like those you play most that aren't in the
   library, shaped as similar artists and albums are; `GET /for-you/your-albums` gives albums you have that you haven't
   played in two months, as album summaries.
+
+## Exporting music
+
+Songs, albums, artists, playlists, listen-now songs or the whole library, as files, with the `export` scope and a key
+that belongs to a user. Each step:
+
+1. **Plan it** (optional): `POST /exports/music/plan` with what you'd send to start it. It says how many `songs`, how
+   many you don't have (`missing`, left out), how big (`bytes`, an estimate when `estimated`), how many are `converted`
+   and how many of those go `lossyToLossy`, about how long converting takes (`convertSeconds`), and whether it comes
+   as a `zip` and is made by a `task`.
+2. **Start it**: `POST /exports/music` with `items`, each a `kind` (`track`, `file`, `listenNow`, `album`, `artist`,
+   `playlist` or `library`) and its `id` (none for the library), and a `quality`: `format` `original` (the default),
+   `mp3`, `opus` or `aac`; `kbps`; for MP3, `mp3Mode` `constant` or `variable` and `vbr` 0 to 9. An optional `name` names the zip. Lossless songs are converted; lossy ones in the same
+   format only if they're above what's asked; in another format, as asked.
+3. **Follow it**: one only copied is `ready` at once. One that converts, or the library, is `queued`, then `running`
+   (`done` of `songs`), then `ready`, as a task in `GET /tasks` (`taskId`). `GET /exports/music/{id}` says where it is;
+   `GET /exports/music` lists yours.
+4. **Download it** from its `downloadUrl`, signed so it needs no key, and good for 12 hours (ask for the export again for
+   a fresh one). One made by a task honours `Range`, so a dropped download can carry on. It's removed at `expiresAt`,
+   24 hours after it's made unless the server's settings say otherwise, or with `DELETE /exports/music/{id}`, which
+   also stops one being made.
 
 ## The API reference
 

@@ -2374,3 +2374,15 @@ a.toast-body:hover .toast-title { text-decoration: underline; }
 .view-slots { animation: browse-in .25s ease-out .15s both; }
 .browse-view { animation: browse-in .18s ease-out .06s both; }
 @media (prefers-reduced-motion: reduce) { .view-slots, .browse-view { animation: none; } }
+
+/* Exporting music (#428): the quality's choices stacked, the slider's value beside its name. */
+.export-quality { display: flex; flex-direction: column; gap: .75rem; margin-bottom: 1rem; }
+.export-quality .segmented { align-self: flex-start; }
+.export-slider { display: flex; flex-direction: column; gap: .3rem; }
+.export-slider input[type=range] { width: 100%; max-width: 24rem; accent-color: var(--accent); }
+.export-quality label.check { display: flex; align-items: flex-start; gap: .45rem; }
+.export-quality label.check input { margin-top: .25rem; }
+.export-plan p { margin: .35rem 0; }
+.export-meter { margin: .5rem 0 1rem; }
+.export-list td.actions { white-space: nowrap; text-align: right; }
+.export-list td.actions .button { margin-right: .25rem; }
