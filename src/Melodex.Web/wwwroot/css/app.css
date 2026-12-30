@@ -261,8 +261,29 @@ input[type=checkbox].mixed::before { width: .5rem; height: 0; margin-top: 0; bor
 input[type=checkbox]:hover:not(:disabled) { border-color: var(--check, var(--accent)); }
 input[type=checkbox]:focus-visible { outline: 2px solid var(--check, var(--accent)); outline-offset: 2px; }
 input[type=checkbox]:disabled { opacity: .45; cursor: default; }
-input[type=radio] { accent-color: var(--accent); }
-@media (prefers-reduced-motion: reduce) { input[type=checkbox], input[type=checkbox]::before { transition: none; } }
+/* Radio buttons are drawn as the tick circles are, their dot in the same colour as a tick (#444), not the browser's own. */
+input[type=radio] {
+    appearance: none; -webkit-appearance: none; flex: none; box-sizing: border-box; width: 1.1rem; height: 1.1rem; margin: 0 .1rem;
+    display: inline-grid; place-content: center; vertical-align: -.2rem; cursor: pointer;
+    border: 2px solid color-mix(in srgb, var(--muted) 70%, var(--border)); border-radius: 50%; background: var(--surface);
+    transition: background-color .15s, border-color .15s;
+}
+input[type=radio]::before {
+    content: ""; width: .4rem; height: .4rem; border-radius: 50%; background: var(--accent-text);
+    transform: scale(0); transition: transform .15s cubic-bezier(.2, .8, .2, 1.4);
+}
+input[type=radio]:checked { background: var(--accent); border-color: var(--accent); }
+input[type=radio]:checked::before { transform: scale(1); }
+input[type=radio]:hover:not(:disabled) { border-color: var(--accent); }
+input[type=radio]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input[type=radio]:disabled { opacity: .45; cursor: default; }
+@media (prefers-reduced-motion: reduce) { input[type=checkbox], input[type=checkbox]::before, input[type=radio], input[type=radio]::before { transition: none; } }
+/* In high contrast, the system's colours: the dot and the tick in the text's, on the field's. */
+@media (forced-colors: active) {
+    input[type=radio]:checked, input[type=checkbox]:checked, input[type=checkbox].mixed { background: Highlight; border-color: Highlight; }
+    input[type=radio]::before { background: HighlightText; }
+    input[type=checkbox]::before { border-color: HighlightText; }
+}
 
 /* A file input is a button like the others, with the file chosen beside it. */
 input[type=file] { font: inherit; color: var(--muted); max-width: 100%; }
@@ -277,6 +298,21 @@ input[type=search], input[type=text], input[type=number], select, textarea {
     font: inherit; padding: .4rem .6rem; border: 1px solid var(--border); border-radius: 6px;
     background: var(--surface); color: var(--text);
 }
+/* The app's own dropdown (Dropdown.razor, #444): a field's box with what's chosen and a chevron, opening a menu. */
+.dropdown { position: relative; display: inline-flex; max-width: 100%; min-width: 0; vertical-align: middle; }
+.dropdown-button {
+    display: inline-flex; align-items: center; gap: .5rem; max-width: 100%; min-width: 0; font: inherit; text-align: left;
+    padding: .4rem .5rem .4rem .6rem; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); cursor: pointer;
+}
+.dropdown-button:hover:not(:disabled), .dropdown-button.on { border-color: var(--accent); }
+.dropdown > .dropdown-button { flex: 1; }
+.dropdown-current { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dropdown-button svg { flex: none; width: 1rem; height: 1rem; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .15s; }
+.dropdown-button.on svg { transform: rotate(180deg); }
+.menu.dropdown-menu { max-height: min(22rem, 60vh); overflow-y: auto; max-width: min(36rem, calc(100vw - 1rem)); }
+.menu.dropdown-menu:popover-open { overflow-y: auto; }
+.dropdown-menu button { white-space: normal; }
+@media (prefers-reduced-motion: reduce) { .dropdown-button svg { transition: none; } }
 textarea { resize: vertical; line-height: 1.45; }
 input[type=search] { width: 100%; max-width: 420px; }
 /* iOS zooms the page in on a field whose text is under 16px, and the page's own size is smaller. iPhone and iPad
@@ -585,13 +621,13 @@ h2.section { margin: 1.5rem 0 .5rem; }
 
 /* A long option, such as an edition's full description, mustn't push the page wider than the screen. */
 .toolbar label { max-width: 100%; min-width: 0; }
-.toolbar select { max-width: 100%; min-width: 0; text-overflow: ellipsis; }
+.toolbar select, .toolbar .dropdown { max-width: 100%; min-width: 0; text-overflow: ellipsis; }
 /* A list with its name, such as an album's editions: the label lays the two out in a row no wider than the line, and the
    list shrinks into what's left. A percentage on the list alone is circular, as the label is as wide as the list, and
    Safari on iOS widens the page to the longest option's width instead (#42). Even shrunk, iOS counts the list's longest
    option as the label's overflow, so the label clips it, with room either side for the list's focus ring. */
-.toolbar label:has(> select) { display: inline-flex; align-items: center; gap: .4rem; overflow-x: clip; padding-inline: 3px; margin-inline: -3px; }
-.toolbar label:has(> select) > select { flex: 0 1 auto; max-width: none; }
+.toolbar label:has(> select), .toolbar label:has(> .dropdown) { display: inline-flex; align-items: center; gap: .4rem; overflow-x: clip; padding-inline: 3px; margin-inline: -3px; }
+.toolbar label:has(> select) > select, .toolbar label:has(> .dropdown) > .dropdown { flex: 0 1 auto; max-width: none; }
 
 /* Requests on their way: a badge in the accent colour, linking to the Activity page. */
 .badge.active { color: var(--accent); background: var(--bg); border: 1px solid var(--accent); }
@@ -713,7 +749,7 @@ h3 { font-size: 1rem; margin: 1.25rem 0 .25rem; }
 .field-label { display: block; font-weight: 600; font-size: .9rem; margin-bottom: .2rem; }
 label.field { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
 .field > span.muted.small { display: block; margin-top: .2rem; }
-.field input[type=text], .field input[type=password], .field select, .field textarea { width: 100%; max-width: 32rem; box-sizing: border-box; }
+.field input[type=text], .field input[type=password], .field select, .field .dropdown, .field textarea { width: 100%; max-width: 32rem; box-sizing: border-box; }
 input[type=password] { font: inherit; padding: .4rem .6rem; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); }
 code { font-size: .85em; background: var(--bg); padding: .05rem .3rem; border-radius: 4px; border: 1px solid var(--border); overflow-wrap: anywhere; }
 .plugin-message { color: var(--partial); overflow-wrap: anywhere; }
@@ -870,6 +906,9 @@ button.song-mark { cursor: pointer; }
 /* Filled and still outlined, so a starred star is the same size as an empty one. */
 .song-mark .glyph .fill { fill: currentColor; }
 .song-mark .spinner { width: .9em; height: .9em; }
+/* Smaller than the glyphs, the spinner would leave the mark's baseline higher, and so the mark lower: lifted by the
+   difference, its middle is on the capitals' as theirs is (#444). */
+.song-mark:has(> .spinner) { vertical-align: calc(.5cap - .45em); }
 .song-mark.listen { color: var(--owned-fill); }
 .song-mark.star.on { color: var(--accent); }
 button.song-mark:hover { color: var(--accent); }
@@ -1360,7 +1399,7 @@ a.plain:hover { color: var(--accent); }
 .format-choices { display: grid; gap: .5rem; margin: .75rem 0; }
 .format-choices label { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 13rem); gap: .75rem; align-items: center; }
 .format-choices label > span { display: flex; flex-direction: column; }
-.format-choices select { width: 100%; }
+.format-choices select, .format-choices .dropdown { width: 100%; }
 @media (max-width: 480px) { .format-choices label { grid-template-columns: 1fr; gap: .25rem; } }
 button.danger { background: transparent; border: 1.5px solid var(--danger); color: var(--danger); font-weight: 600; }
 button.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 12%, transparent); }
@@ -1414,11 +1453,11 @@ button .spinner { width: .85rem; height: .85rem; vertical-align: -2px; margin-ri
 .toolbar { --control: 2.25rem; }
 /* Blazor focuses the heading after navigating, for screen readers; it needn't show. */
 h1:focus { outline: none; }
-.toolbar input[type=search], .toolbar select, .toolbar .icon-button, .toolbar > button, .toolbar .segmented { height: var(--control); box-sizing: border-box; }
+.toolbar input[type=search], .toolbar select, .toolbar .dropdown-button, .toolbar .icon-button, .toolbar > button, .toolbar .segmented { height: var(--control); box-sizing: border-box; }
 .toolbar .icon-button { min-width: var(--control); }
 .toolbar .segmented button { padding-top: 0; padding-bottom: 0; }
 .toolbar .toggle { height: var(--control); box-sizing: border-box; display: inline-flex; align-items: center; gap: .35rem; white-space: nowrap; }
-.toolbar.one-line select { min-width: 0; max-width: 11rem; }
+.toolbar.one-line select, .toolbar.one-line .dropdown { min-width: 0; max-width: 11rem; }
 svg.flip { transform: scaleY(-1); }
 .icon-button.on { border-color: var(--accent); color: var(--accent); }
 /* A menu opened by right-clicking its row: its button wasn't pressed, so it doesn't look it. */

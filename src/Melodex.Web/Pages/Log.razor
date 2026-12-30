@@ -21,13 +21,8 @@
         <button class="icon-button" type="button" title="@DirectionHint" aria-label="@DirectionHint" @onclick="() => _newestFirst = !_newestFirst">
             <svg viewBox="0 0 24 24" aria-hidden="true" class="@(_newestFirst ? "flip" : "")"><path d="M7 4v16M3 16l4 4 4-4" /><path d="M14 5h7M14 10h5M14 15h3" /></svg>
         </button>
-        <select @bind="_source" aria-label="Source">
-            <option value="">All sources</option>
-            @foreach (var source in _entries.Select(e => e.Source).Distinct().Order())
-            {
-                <option value="@source">@source</option>
-            }
-        </select>
+        <Dropdown Label="Source" Value="@_source" OnChange="v => _source = v"
+                  Options="Sources" />
         @* Each toggle wears its entries' colours, so the log explains itself. *@
         <label class="toggle level information small" title="Information"><input type="checkbox" @bind="_information" /> Info</label>
         <label class="toggle level warning small" title="Warnings"><input type="checkbox" @bind="_warnings" /> Warnings <span>(@Count(LogEntryLevel.Warning))</span></label>
@@ -78,6 +73,8 @@ else
 }
 
 @code {
+    private IReadOnlyList<(string, string)> Sources => [(string.Empty, "All sources"), .. _entries.Select(e => e.Source).Distinct().Order().Select(s => (s, s))];
+
     private const int Kept = 5000;
     private const int Shown = 1000;
 

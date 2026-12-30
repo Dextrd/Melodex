@@ -17,12 +17,8 @@
     <Segmented T="string" Value="_view" Options="Views" OnChange="ShowAsync" Label="Show" />
     @if (_view != "recent")
     {
-        <select aria-label="Over" value="@_period" @onchange="e => PeriodAsync(Enum.Parse<PlayPeriod>((string)e.Value!))">
-            <option value="@PlayPeriod.Week">This week</option>
-            <option value="@PlayPeriod.Month">This month</option>
-            <option value="@PlayPeriod.Year">This year</option>
-            <option value="@PlayPeriod.All">All time</option>
-        </select>
+        <Dropdown Label="Over" Value="@_period.ToString()" OnChange="v => PeriodAsync(Enum.Parse<PlayPeriod>(v))"
+                  Options="Periods" />
     }
     @if (_error is not null) { <span class="error small" title="@_error">@_error</span> }
     <span class="spacer"></span>
@@ -130,6 +126,9 @@ else
 }
 
 @code {
+    private static readonly IReadOnlyList<(string, string)> Periods =
+        [(nameof(PlayPeriod.Week), "This week"), (nameof(PlayPeriod.Month), "This month"), (nameof(PlayPeriod.Year), "This year"), (nameof(PlayPeriod.All), "All time")];
+
     private static readonly IReadOnlyList<(string Value, string Label, string? Hint)> Views =
     [
         ("recent", "Recent", "What you played, the latest first"), ("songs", "Songs", "Your most played songs"),

@@ -20,12 +20,7 @@ else
     <div class="card settings-card">
         <div class="setting-line">
             Good enough at
-            <select @bind="Cutoff" aria-label="Cutoff">
-                @foreach (var (step, allowed) in _steps.Where(s => s.Allowed))
-                {
-                    <option value="@step.Key">@step.Name</option>
-                }
-            </select>
+            <Dropdown Label="Cutoff" Value="@Cutoff" OnChange="v => Cutoff = v" Options="_steps.Where(s => s.Allowed).Select(s => (s.Step.Key, s.Step.Name)).ToList()" />
             and above
         </div>
         <div class="muted small">
@@ -33,12 +28,7 @@ else
         </div>
         <div class="setting-line">
             Listen now aims for
-            <select @bind="ListenTarget" aria-label="Listen now target">
-                @foreach (var (step, _) in _steps)
-                {
-                    <option value="@step.Key">@step.Name</option>
-                }
-            </select>
+            <Dropdown Label="Listen now target" Value="@ListenTarget" OnChange="v => ListenTarget = v" Options="_steps.Select(s => (s.Step.Key, s.Step.Name)).ToList()" />
         </div>
         <div class="muted small">
             A song you listen to without adding is fetched at this quality or the best under it, so it starts soon; if nothing is, the smallest above it.
