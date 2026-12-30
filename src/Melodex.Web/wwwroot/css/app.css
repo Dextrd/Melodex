@@ -1014,6 +1014,9 @@ button.icon.play .spinner { margin: 0; vertical-align: middle; }
 .np-head { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: .5rem; padding: .75rem 1rem; }
 .np-head-start, .np-head-end { display: flex; align-items: center; gap: .25rem; min-width: 0; }
 .np-head-end { justify-content: flex-end; }
+/* No full screen on a touch screen, a phone's or a tablet's, nor once the app fills the screen from a home screen (#440):
+   there it does nothing more. As specific as button.icon, which shows it, and later. */
+@media (hover: none) and (pointer: coarse), (display-mode: standalone), (display-mode: fullscreen) { button.icon.np-fullscreen { display: none; } }
 .np-from { max-width: min(36rem, 50vw); min-width: 0; display: flex; justify-content: center; align-items: baseline; font-size: .85rem; white-space: nowrap; }
 .np-from > .muted { flex: none; text-transform: uppercase; letter-spacing: .06em; font-size: .72rem; margin-right: .4rem; }
 .np-from-name { min-width: 0; color: var(--text); font-weight: 600; }
