@@ -18,6 +18,11 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 - The queue's header stays at the top of its pop-up, and in the full-screen player, while its songs scroll under it,
   and the songs fade out at an edge with more beyond it, as the lyrics pop-up's do (#431).
 
+### Fixed
+
+- Search: switching what's shown (to **Tracks**, say) while a search is still on its way no longer shows every kind,
+  each opened in full; it's searched again for the kind chosen, as it is once results are shown (#445).
+
 ## [2.1.0] - 2026-12-27
 
 ### Added
