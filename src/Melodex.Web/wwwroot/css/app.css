@@ -1001,6 +1001,8 @@ button.icon.play .spinner { margin: 0; vertical-align: middle; }
 }
 .now-playing:focus { outline: none; }
 @keyframes np-in { from { opacity: 0; transform: translateY(2rem); } }
+.now-playing.closing { animation: np-out .2s ease-in forwards; pointer-events: none; }
+@keyframes np-out { to { opacity: 0; transform: translateY(2rem); } }
 .np-backdrop {
     position: absolute; inset: -15%; background-size: cover; background-position: center;
     filter: blur(70px) saturate(1.5); opacity: .6; transition: background-image .6s;
@@ -1083,6 +1085,7 @@ button.icon.play .spinner { margin: 0; vertical-align: middle; }
 @media (max-width: 640px) { .np-from .muted { display: none; } .np-head { padding: .6rem .5rem; gap: .25rem; } }
 @media (prefers-reduced-motion: reduce) {
     .now-playing { animation: none; }
+    .now-playing.closing { animation: none; opacity: 0; }
     .np-lyrics .line { transition: none; }
 }
 

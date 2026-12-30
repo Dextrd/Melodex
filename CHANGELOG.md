@@ -27,6 +27,8 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 - For you: a mix's ⋯ button is in its picture's left-hand corner, no longer over its play button (#447).
 - Added to a phone's home screen, Melodex keeps the player, the top bar and the full-screen player clear of the screen's
   rounded corners, notch and home bar (#437). In a browser tab it's as it was.
+- The full-screen player closes as it opens, fading out as it lowers, rather than vanishing (#438). For those who'd
+  rather nothing moved, it goes at once.
 
 ## [2.1.0] - 2026-12-27
 
