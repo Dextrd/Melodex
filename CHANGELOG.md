@@ -18,6 +18,10 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 - The queue's header stays at the top of its pop-up, and in the full-screen player, while its songs scroll under it,
   and the songs fade out at an edge with more beyond it, as the lyrics pop-up's do (#431).
 
+### Fixed
+
+- For you: a mix's ⋯ button is in its picture's left-hand corner, no longer over its play button (#447).
+
 ## [2.1.0] - 2026-12-27
 
 ### Added
