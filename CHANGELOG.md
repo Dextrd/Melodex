@@ -4,6 +4,8 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+## [2.1.2] - 2026-12-31
+
 ### Added
 
 - **Move to another release…** in a song's menu, on its page and in lists (#449): it lists the albums the song is on,
@@ -12,8 +14,7 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
   folder match.
 - A song's **Listen now** button turns red when fetching it to listen to failed (#450). Pointing at it says why, and
   clicking it shows the failure on Review's **Couldn't fetch** tab. Its menu leads with the same, then **Try Listen now
-  again**. It goes back to normal
-  once the song is fetched or the failure is dismissed.
+  again**. It goes back to normal once the song is fetched or the failure is dismissed.
 
 ### Fixed
 
