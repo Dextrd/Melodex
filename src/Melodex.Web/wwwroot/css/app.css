@@ -2443,3 +2443,20 @@ a.toast-body:hover .toast-title { text-decoration: underline; }
     body:has(.player) .toasts { bottom: calc(5rem + env(safe-area-inset-bottom, 0px)); }
     .player-bar { padding-left: max(.75rem, env(safe-area-inset-left, 0px)); padding-right: max(.75rem, env(safe-area-inset-right, 0px)); }
 }
+
+/* Moving a song to another release (#449): the albums it's on as the playlist picker lists playlists, a line between
+   each. An album with several releases opens to show them; one with a single release has its radio in the arrow's place. */
+.move-release { width: min(38rem, 100%); }
+.move-list { height: auto; max-height: min(26rem, 55vh); margin: .5rem 0 .9rem; }
+.move-album > input[type="radio"] { margin: 0 .1rem; flex: none; }
+.move-album.now { cursor: default; }
+.move-album.now .picker-name > :first-child { color: var(--muted); }
+.move-chevron { transition: transform .2s ease-out, stroke .15s; }
+.picker-row > .move-chevron.open { transform: rotate(90deg); }
+.picker-row > .move-chevron.chosen { stroke: var(--accent); }
+.move-editions { display: flex; flex-direction: column; padding: 0 .75rem .5rem 2.4rem; }
+.move-edition { display: flex; align-items: center; gap: .6rem; padding: .35rem .5rem; border-radius: 6px; cursor: pointer; }
+.move-edition:hover { background: var(--bg); }
+.move-edition.now { cursor: default; color: var(--muted); }
+.move-release .move-cover { margin: 0 0 .25rem; }
+@media (prefers-reduced-motion: reduce) { .move-chevron { transition: none; } }

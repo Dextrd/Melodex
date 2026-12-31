@@ -61,6 +61,8 @@ else
 {
     var track = _track;
     var owned = track.Files.Count > 0;
+    // It can be moved to another release it's on (#449): its menu has that, so it's always there.
+    var movable = owned && track.Appearances.Count > 1 && Auth.May(UserPermissions.Review);
     // Where it'd be fetched to or listened from: the edition you have it on, or the first it's on.
     var edition = track.Appearances.FirstOrDefault(a => a.InLibrary) ?? track.Appearances.FirstOrDefault();
     <div class="page-head">
@@ -134,7 +136,7 @@ else
                           OnQueue="@(queue is null ? null : onQueue)" QueueFold="@(queue ?? 0)"
                           Star="@(star is null ? null : (MarkKind.Song, track.Id))" StarFold="@(star ?? 0)"
                           Get="@(get is null ? null : (RequestKind.Track, track.Id, edition?.EditionId))" GetLabel="Get track" GetFold="@(get ?? 0)"
-                          From="@HeadMenu.FirstStep(slots)">
+                          From="@(movable ? 0 : HeadMenu.FirstStep(slots))">
                     @if (playlist is not null)
                     {
                         <button type="button" role="menuitem" class="@HeadMenu.Fold(playlist)" @onclick="() => _adding = (track.Title, [new PlaylistItem(track.Id)])"><Icon Name="playlist" />Add to a playlist…</button>
@@ -142,6 +144,10 @@ else
                     @if (radio is not null)
                     {
                         <button type="button" role="menuitem" class="@HeadMenu.Fold(radio)" @onclick="() => Player.StartRadioAsync(track.Id)"><Icon Name="radio" />Start radio</button>
+                    }
+                    @if (movable)
+                    {
+                        <button type="button" role="menuitem" @onclick="() => _movingRelease = true"><Icon Name="album" />Move to another release…</button>
                     }
                 </HeadMenu>
                 @if (owned)
@@ -358,6 +364,11 @@ else
     <RemoveDialog Kind="LibraryItemKind.File" Id="remove.Id" Name="@_track.Title" OnClose="RemovedAsync" />
 }
 
+@if (_movingRelease && _track is not null)
+{
+    <MoveReleaseDialog TrackId="_track.Id" Name="@_track.Title" OnClose="() => _movingRelease = false" OnMoved="LoadAsync" />
+}
+
 @if (_formatting && _track is not null)
 {
     <FormatDialog Scope="new FormatScope(FormatScopeKind.Track, _track.Id)" Name="@_track.Title" OnClose="() => _formatting = false" />
@@ -375,7 +386,7 @@ else
     private TrackGlimpse? _glimpse;
     private bool _notFound;
     private IReadOnlyList<HeldFileInfo> _held = [];
-    private bool _formatting, _levelling;
+    private bool _formatting, _levelling, _movingRelease;
     private QualityButton? _quality;
     private TrackFile? _replacing, _removing;
     private bool _busy;
