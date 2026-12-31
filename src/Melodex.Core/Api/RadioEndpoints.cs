@@ -1,5 +1,6 @@
 using Melodex.Client;
 using Melodex.Core.Access;
+using Melodex.Core.Catalogue;
 using Melodex.Core.Listening;
 
 namespace Melodex.Core.Api;
@@ -11,10 +12,15 @@ public static class RadioEndpoints
     {
         var radio = api.MapGroup("/radio").WithTags("Radio");
 
-        radio.MapPost("", async (RadioNext body, HttpContext http, RadioService service, CancellationToken ct) =>
-                Owner(http) is not { } user ? NoOwner()
-                : await service.NextAsync(user, body, ct) is { } batch ? Results.Ok(batch)
-                : Results.NotFound())
+        radio.MapPost("", async (RadioNext body, HttpContext http, RadioService service, CatalogueService catalogue, CancellationToken ct) =>
+            {
+                if (Owner(http) is not { } user)
+                    return NoOwner();
+                // Started from a song found by search, it's placed on its album first (#436), as the radio goes by it.
+                if (body.Recent is null or { Count: 0 })
+                    await catalogue.TryPlaceOnAlbumAsync(body.SeedId, ct);
+                return await service.NextAsync(user, body, ct) is { } batch ? Results.Ok(batch) : Results.NotFound();
+            })
             .RequireScope(Scopes.Listen)
             .WithName("NextRadioSongs")
             .WithSummary($"The next songs for a radio started from a song, album, artist or one of your playlists (at most {RadioService.MaxTake}). "

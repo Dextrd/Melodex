@@ -1463,6 +1463,9 @@ namespace Melodex.Core.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("AlbumsSoughtAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("ArtistCredit")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -1471,6 +1474,9 @@ namespace Melodex.Core.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<TimeSpan?>("Duration")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("FoundOnAlbumId")
                         .HasColumnType("TEXT");
 
                     b.Property<bool>("Ignored")

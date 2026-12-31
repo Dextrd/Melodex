@@ -160,7 +160,7 @@ public sealed class RequestPlanner(MelodexDbContext db, CatalogueService catalog
     public async Task<Guid?> PlaceTrackAsync(Guid trackId, CancellationToken ct)
     {
         if (await ChooseAsync(trackId, ct) is not { } chosen)
-            return await catalogue.LoadAlbumsOfTrackAsync(trackId, ct) ? await ChooseEditionForTrackAsync(trackId, ct) : null;
+            return await catalogue.PlaceOnAlbumAsync(trackId, ct, again: true) ? await ChooseEditionForTrackAsync(trackId, ct) : null;
         if (!chosen.Settled && await catalogue.LoadAlbumsOfTrackAsync(trackId, ct, ownOnly: true))
             return await ChooseEditionForTrackAsync(trackId, ct);
         return chosen.EditionId;

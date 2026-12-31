@@ -603,6 +603,57 @@ public sealed class CatalogueService(MelodexDbContext db, IndexPlugins indexPlug
         await db.SaveChangesAsync(ct);
     }
 
+    /// <summary>How long after looking for the albums a song is on, and finding none, they aren't looked for again unasked.</summary>
+    private static readonly TimeSpan AlbumsSoughtTtl = TimeSpan.FromDays(1);
+
+    /// <summary>
+    /// Makes sure a song is on an album Melodex knows (#436), as one a search found is not: saving it saves the album
+    /// search showed it on, but not that album's releases. Those are loaded first, then the albums each catalogue says
+    /// the recording is on (<see cref="LoadAlbumsOfTrackAsync"/>). Done when a song is saved for anything (put on a
+    /// wishlist or playlist, listened to, fetched, opened), so it's shown with its album and cover. Unless
+    /// <paramref name="again"/>, a song looked for in the last day and found on none isn't looked for again. True when
+    /// it's on an edition. A catalogue that isn't answering is left to the caller.
+    /// </summary>
+    public async Task<bool> PlaceOnAlbumAsync(Guid trackId, CancellationToken ct, bool again = false)
+    {
+        if (await db.EditionTracks.AnyAsync(et => et.TrackId == trackId, ct))
+            return true;
+        if (await db.Tracks.FindAsync([trackId], ct) is not { } track)
+            return false;
+        if (!again && track.AlbumsSoughtAt > DateTime.UtcNow - AlbumsSoughtTtl)
+            return false;
+        try
+        {
+            if (track.FoundOnAlbumId is { } albumId && await db.Albums.FindAsync([albumId], ct) is { } album)
+            {
+                await RefreshEditionsAsync(album, false, ct);
+                if (await db.EditionTracks.AnyAsync(et => et.TrackId == trackId, ct))
+                    return true;
+            }
+            return await LoadAlbumsOfTrackAsync(trackId, ct);
+        }
+        finally
+        {
+            track.AlbumsSoughtAt = DateTime.UtcNow;
+            await db.SaveChangesAsync(CancellationToken.None);
+        }
+    }
+
+    /// <summary>
+    /// <see cref="PlaceOnAlbumAsync"/>, for what goes on without the album if it must: a catalogue that isn't answering
+    /// leaves the song as it is, to be placed the next time it's saved or shown.
+    /// </summary>
+    public async Task TryPlaceOnAlbumAsync(Guid trackId, CancellationToken ct)
+    {
+        try
+        {
+            await PlaceOnAlbumAsync(trackId, ct);
+        }
+        catch (Exception e) when (LibraryMatcher.IsUnavailable(e, ct))
+        {
+        }
+    }
+
     /// <summary>
     /// The most albums <see cref="LoadAlbumsOfTrackAsync"/> loads for one track: a recording on many compilations would
     /// otherwise load every one of them.
