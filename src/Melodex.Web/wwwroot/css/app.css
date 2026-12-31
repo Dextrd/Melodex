@@ -2187,6 +2187,9 @@ input[type=search]:disabled { opacity: .6; }
 /* What can't be undone without asking: red as it's pointed at. */
 .menu button.menu-danger:hover:not(:disabled) { color: var(--missing); background: var(--missing-bg); }
 .menu button.menu-danger:hover:not(:disabled) .glyph { color: inherit; }
+/* A song's failed Listen now (#450), red as its button is. */
+.menu button.menu-failed, .menu button.menu-failed .glyph { color: var(--danger); }
+.menu button.menu-failed:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 14%, transparent); }
 .menu button.menu-red, .menu button.menu-red .glyph { color: var(--missing); }
 
 /* Shuffle and repeat: quieter than the transport until they're on, then in the accent, with a dot beneath. */

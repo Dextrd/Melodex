@@ -11,7 +11,8 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
   cover too if you like. Its plays, stars and playlists stay with it, and it offers to format the file so its tags and
   folder match.
 - A song's **Listen now** button turns red when fetching it to listen to failed (#450). Pointing at it says why, and
-  clicking it shows the failure on Review's **Couldn't fetch** tab; its menu can still try again. It goes back to normal
+  clicking it shows the failure on Review's **Couldn't fetch** tab. Its menu leads with the same, then **Try Listen now
+  again**. It goes back to normal
   once the song is fetched or the failure is dismissed.
 
 ### Fixed

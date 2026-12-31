@@ -40,7 +40,16 @@
                 }
                 else if (ListenTrackId is { } listen && Wishlist.CanFetch && !Fetching)
                 {
-                    <button type="button" role="menuitem" title="Fetch it to play now, without adding it to your library" @onclick="() => Do(() => Player.ListenAsync(listen, EditionId))"><Icon Name="listen" />Listen now</button>
+                    @if (Spinner?.ShownFailed is { } failed)
+                    {
+                        @* Fetching it to listen to failed (#450): first, as its button does, where to see why; then trying again. *@
+                        <button type="button" role="menuitem" class="menu-failed" title="@FailedTitle(failed)" @onclick="@(() => Go($"review/couldnt-fetch?item={failed.Id}"))"><Icon Name="attention" />Couldn't fetch it: see why</button>
+                        <button type="button" role="menuitem" title="Fetch it again to play now, without adding it to your library" @onclick="() => Do(() => Player.ListenAsync(listen, EditionId))"><Icon Name="retry" />Try Listen now again</button>
+                    }
+                    else
+                    {
+                        <button type="button" role="menuitem" title="Fetch it to play now, without adding it to your library" @onclick="() => Do(() => Player.ListenAsync(listen, EditionId))"><Icon Name="listen" />Listen now</button>
+                    }
                     <button type="button" role="menuitem" @onclick="() => Do(() => Player.QueueListenAsync(listen, true, EditionId))"><Icon Name="play-next" />Play next</button>
                     <button type="button" role="menuitem" @onclick="() => Do(() => Player.QueueListenAsync(listen, false, EditionId))"><Icon Name="play-last" />Play last</button>
                 }
@@ -340,6 +349,9 @@
         _open = false;
         await action();
     }
+
+    private static string FailedTitle(RequestInfo failed) =>
+        $"Couldn't fetch it to listen{(failed.Detail is { Length: > 0 } why ? $": {why.TrimEnd('.')}" : "")}. See it on Review";
 
     private void Go(string href)
     {
