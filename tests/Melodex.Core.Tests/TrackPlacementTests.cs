@@ -22,6 +22,7 @@ namespace Melodex.Core.Tests;
 /// loads the albums it's on first, the artist's own before a compilation, rather than failing at once. A song known only
 /// on a compilation has the artist's own albums looked for first, too (#345). Saved for anything, such as a wishlist,
 /// it's placed on the album search found it on, even where the catalogue can't say which albums the recording is on (#436).
+/// A compilation you own other songs of doesn't win over the artist's own album (#449).
 /// </summary>
 public sealed class TrackPlacementTests : IDisposable
 {
@@ -120,6 +121,31 @@ public sealed class TrackPlacementTests : IDisposable
         // Once both are known, the band's own album wins over the earlier soundtrack without asking again.
         Assert.Equal(edition, await planner.ChooseEditionForTrackAsync(song, default));
         Assert.DoesNotContain(_musicBrainz.Asked, r => r.Contains(NinetiesHits));
+    }
+
+    [Fact]
+    public async Task A_compilation_you_own_part_of_doesnt_keep_a_song_from_the_artists_own_album()
+    {
+        var (song, album) = await SeedAsync(YouAndMeSong);
+        var soundtrack = await SeedSoundtrackAsync(song);
+        using (var seed = _factory.Services.CreateScope())
+        {
+            // Another of the soundtrack's songs is in the library.
+            var db = seed.ServiceProvider.GetRequiredService<MelodexDbContext>();
+            var other = new Track { ArtistId = (await db.Tracks.FindAsync(song))!.ArtistId, Title = "Theme", ArtistCredit = "Someone" };
+            db.Tracks.Add(other);
+            db.LibraryFiles.Add(new LibraryFile { Path = "Various Artists/Film Songs/02 Theme.flac", TrackId = other.Id, EditionId = soundtrack });
+            await db.SaveChangesAsync();
+        }
+
+        using var scope = _factory.Services.CreateScope();
+        var planner = scope.ServiceProvider.GetRequiredService<RequestPlanner>();
+        var edition = await planner.PlaceTrackAsync(song, default);
+
+        // The band's own albums were looked for, though the soundtrack is partly yours, and the song goes on theirs.
+        var db2 = scope.ServiceProvider.GetRequiredService<MelodexDbContext>();
+        Assert.Equal(album, (await db2.Editions.FindAsync(edition))!.AlbumId);
+        Assert.Equal(edition, await planner.ChooseEditionForTrackAsync(song, default));
     }
 
     [Fact]
