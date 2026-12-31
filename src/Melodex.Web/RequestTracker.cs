@@ -133,6 +133,15 @@ public sealed class RequestTracker : IDisposable
     public RequestInfo? FindListening(Guid trackId) =>
         _requests.FirstOrDefault(r => r.Kind == RequestKind.Track && r.TargetId == trackId && r.ListenNow) is { Active: true } request ? request : null;
 
+    /// <summary>
+    /// The song's Listen now fetch that failed, while it's the newest request for the song (#450): fetching it again, or
+    /// getting it for the library, takes its place, and dismissing it on Review cancels it.
+    /// </summary>
+    public RequestInfo? FindFailedListening(Guid trackId) =>
+        _requests.FirstOrDefault(r => r.Kind == RequestKind.Track && r.TargetId == trackId) is { ListenNow: true, State: RequestState.Failed or RequestState.NeedsReview } request
+            ? request
+            : null;
+
     public async Task<RequestInfo> CreateAsync(CreateRequest request)
     {
         var created = await api.CreateRequestAsync(request);

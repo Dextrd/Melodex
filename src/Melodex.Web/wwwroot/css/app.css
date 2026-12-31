@@ -1261,6 +1261,10 @@ tr.playing td:nth-child(2) { color: var(--accent); font-weight: 600; }
 .icon-button.primary:is(.playing, .ready) { color: var(--accent-text); }
 .icon-button.primary.playing { box-shadow: inset 0 0 0 2px var(--accent-text); }
 .icon-button.primary.ready { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent-text) 50%, transparent); }
+/* A Listen now button whose fetch failed is red until it's fetched or the failure is dismissed (#450); a primary one
+   keeps its fill and is ringed in red. */
+.icon-button.failed:not(.primary) { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 55%, transparent); }
+.icon-button.primary.failed { box-shadow: inset 0 0 0 2px var(--danger); }
 /* Its gap spaces a label, so the spinner needs none of the margin it has beside a button's text: alone, it's centred (#83). */
 .icon-button .spinner { width: .9rem; height: .9rem; margin: 0; vertical-align: middle; }
 /* Buttons that open a menu are spaced like any other. */
