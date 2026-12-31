@@ -143,6 +143,10 @@ else
                     {
                         <button type="button" role="menuitem" class="@HeadMenu.Fold(radio)" @onclick="() => Player.StartRadioAsync(track.Id)"><Icon Name="radio" />Start radio</button>
                     }
+                    @if (owned && track.Files.Count > 0 && track.Appearances.Count > 1 && Auth.May(UserPermissions.Review))
+                    {
+                        <button type="button" role="menuitem" @onclick="() => _movingRelease = true"><Icon Name="album" />Move to another release…</button>
+                    }
                 </HeadMenu>
                 @if (owned)
                 {
@@ -225,10 +229,6 @@ else
                 <IconButton Icon="image" Requires="@UserPermissions.Format" Class="fold-1" Label="Cover" Title="Choose this song's cover, from any release it's on or a picture of your own" OnClick="() => _choosingCover = true" />
                 <IconButton Icon="volume" Requires="@UserPermissions.Format" Class="fold-1" Label="Even volume" Title="Work out how loud this song is, and write it into its files as ReplayGain, leaving its album's as it is" OnClick="() => _levelling = true" />
                 <QualityButton @ref="_quality" Kind="tracks" Id="track.Id" Name="@track.Title" Class="fold-1" />
-                @if (track.Appearances.Count > 1)
-                {
-                    <IconButton Icon="album" Requires="@UserPermissions.Review" Class="fold-1" Label="Move" Title="Move this song to another release it's on, such as its artist's own album, keeping its plays, stars and playlists" OnClick="() => _movingRelease = true" />
-                }
                 @if (single)
                 {
                     @FileButtons((track, track.Files[0]))
@@ -243,10 +243,6 @@ else
                     @if (Auth.May(UserPermissions.Settings))
                     {
                         <button type="button" role="menuitem" @onclick="() => _quality!.OpenAsync()"><Icon Name="quality" />Quality…</button>
-                    }
-                    @if (Auth.May(UserPermissions.Review) && track.Appearances.Count > 1)
-                    {
-                        <button type="button" role="menuitem" @onclick="() => _movingRelease = true"><Icon Name="album" />Move to another release…</button>
                     }
                     @if (single && Replacing(track) is null && Auth.May(UserPermissions.Request))
                     {

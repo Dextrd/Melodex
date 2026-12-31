@@ -3,9 +3,14 @@
 
 @*
     Moves a song you have to another release it's on (#449), such as from a compilation to its artist's own album: its
-    file is filed under that release instead, and keeps its plays, stars and playlists, which are the song's. The
-    releases are listed by album, the artist's own first, each album's releases beneath it. Nothing in the file changes
-    until it's formatted, which it offers once it's moved, as formatting is only ever started by you.
+    file is filed under that release instead, and keeps its plays, stars and playlists, which are the song's. It's about
+    how Melodex catalogues the song, so it's in the song's own menu, not its file's.
+
+    The albums it's on are listed as the playlist picker lists playlists, a line between each, the artist's own first.
+    An album with more than one release opens to show them, sliding open and shut, its arrow in the accent while one of
+    its releases is chosen; one with a single release has its radio button in the arrow's place, the release beneath its
+    name. It can take the new album's cover too. Nothing else in the file changes until it's formatted, which it offers
+    once it's moved, as formatting is only ever started by you.
 *@
 @if (_formatting && _detail is { } formatted)
 {
@@ -25,6 +30,10 @@ else
         else if (_moved is { } moved)
         {
             <p>Moved to <strong>@moved.AlbumTitle</strong>@(moved.AlbumArtist is { } by ? $" by {by}" : ""). Its plays, stars and playlists come with it.</p>
+            @if (_coverProblem is not null)
+            {
+                <p class="error small">@_coverProblem</p>
+            }
             <p class="muted small">
                 The file's tags and folder stay as they are until it's formatted@(Auth.May(UserPermissions.Format) ? ", which you can do now" : "").
             </p>
@@ -40,30 +49,59 @@ else
         else
         {
             <p class="muted small">Its artist's own albums first. Choose the release it's filed under.</p>
-            <div class="move-releases">
+            <ul class="picker-list move-list" aria-label="Releases it's on">
                 @foreach (var album in Albums)
                 {
-                    var first = album.First();
-                    <div class="move-album">
-                        <img class="cover" src="@first.CoverUrl" alt="" loading="lazy" />
-                        <div class="move-album-text">
-                            <div class="move-album-name">@first.AlbumTitle</div>
-                            <div class="muted small">@Describe(first)</div>
-                        </div>
-                    </div>
-                    @foreach (var release in album)
-                    {
-                        var now = release.EditionId == _file.EditionId;
-                        <label class="move-release-choice @(now ? "now" : "")">
-                            <input type="radio" name="move-release" checked="@(_chosen == release.EditionId)" disabled="@now" @onchange="() => _chosen = release.EditionId" />
-                            <span>
-                                @Release(release)
-                                @if (now) { <span class="muted small"> · filed here now</span> }
-                            </span>
-                        </label>
-                    }
+                    var first = album[0];
+                    var chosenHere = album.Any(r => r.EditionId == _chosen);
+                    <li @key="first.AlbumId">
+                        @if (album.Count == 1)
+                        {
+                            var now = first.EditionId == _file.EditionId;
+                            <label class="picker-row move-album @(now ? "now" : "")">
+                                <input type="radio" name="move-release" checked="@(_chosen == first.EditionId)" disabled="@now" @onchange="() => _chosen = first.EditionId" />
+                                <Cover Url="@first.CoverUrl" />
+                                <span class="picker-name">
+                                    <span class="ellipsis">@first.AlbumTitle</span>
+                                    <span class="muted small ellipsis">@Describe(first)</span>
+                                    <span class="muted small ellipsis">@Release(first)@(now ? " · filed here now" : "")</span>
+                                </span>
+                            </label>
+                        }
+                        else
+                        {
+                            var open = _open.Contains(first.AlbumId);
+                            <button type="button" class="plain picker-row move-album" aria-expanded="@(open ? "true" : "false")" @onclick="() => Toggle(first.AlbumId)">
+                                <svg viewBox="0 0 24 24" class="chevron move-chevron @(open ? "open" : "") @(chosenHere ? "chosen" : "")" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+                                <Cover Url="@first.CoverUrl" />
+                                <span class="picker-name">
+                                    <span class="ellipsis">@first.AlbumTitle</span>
+                                    <span class="muted small ellipsis">@Describe(first) · @album.Count releases</span>
+                                </span>
+                            </button>
+                            <Collapsible Open="open">
+                                <div class="move-editions">
+                                    @foreach (var release in album)
+                                    {
+                                        var now = release.EditionId == _file.EditionId;
+                                        <label class="move-edition @(now ? "now" : "")">
+                                            <input type="radio" name="move-release" checked="@(_chosen == release.EditionId)" disabled="@now" @onchange="() => _chosen = release.EditionId" />
+                                            <span>@Release(release)@if (now) { <span class="muted small"> · filed here now</span> }</span>
+                                        </label>
+                                    }
+                                </div>
+                            </Collapsible>
+                        }
+                    </li>
                 }
-            </div>
+            </ul>
+            @if (Auth.May(UserPermissions.Format))
+            {
+                <label class="check move-cover">
+                    <input type="checkbox" @bind="_takeCover" disabled="@_busy" />
+                    Use the new release's cover for it too
+                </label>
+            }
             @if (_error is not null) { <p class="error small">@_error</p> }
             <div class="toolbar dialog-buttons">
                 <span class="spacer"></span>
@@ -88,22 +126,25 @@ else
     private TrackFile? _file;
     private Guid? _chosen;
     private TrackAppearance? _moved;
-    private bool _busy, _formatting;
-    private string? _error;
+    private bool _busy, _formatting, _takeCover = true;
+    private string? _error, _coverProblem;
+
+    // The albums open, to show their releases: to begin with, the one it's filed under.
+    private readonly HashSet<Guid> _open = [];
 
     // By album, the artist's own first, then albums before EPs and singles, earliest first; each album's releases earliest first.
-    private IEnumerable<IGrouping<Guid, TrackAppearance>> Albums => (_detail?.Appearances ?? [])
+    private List<List<TrackAppearance>> Albums => (_detail?.Appearances ?? [])
         .OrderByDescending(a => a.Own)
         .ThenBy(a => a.AlbumType switch { AlbumType.Album => 0, AlbumType.Ep => 1, AlbumType.Single => 2, _ => 3 })
         .ThenBy(a => a.ReleaseDate ?? "9999")
         .GroupBy(a => a.AlbumId)
-        .Select(g => (IGrouping<Guid, TrackAppearance>)new Grouping(g.Key, g.OrderBy(a => a.ReleaseDate ?? "9999").ToList()));
+        .Select(g => g.OrderBy(a => a.ReleaseDate ?? "9999").ToList())
+        .ToList();
 
-    private sealed class Grouping(Guid key, List<TrackAppearance> items) : IGrouping<Guid, TrackAppearance>
+    private void Toggle(Guid albumId)
     {
-        public Guid Key => key;
-        public IEnumerator<TrackAppearance> GetEnumerator() => items.GetEnumerator();
-        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+        if (!_open.Remove(albumId))
+            _open.Add(albumId);
     }
 
     private static string Describe(TrackAppearance album) => string.Join(" · ", new[]
@@ -127,6 +168,8 @@ else
         // The song's own file filed under one of its releases: not one of another recording sharing its ISRC.
         var editions = _detail?.Appearances.Select(a => a.EditionId).ToHashSet() ?? [];
         _file = _detail?.Files.FirstOrDefault(f => f.EditionId is { } edition && editions.Contains(edition));
+        if (_file?.AlbumId is { } filedOn)
+            _open.Add(filedOn);
     }
 
     private async Task MoveAsync()
@@ -138,7 +181,19 @@ else
         try
         {
             await Api.MatchFileAsync(_file.Id, new MatchFile(TrackId, edition));
-            _moved = _detail!.Appearances.First(a => a.EditionId == edition);
+            var moved = _detail!.Appearances.First(a => a.EditionId == edition);
+            if (_takeCover && Auth.May(UserPermissions.Format) && moved.AlbumId != _file.AlbumId)
+            {
+                try
+                {
+                    await Api.ChooseCoverAsync(CoverSubject.Track, TrackId, new ChooseCover($"album:{moved.AlbumId}"));
+                }
+                catch (Exception e) when (e is MelodexApiException or HttpRequestException)
+                {
+                    _coverProblem = $"Its cover couldn't be changed: {e.Message}";
+                }
+            }
+            _moved = moved;
             await OnMoved.InvokeAsync();
         }
         catch (Exception e) when (e is MelodexApiException or HttpRequestException)

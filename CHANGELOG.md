@@ -6,9 +6,10 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ### Added
 
-- **Move to another release…** on a song you have, in its menu and on its page's file menu (#449): it lists the
-  releases the song is on, its artist's own albums first, and files it under the one you choose. Its plays, stars and
-  playlists stay with it, and it offers to format the file so its tags and folder match.
+- **Move to another release…** in a song's menu, on its page and in lists (#449): it lists the albums the song is on,
+  its artist's own first, each opening to show its releases, and files the song under the one you choose, taking its
+  cover too if you like. Its plays, stars and playlists stay with it, and it offers to format the file so its tags and
+  folder match.
 
 ### Fixed
 
