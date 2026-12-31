@@ -8,6 +8,7 @@
 @inject Preferences Prefs
 @inject AuthState Auth
 @inject WishlistStore Wishlist
+@inject NavigationManager Nav
 
 <PageTitle>@(_track?.Title ?? _glimpse?.Title ?? "Track") · Melodex</PageTitle>
 
@@ -63,6 +64,8 @@ else
     var owned = track.Files.Count > 0;
     // It can be moved to another release it's on (#449): its menu has that, so it's always there.
     var movable = owned && track.Appearances.Count > 1 && Auth.May(UserPermissions.Review);
+    // Fetching it to listen to failed (#450): its menu leads with that, so it's always there.
+    var failedListen = !owned && Wishlist.CanFetch ? Tracker.FindFailedListening(track.Id) : null;
     // Where it'd be fetched to or listened from: the edition you have it on, or the first it's on.
     var edition = track.Appearances.FirstOrDefault(a => a.InLibrary) ?? track.Appearances.FirstOrDefault();
     <div class="page-head">
@@ -136,7 +139,13 @@ else
                           OnQueue="@(queue is null ? null : onQueue)" QueueFold="@(queue ?? 0)"
                           Star="@(star is null ? null : (MarkKind.Song, track.Id))" StarFold="@(star ?? 0)"
                           Get="@(get is null ? null : (RequestKind.Track, track.Id, edition?.EditionId))" GetLabel="Get track" GetFold="@(get ?? 0)"
-                          From="@(movable ? 0 : HeadMenu.FirstStep(slots))">
+                          From="@(movable || failedListen is not null ? 0 : HeadMenu.FirstStep(slots))">
+                    @if (listening && failedListen is { } failed)
+                    {
+                        @* Fetching it to listen to failed (#450): where to see why, as its red button does, then trying again. *@
+                        <button type="button" role="menuitem" class="menu-failed" @onclick="@(() => Nav.NavigateTo($"review/couldnt-fetch?item={failed.Id}"))"><Icon Name="attention" />Couldn't fetch it: see why</button>
+                        <button type="button" role="menuitem" @onclick="() => Player.ListenAsync(track.Id, edition?.EditionId)"><Icon Name="retry" />Try Listen now again</button>
+                    }
                     @if (playlist is not null)
                     {
                         <button type="button" role="menuitem" class="@HeadMenu.Fold(playlist)" @onclick="() => _adding = (track.Title, [new PlaylistItem(track.Id)])"><Icon Name="playlist" />Add to a playlist…</button>

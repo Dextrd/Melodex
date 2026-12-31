@@ -9,7 +9,8 @@
     Pointing at the spinner says how it's going, and clicking it opens it in Activity. The menu stays, told it's being
     fetched, so it offers only what fits meanwhile. As big as the button it stands for, so nothing beside it moves.
     A song's button follows the player while it's the song playing: a pause button while it plays, lit, and a play button
-    that carries on from where it was while it's paused, still lit. Its Listen now glyph turns green once it's fetched and ready.
+    that carries on from where it was while it's paused, still lit. Its Listen now glyph turns green once it's fetched and ready,
+    and red when fetching it failed, pointing at why on Review (#450).
 *@
 @* Its button and menu find it by one fixed cascade, not one for each thing they're told, so a row in a long list has no
    more parts than it needs (#420): they're drawn again whenever it is, and ask it then. *@
@@ -47,7 +48,7 @@
     [Parameter] public RenderFragment? Menu { get; set; }
 
     // What was shown last, so a change to another request doesn't redraw it.
-    private (RequestInfo? Going, bool Listening, string? Lit) _shown;
+    private (RequestInfo? Going, bool Listening, string? Lit, RequestInfo? Failed) _shown;
 
     /// <summary>What's being done to it, or to what it's part of; null while nothing is.</summary>
     private RequestInfo? Going =>
@@ -69,13 +70,18 @@
 
     /// <summary>
     /// For a song's play or Listen now button: "playing" while it plays, "paused" while it's the song playing but paused,
-    /// "ready" once a song fetched to listen to can be played; otherwise null. <see cref="IconButton"/> shows it.
+    /// "ready" once a song fetched to listen to can be played, "failed" once fetching it to listen to failed; otherwise
+    /// null. <see cref="IconButton"/> shows it.
     /// </summary>
     private string? Lit =>
         Kind != RequestKind.Track ? null
         : Player.Now is { Waiting: false, Unplayable: false } now && now.TrackId == Id ? Player.Playing ? "playing" : "paused"
         : Player.Queue.Any(e => e.TrackId == Id && e.ListenId is not null && e.ListenState == ListenNowState.Playable && !e.Unplayable) ? "ready"
+        : Failed is not null ? "failed"
         : null;
+
+    // The song's Listen now fetch that failed, for its button to point at (#450).
+    private RequestInfo? Failed => Kind == RequestKind.Track ? Tracker.FindFailedListening(Id) : null;
 
     // What its badge said, with what's happening now; and where clicking it goes.
     private static string Tip(RequestInfo request) =>
@@ -88,17 +94,20 @@
         await Tracker.EnsureLoadedAsync();
     }
 
-    protected override void OnParametersSet() => _shown = (Going, Listening, Lit);
+    protected override void OnParametersSet() => _shown = (Going, Listening, Lit, Failed);
 
-    /// <summary>"playing", "paused" or "ready" for its song's button, as last drawn; see <see cref="IconButton"/>.</summary>
+    /// <summary>"playing", "paused", "ready" or "failed" for its song's button, as last drawn; see <see cref="IconButton"/>.</summary>
     public string? ShownLit => _shown.Lit;
+
+    /// <summary>The song's Listen now fetch that failed, as last drawn, while its button is lit "failed".</summary>
+    public RequestInfo? ShownFailed => _shown.Lit == "failed" ? _shown.Failed : null;
 
     /// <summary>Whether it's being fetched, as last drawn, for its <see cref="ItemMenu"/>.</summary>
     public bool ShownFetching => _shown.Going is not null || _shown.Listening;
 
     private void Refresh()
     {
-        var going = (Going, Listening, Lit);
+        var going = (Going, Listening, Lit, Failed);
         if (Equals(going, _shown))
             return;
         _shown = going;

@@ -1,6 +1,7 @@
 @implements IDisposable
 @inject AuthState Auth
 @inject Player Player
+@inject NavigationManager Nav
 
 @* A square button with an icon, for the actions beside albums and tracks. The title says what it does. *@
 @if (Requires is null || Auth.May(Requires))
@@ -44,21 +45,30 @@
     [Parameter] public string? Requires { get; set; }
 
     /// <summary>
-    /// "playing", "paused" or "ready", from a song's <see cref="RequestSpinner"/>. Its play or Listen now button follows
-    /// the player's own while it's the song playing: pause while it plays, carrying on while it's paused; and is lit.
+    /// "playing", "paused", "ready" or "failed", from a song's <see cref="RequestSpinner"/>. Its play or Listen now
+    /// button follows the player's own while it's the song playing: pause while it plays, carrying on while it's paused;
+    /// and is lit. A Listen now button whose fetch failed is red, and takes you to why on Review (#450).
     /// </summary>
     [CascadingParameter] public RequestSpinner? Spinner { get; set; }
 
     private string? Lit => Spinner?.ShownLit;
 
     // A song's play or Listen now button, told how it's doing.
-    private bool Follows => Icon is "play" or "listen" && Lit is not null;
+    private bool Follows => Lit is not null && (Icon is "listen" || Icon is "play" && Lit != "failed");
+
+    private RequestInfo? Failed => Follows ? Spinner?.ShownFailed : null;
 
     // The song playing's is the player's own button, lit whether it's playing or paused, so it's plain which it is; a
     // Listen now song's glyph is green once ready.
     private string? LitClass => !Follows ? null : Lit is "paused" ? "playing" : Lit;
 
-    private string ShownTitle => !Follows ? Title : Lit switch { "playing" => "Pause", "paused" => "Carry on playing", _ => Title };
+    private string ShownTitle => !Follows ? Title : Lit switch
+    {
+        "playing" => "Pause",
+        "paused" => "Carry on playing",
+        "failed" => $"Couldn't fetch it to listen{(Failed?.Detail is { Length: > 0 } why ? $": {why.TrimEnd('.')}" : "")}. Click to see it on Review; its menu can try again",
+        _ => Title,
+    };
 
     private bool _busy;
     private bool _done;
@@ -70,6 +80,8 @@
         {
             if (Follows && Lit is "playing" or "paused")
                 await Player.ToggleAsync();
+            else if (Failed is { } failed)
+                Nav.NavigateTo($"review/couldnt-fetch?item={failed.Id}");
             else
                 await OnClick.InvokeAsync();
         }
