@@ -13,13 +13,15 @@ using Melodex.Core.Listening;
 using Melodex.Core.Plugins;
 using Melodex.Core.Requests;
 using Melodex.Core.Tests.Support;
+using Melodex.Core.Wishlists;
 
 namespace Melodex.Core.Tests;
 
 /// <summary>
 /// A song found by searching is saved with its album but not the album's editions (#301): fetching or listening to it
 /// loads the albums it's on first, the artist's own before a compilation, rather than failing at once. A song known only
-/// on a compilation has the artist's own albums looked for first, too (#345).
+/// on a compilation has the artist's own albums looked for first, too (#345). Saved for anything, such as a wishlist,
+/// it's placed on the album search found it on, even where the catalogue can't say which albums the recording is on (#436).
 /// </summary>
 public sealed class TrackPlacementTests : IDisposable
 {
@@ -29,6 +31,9 @@ public sealed class TrackPlacementTests : IDisposable
     private const string Lonely = "6f7a1d4e-1b1a-4c55-9a6e-0a0a0a0a0b02";
     private const string BeAGirl = "6f7a1d4e-1b1a-4c55-9a6e-0a0a0a0a0c01";
     private const string NinetiesHits = "6f7a1d4e-1b1a-4c55-9a6e-0a0a0a0a0c02";
+    // A song the catalogue can't say the albums of, on an album whose releases list it.
+    private const string Unlisted = "6f7a1d4e-1b1a-4c55-9a6e-0a0a0a0a0b03";
+    private const string Bagsy = "6f7a1d4e-1b1a-4c55-9a6e-0a0a0a0a0c03";
 
     private readonly string _dataPath = Path.Combine(Path.GetTempPath(), "melodex-tests", Guid.NewGuid().ToString("N"));
     private readonly FakeMusicBrainz _musicBrainz = new();
@@ -139,6 +144,81 @@ public sealed class TrackPlacementTests : IDisposable
             scope.ServiceProvider.GetRequiredService<RequestPlanner>().PlaceTrackAsync(song, cancelled.Token));
     }
 
+    [Fact]
+    public async Task A_song_put_on_a_wishlist_is_placed_on_the_album_search_found_it_on()
+    {
+        var (song, album) = await SeedFoundAsync();
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<MelodexDbContext>();
+        var user = await db.Users.Select(u => u.Id).FirstAsync();
+        var wishlists = scope.ServiceProvider.GetRequiredService<WishlistService>();
+        Assert.Null(await wishlists.AddAsync(user, new AddToWishlist(RequestKind.Track, song), default));
+
+        var item = Assert.Single((await wishlists.GetAsync(user, default)).Items);
+        Assert.Equal(album, item.AlbumId);
+        Assert.Equal("Bagsy Me", item.AlbumTitle);
+        Assert.NotNull(item.CoverUrl);
+        // Its album's releases did it, though the catalogue knew no albums for the recording itself.
+        Assert.Contains(_musicBrainz.Asked, r => r.Contains($"release-group={Bagsy}"));
+    }
+
+    [Fact]
+    public async Task A_song_on_a_wishlist_before_it_was_placed_is_placed_once_when_the_wishlist_is_shown()
+    {
+        var (song, album) = await SeedFoundAsync();
+        using (var seed = _factory.Services.CreateScope())
+        {
+            var db = seed.ServiceProvider.GetRequiredService<MelodexDbContext>();
+            var user = await db.Users.Select(u => u.Id).FirstAsync();
+            db.WishlistEntries.Add(new WishlistEntry { UserId = user, Kind = RequestKind.Track, TargetId = song });
+            await db.SaveChangesAsync();
+        }
+
+        using var scope = _factory.Services.CreateScope();
+        var userId = await scope.ServiceProvider.GetRequiredService<MelodexDbContext>().Users.Select(u => u.Id).FirstAsync();
+        var wishlists = scope.ServiceProvider.GetRequiredService<WishlistService>();
+        Assert.Equal(album, Assert.Single((await wishlists.GetAsync(userId, default)).Items).AlbumId);
+        var asked = _musicBrainz.Asked.Count;
+        Assert.Equal(album, Assert.Single((await wishlists.GetAsync(userId, default)).Items).AlbumId);
+        Assert.Equal(asked, _musicBrainz.Asked.Count);
+    }
+
+    [Fact]
+    public async Task A_song_on_no_album_is_looked_for_once_a_day_when_shown()
+    {
+        var (song, _) = await SeedAsync(Lonely);
+
+        using var scope = _factory.Services.CreateScope();
+        var catalogue = scope.ServiceProvider.GetRequiredService<Melodex.Core.Catalogue.CatalogueService>();
+        Assert.False(await catalogue.PlaceOnAlbumAsync(song, default));
+        Assert.False(await catalogue.PlaceOnAlbumAsync(song, default));
+        Assert.Equal(1, _musicBrainz.Asked.Count(r => r.Contains($"/recording/{Lonely}")));
+        // Fetching or listening asks again.
+        Assert.False(await catalogue.PlaceOnAlbumAsync(song, default, again: true));
+        Assert.Equal(2, _musicBrainz.Asked.Count(r => r.Contains($"/recording/{Lonely}")));
+    }
+
+    /// <summary>
+    /// A song as a search saves it from a catalogue that can't say which albums the recording is on: with the album the
+    /// search found it on, whose editions aren't loaded.
+    /// </summary>
+    private async Task<(Guid Song, Guid Album)> SeedFoundAsync()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<MelodexDbContext>();
+        var artist = new Artist { Name = "The Wannadies" };
+        var album = new Album { Artist = artist, Title = "Bagsy Me", ArtistCredit = "The Wannadies", Type = AlbumType.Album };
+        var song = new Track { Artist = artist, Title = "Hit", ArtistCredit = "The Wannadies", FoundOnAlbumId = album.Id };
+        db.AddRange(artist, song, album);
+        db.Crosswalk.AddRange(
+            new ProviderIdMapping { EntityKind = EntityKind.Artist, EntityId = artist.Id, Provider = Providers.MusicBrainz, Value = Wannadies },
+            new ProviderIdMapping { EntityKind = EntityKind.Track, EntityId = song.Id, Provider = Providers.MusicBrainz, Value = Unlisted },
+            new ProviderIdMapping { EntityKind = EntityKind.Album, EntityId = album.Id, Provider = Providers.MusicBrainz, Value = Bagsy });
+        await db.SaveChangesAsync();
+        return (song.Id, album.Id);
+    }
+
     /// <summary>
     /// The Wannadies, with a song and its album as a search saves them: the album without its editions, so the song is on
     /// none.
@@ -199,6 +279,7 @@ public sealed class TrackPlacementTests : IDisposable
                 },
                 $"/ws/2/recording/{Lonely}" => new { id = Lonely, title = "Lonely", artist_credit = Credit(Wannadies, "The Wannadies"), releases = Array.Empty<object>() },
                 "/ws/2/release/" when query["release-group"] == BeAGirl => Browse(Release(BeAGirl, "Be a Girl", Wannadies, "The Wannadies", false, YouAndMeSong)),
+                "/ws/2/release/" when query["release-group"] == Bagsy => Browse(Release(Bagsy, "Bagsy Me", Wannadies, "The Wannadies", false, Unlisted)),
                 "/ws/2/release/" when query["release-group"] == NinetiesHits => Browse(Release(NinetiesHits, "90s Hits", VariousArtists, "Various Artists", true, YouAndMeSong)),
                 _ => null,
             };

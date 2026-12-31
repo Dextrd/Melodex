@@ -67,7 +67,14 @@ public sealed class CatalogueSearch(MelodexDbContext db, CatalogueService servic
             foreach (var hit in results.Albums)
                 albumIds.Add((await service.ImportAlbumAsync(hit, null, ct)).Id);
             foreach (var hit in results.Tracks)
-                tracks.Add((await service.ImportTrackAsync(hit, ct), hit.Album is { } from ? await service.ImportAlbumUnlessKnownAsync(from, ct) : null));
+            {
+                var track = await service.ImportTrackAsync(hit, ct);
+                var album = hit.Album is { } from ? await service.ImportAlbumUnlessKnownAsync(from, ct) : null;
+                // Kept, so the song can be placed on that album's releases once it's saved for anything (#436).
+                if (album is not null)
+                    track.FoundOnAlbumId ??= album.Id;
+                tracks.Add((track, album));
+            }
             await db.SaveChangesAsync(ct);
         }
         finally

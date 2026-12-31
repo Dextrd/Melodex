@@ -22,7 +22,8 @@ public sealed class PlaylistRefusedException(string field, string message) : Exc
 /// <summary>An imported song to put in a playlist: a track (in the library or not yet), or a file of your own.</summary>
 public sealed record ImportedSong(Guid? TrackId, Guid? FileId, string Title, string Artist, string? Album, double? DurationSeconds);
 
-public sealed class PlaylistService(MelodexDbContext db, SettingsService settings, LocalMusic local, PlaylistSyncer syncer, PlaylistCovers covers)
+public sealed class PlaylistService(MelodexDbContext db, SettingsService settings, LocalMusic local, PlaylistSyncer syncer, PlaylistCovers covers,
+    CatalogueService catalogue)
 {
     public const int MaxName = 200;
 
@@ -115,6 +116,10 @@ public sealed class PlaylistService(MelodexDbContext db, SettingsService setting
     {
         if (await FindAsync(userId, id, ct) is not { } playlist)
             return null;
+        // A song found by search is shown with its album and cover (#436). A few at most: a whole album's songs are
+        // on it already.
+        foreach (var trackId in body.Songs.Select(s => s.TrackId).OfType<Guid>().Distinct().Take(10))
+            await catalogue.TryPlaceOnAlbumAsync(trackId, ct);
         var added = await AddEntriesAsync(playlist, body.Songs, body.Duplicates, ct);
         if (added.Added > 0)
             await ChangedAsync(playlist, ct);

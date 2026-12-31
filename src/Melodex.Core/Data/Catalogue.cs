@@ -122,6 +122,15 @@ public class Track
     /// <summary>Its own quality setting over the profile's: null to inherit, "never" never to upgrade, or a cutoff's step key.</summary>
     public string? QualityOverride { get; set; }
 
+    /// <summary>
+    /// The album a search found it on (#436), whose releases are loaded to place it when it's on none Melodex knows: a
+    /// search saves the song and that album, but not the album's releases.
+    /// </summary>
+    public Guid? FoundOnAlbumId { get; set; }
+
+    /// <summary>When the albums it's on were last looked for, as it was on none Melodex knew; so they aren't asked for again and again.</summary>
+    public DateTime? AlbumsSoughtAt { get; set; }
+
     public List<EditionTrack> Appearances { get; set; } = [];
 }
 

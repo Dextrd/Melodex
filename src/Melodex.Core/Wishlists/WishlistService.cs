@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Melodex.Client;
+using Melodex.Core.Catalogue;
 using Melodex.Core.Data;
 using Melodex.Core.Library;
 using Melodex.Core.Plugins;
@@ -10,7 +11,7 @@ namespace Melodex.Core.Wishlists;
 /// Each user's wishlist: songs and albums they'd like, kept for when something can fetch them. A song leaves it once
 /// the library has it, and an album once the library has all of it.
 /// </summary>
-public sealed class WishlistService(MelodexDbContext db, LibraryView library, RetrievalPlugins retrieval)
+public sealed class WishlistService(MelodexDbContext db, LibraryView library, RetrievalPlugins retrieval, CatalogueService catalogue)
 {
     public async Task<Wishlist> GetAsync(Guid userId, CancellationToken ct)
     {
@@ -18,6 +19,11 @@ public sealed class WishlistService(MelodexDbContext db, LibraryView library, Re
         var items = new List<(WishlistEntry Entry, WishlistItem? Item)>();
 
         var trackIds = entries.Where(e => e.Kind == RequestKind.Track).Select(e => e.TargetId).ToList();
+        // Songs saved before they were placed on an album (#436), such as from a search before this was done, are
+        // placed now: once a day at most each, as one on no album the catalogues know stays on none.
+        var unplaced = await db.Tracks.Where(t => trackIds.Contains(t.Id) && !t.Appearances.Any()).Select(t => t.Id).ToListAsync(ct);
+        foreach (var trackId in unplaced.Take(10))
+            await catalogue.TryPlaceOnAlbumAsync(trackId, ct);
         var owned = (await db.LibraryFiles.Where(f => f.TrackId != null && trackIds.Contains(f.TrackId.Value)).Select(f => f.TrackId!.Value).ToListAsync(ct)).ToHashSet();
         var tracks = await db.Tracks.Where(t => trackIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, ct);
         var appearances = (await db.EditionTracks.Where(et => trackIds.Contains(et.TrackId))
@@ -78,6 +84,9 @@ public sealed class WishlistService(MelodexDbContext db, LibraryView library, Re
         };
         if (!known)
             return add.Kind is RequestKind.Track or RequestKind.Album ? "There's no such song or album." : "Only songs and albums go on a wishlist.";
+        // A song found by search is shown with its album and cover, and its links work (#436).
+        if (add.Kind == RequestKind.Track)
+            await catalogue.TryPlaceOnAlbumAsync(add.TargetId, ct);
         if (await db.WishlistEntries.FirstOrDefaultAsync(w => w.UserId == userId && w.TargetId == add.TargetId, ct) is { } already)
             already.EditionId = add.EditionId ?? already.EditionId;
         else

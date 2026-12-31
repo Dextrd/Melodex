@@ -4,6 +4,14 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+### Fixed
+
+- A song found by Search is placed on its album whenever it's saved, not only when it's fetched or listened to now
+  (#436): put on the wishlist or a playlist, opened, or a radio started from it, it shows its album and cover, and its
+  links and Listen now work. The album Search found it on is remembered and its releases loaded first, which helps
+  where a catalogue can't say which albums a recording is on. Songs saved before are placed the first time the
+  wishlist shows them.
+
 ## [2.1.1] - 2026-12-30
 
 ### Added

@@ -842,8 +842,12 @@ public static class LibraryEndpoints
                          + "answers at once with what's known, and fetching is true while its editions are fetched: ask again for them.")
             .Produces<AlbumDetail>().Produces(StatusCodes.Status404NotFound);
 
-        catalogue.MapGet("/tracks/{id:guid}", async (Guid id, LibraryView view, CancellationToken ct) =>
-                await view.GetTrackAsync(id, ct) is { } track ? Results.Ok(track) : Results.NotFound())
+        catalogue.MapGet("/tracks/{id:guid}", async (Guid id, LibraryView view, CatalogueService songs, CancellationToken ct) =>
+            {
+                // A song found by search shows the album it's on (#436).
+                await songs.TryPlaceOnAlbumAsync(id, ct);
+                return await view.GetTrackAsync(id, ct) is { } track ? Results.Ok(track) : Results.NotFound();
+            })
             .WithName("GetTrack").WithSummary("A song: the albums it's on, and its files in the library with the tags they have.")
             .Produces<TrackDetail>().Produces(StatusCodes.Status404NotFound);
 
