@@ -89,6 +89,10 @@
                 {
                     <button type="button" role="menuitem" @onclick="() => Do(() => OnIgnore.InvokeAsync())"><Icon Name="ignore" />Ignore: don't count it as missing</button>
                 }
+                @if (UpgradeTrackId is { } moving && Auth.May(UserPermissions.Review))
+                {
+                    <button type="button" role="menuitem" @onclick="() => { _open = false; _moving = moving; }"><Icon Name="album" />Move to another release…</button>
+                }
                 @if (UpgradeScope is { } scope)
                 {
                     <button type="button" role="menuitem" disabled="@_busy" @onclick="() => UpgradeAsync(scope)">
@@ -128,6 +132,11 @@
         </div>
     }
 </span>
+
+@if (_moving is { } song)
+{
+    <MoveReleaseDialog TrackId="song" Name="@Name" OnClose="() => _moving = null" OnMoved="OnMoved" />
+}
 
 @if (_adding && Keeping is not null)
 {
@@ -200,6 +209,9 @@
     /// <summary>A song's catalogue ID while a file of it is in the library, so a better copy can be looked for.</summary>
     [Parameter] public Guid? UpgradeTrackId { get; set; }
 
+    /// <summary>Told when the song, one you have, is moved to another release, so the page can show where it is now.</summary>
+    [Parameter] public EventCallback OnMoved { get; set; }
+
     /// <summary>An album or artist in the library to look for better copies of.</summary>
     [Parameter] public FormatScope? Upgrade { get; set; }
 
@@ -246,6 +258,9 @@
     [Parameter] public string? Class { get; set; }
 
     private bool _open, _adding, _busy;
+
+    // The song being moved to another release (#449).
+    private Guid? _moving;
 
     private IReadOnlyList<PlayerEntry>? Playing => Entries ?? (Entry is null ? null : [Entry]);
 

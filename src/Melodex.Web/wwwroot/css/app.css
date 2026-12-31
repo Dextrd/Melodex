@@ -2443,3 +2443,14 @@ a.toast-body:hover .toast-title { text-decoration: underline; }
     body:has(.player) .toasts { bottom: calc(5rem + env(safe-area-inset-bottom, 0px)); }
     .player-bar { padding-left: max(.75rem, env(safe-area-inset-left, 0px)); padding-right: max(.75rem, env(safe-area-inset-right, 0px)); }
 }
+
+/* Moving a song to another release (#449): albums with their covers, each one's releases to choose from beneath it. */
+.move-release .move-releases { display: flex; flex-direction: column; gap: .15rem; max-height: min(26rem, 60vh); overflow-y: auto; margin: .5rem 0; }
+.move-album { display: flex; align-items: center; gap: .6rem; margin-top: .6rem; }
+.move-album:first-child { margin-top: 0; }
+.move-album .cover { width: 2.5rem; height: 2.5rem; border-radius: 4px; object-fit: cover; flex: none; }
+.move-album-text { min-width: 0; }
+.move-album-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.move-release-choice { display: flex; align-items: center; gap: .5rem; padding: .3rem .4rem .3rem 3.1rem; border-radius: 6px; cursor: pointer; }
+.move-release-choice:hover { background: var(--bg); }
+.move-release-choice.now { cursor: default; color: var(--muted); }

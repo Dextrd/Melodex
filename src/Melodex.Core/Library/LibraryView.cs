@@ -589,7 +589,11 @@ public sealed partial class LibraryView(MelodexDbContext db, SettingsService set
             .Select(et => new TrackAppearance(et.Edition.AlbumId, et.Edition.Album.Title, et.Edition.Album.Type, et.EditionId, et.Edition.Title,
                 et.Edition.ReleaseDate, et.Edition.Country, et.Disc, et.Number, et.Title, filed.Contains(et.EditionId),
                 albums.GetValueOrDefault(et.Edition.AlbumId)?.Status ?? AlbumStatus.Missing, albums.GetValueOrDefault(et.Edition.AlbumId)?.PartlyCovered == true,
-                albums.GetValueOrDefault(et.Edition.AlbumId)?.CoverUrl ?? CoverUrl(et.Edition.AlbumId, null)))
+                albums.GetValueOrDefault(et.Edition.AlbumId)?.CoverUrl ?? CoverUrl(et.Edition.AlbumId, null))
+            {
+                AlbumArtist = et.Edition.Album.ArtistCredit,
+                Own = et.Edition.Album.ArtistId == track.ArtistId,
+            })
             .ToList();
         // A cover chosen for the song itself; else its file's own art when the settings prefer it, as the song list shows;
         // else its edition's, or its file's when it's on no album or no artwork plugin had a cover for it (#328).

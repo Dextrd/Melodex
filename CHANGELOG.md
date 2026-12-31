@@ -4,6 +4,12 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+### Added
+
+- **Move to another release…** on a song you have, in its menu and on its page's file menu (#449): it lists the
+  releases the song is on, its artist's own albums first, and files it under the one you choose. Its plays, stars and
+  playlists stay with it, and it offers to format the file so its tags and folder match.
+
 ### Fixed
 
 - A song found by Search is placed on its album whenever it's saved, not only when it's fetched or listened to now
@@ -11,6 +17,8 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
   links and Listen now work. The album Search found it on is remembered and its releases loaded first, which helps
   where a catalogue can't say which albums a recording is on. Songs saved before are placed the first time the
   wishlist shows them.
+- A song is placed on its artist's own album before a compilation you happen to own other songs of (#449), so getting
+  a song that's also on a compilation you have part of no longer files it there.
 
 ## [2.1.1] - 2026-12-30
 

@@ -1,0 +1,153 @@
+@inject MelodexClient Api
+@inject AuthState Auth
+
+@*
+    Moves a song you have to another release it's on (#449), such as from a compilation to its artist's own album: its
+    file is filed under that release instead, and keeps its plays, stars and playlists, which are the song's. The
+    releases are listed by album, the artist's own first, each album's releases beneath it. Nothing in the file changes
+    until it's formatted, which it offers once it's moved, as formatting is only ever started by you.
+*@
+@if (_formatting && _detail is { } formatted)
+{
+    <FormatDialog Scope="new FormatScope(FormatScopeKind.Track, formatted.Id)" Name="@formatted.Title" OnClose="OnClose" />
+}
+else
+{
+    <Dialog Title="@($"Move {Name} to another release")" OnClose="OnClose" Class="move-release">
+        @if (_detail is null)
+        {
+            <div class="loading"><span class="spinner"></span> Finding the releases it's on…</div>
+        }
+        else if (_file is null)
+        {
+            <p class="muted">There's no file of this song filed under one of its releases to move.</p>
+        }
+        else if (_moved is { } moved)
+        {
+            <p>Moved to <strong>@moved.AlbumTitle</strong>@(moved.AlbumArtist is { } by ? $" by {by}" : ""). Its plays, stars and playlists come with it.</p>
+            <p class="muted small">
+                The file's tags and folder stay as they are until it's formatted@(Auth.May(UserPermissions.Format) ? ", which you can do now" : "").
+            </p>
+            <div class="toolbar dialog-buttons">
+                <span class="spacer"></span>
+                <button @onclick="OnClose">Done</button>
+                @if (Auth.May(UserPermissions.Format))
+                {
+                    <button class="primary" @onclick="() => _formatting = true">Format it now…</button>
+                }
+            </div>
+        }
+        else
+        {
+            <p class="muted small">Its artist's own albums first. Choose the release it's filed under.</p>
+            <div class="move-releases">
+                @foreach (var album in Albums)
+                {
+                    var first = album.First();
+                    <div class="move-album">
+                        <img class="cover" src="@first.CoverUrl" alt="" loading="lazy" />
+                        <div class="move-album-text">
+                            <div class="move-album-name">@first.AlbumTitle</div>
+                            <div class="muted small">@Describe(first)</div>
+                        </div>
+                    </div>
+                    @foreach (var release in album)
+                    {
+                        var now = release.EditionId == _file.EditionId;
+                        <label class="move-release-choice @(now ? "now" : "")">
+                            <input type="radio" name="move-release" checked="@(_chosen == release.EditionId)" disabled="@now" @onchange="() => _chosen = release.EditionId" />
+                            <span>
+                                @Release(release)
+                                @if (now) { <span class="muted small"> · filed here now</span> }
+                            </span>
+                        </label>
+                    }
+                }
+            </div>
+            @if (_error is not null) { <p class="error small">@_error</p> }
+            <div class="toolbar dialog-buttons">
+                <span class="spacer"></span>
+                <button disabled="@_busy" @onclick="OnClose">Cancel</button>
+                <button class="primary" disabled="@(_busy || _chosen is null)" @onclick="MoveAsync">@if (_busy) { <span class="spinner"></span> }Move it</button>
+            </div>
+        }
+    </Dialog>
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid TrackId { get; set; }
+
+    [Parameter] public string Name { get; set; } = "";
+
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    /// <summary>Told once it's moved, so what shows it can show it where it is now.</summary>
+    [Parameter] public EventCallback OnMoved { get; set; }
+
+    private TrackDetail? _detail;
+    private TrackFile? _file;
+    private Guid? _chosen;
+    private TrackAppearance? _moved;
+    private bool _busy, _formatting;
+    private string? _error;
+
+    // By album, the artist's own first, then albums before EPs and singles, earliest first; each album's releases earliest first.
+    private IEnumerable<IGrouping<Guid, TrackAppearance>> Albums => (_detail?.Appearances ?? [])
+        .OrderByDescending(a => a.Own)
+        .ThenBy(a => a.AlbumType switch { AlbumType.Album => 0, AlbumType.Ep => 1, AlbumType.Single => 2, _ => 3 })
+        .ThenBy(a => a.ReleaseDate ?? "9999")
+        .GroupBy(a => a.AlbumId)
+        .Select(g => (IGrouping<Guid, TrackAppearance>)new Grouping(g.Key, g.OrderBy(a => a.ReleaseDate ?? "9999").ToList()));
+
+    private sealed class Grouping(Guid key, List<TrackAppearance> items) : IGrouping<Guid, TrackAppearance>
+    {
+        public Guid Key => key;
+        public IEnumerator<TrackAppearance> GetEnumerator() => items.GetEnumerator();
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    private static string Describe(TrackAppearance album) => string.Join(" · ", new[]
+    {
+        album.AlbumArtist,
+        album.AlbumType switch { AlbumType.Album => "Album", AlbumType.Ep => "EP", AlbumType.Single => "Single", _ => album.AlbumType.ToString() },
+        album.ReleaseDate is { Length: >= 4 } date ? date[..4] : null,
+    }.Where(p => !string.IsNullOrEmpty(p)));
+
+    private static string Release(TrackAppearance release) => string.Join(" · ", new[]
+    {
+        release.EditionTitle != release.AlbumTitle ? release.EditionTitle : null,
+        release.ReleaseDate,
+        release.Country,
+        $"track {release.Number}",
+    }.Where(p => !string.IsNullOrEmpty(p)));
+
+    protected override async Task OnInitializedAsync()
+    {
+        _detail = await Api.GetTrackAsync(TrackId);
+        // The song's own file filed under one of its releases: not one of another recording sharing its ISRC.
+        var editions = _detail?.Appearances.Select(a => a.EditionId).ToHashSet() ?? [];
+        _file = _detail?.Files.FirstOrDefault(f => f.EditionId is { } edition && editions.Contains(edition));
+    }
+
+    private async Task MoveAsync()
+    {
+        if (_file is null || _chosen is not { } edition)
+            return;
+        _busy = true;
+        _error = null;
+        try
+        {
+            await Api.MatchFileAsync(_file.Id, new MatchFile(TrackId, edition));
+            _moved = _detail!.Appearances.First(a => a.EditionId == edition);
+            await OnMoved.InvokeAsync();
+        }
+        catch (Exception e) when (e is MelodexApiException or HttpRequestException)
+        {
+            _error = $"It couldn't be moved: {e.Message}";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

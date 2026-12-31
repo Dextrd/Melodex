@@ -149,6 +149,34 @@ public sealed class TrackPlacementTests : IDisposable
     }
 
     [Fact]
+    public async Task A_saved_song_moves_to_another_release_it_is_on_and_stays_the_same_song()
+    {
+        var (song, album) = await SeedAsync(YouAndMeSong);
+        var soundtrack = await SeedSoundtrackAsync(song);
+        Guid fileId, own;
+        using (var seed = _factory.Services.CreateScope())
+        {
+            var db = seed.ServiceProvider.GetRequiredService<MelodexDbContext>();
+            own = (await seed.ServiceProvider.GetRequiredService<RequestPlanner>().PlaceTrackAsync(song, default))!.Value;
+            var file = new LibraryFile { Path = "Various Artists/Film Songs/01 You and Me Song.flac", TrackId = song, EditionId = soundtrack };
+            db.LibraryFiles.Add(file);
+            await db.SaveChangesAsync();
+            fileId = file.Id;
+        }
+
+        var client = _factory.CreateSignedInClient();
+        var before = (await new MelodexClient(client).GetTrackAsync(song))!;
+        Assert.Contains(before.Appearances, a => a.AlbumId == album && a.Own && a.AlbumArtist == "The Wannadies");
+        Assert.Contains(before.Appearances, a => a.EditionId == soundtrack && !a.Own);
+
+        await new MelodexClient(client).MatchFileAsync(fileId, new MatchFile(song, own));
+
+        using var scope = _factory.Services.CreateScope();
+        var moved = await scope.ServiceProvider.GetRequiredService<MelodexDbContext>().LibraryFiles.FindAsync(fileId);
+        Assert.Equal((song, own), (moved!.TrackId!.Value, moved.EditionId!.Value));
+    }
+
+    [Fact]
     public async Task A_song_only_on_a_compilation_stays_on_it()
     {
         var (song, _) = await SeedAsync(Lonely);

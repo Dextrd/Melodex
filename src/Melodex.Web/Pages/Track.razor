@@ -240,6 +240,10 @@ else
                     {
                         <button type="button" role="menuitem" @onclick="() => _quality!.OpenAsync()"><Icon Name="quality" />Quality…</button>
                     }
+                    @if (Auth.May(UserPermissions.Review) && track.Appearances.Count > 1)
+                    {
+                        <button type="button" role="menuitem" @onclick="() => _movingRelease = true"><Icon Name="album" />Move to another release…</button>
+                    }
                     @if (single && Replacing(track) is null && Auth.May(UserPermissions.Request))
                     {
                         <button type="button" role="menuitem" @onclick="() => _replacing = track.Files[0]"><Icon Name="retry" />Replace…</button>
@@ -358,6 +362,11 @@ else
     <RemoveDialog Kind="LibraryItemKind.File" Id="remove.Id" Name="@_track.Title" OnClose="RemovedAsync" />
 }
 
+@if (_movingRelease && _track is not null)
+{
+    <MoveReleaseDialog TrackId="_track.Id" Name="@_track.Title" OnClose="() => _movingRelease = false" OnMoved="LoadAsync" />
+}
+
 @if (_formatting && _track is not null)
 {
     <FormatDialog Scope="new FormatScope(FormatScopeKind.Track, _track.Id)" Name="@_track.Title" OnClose="() => _formatting = false" />
@@ -375,7 +384,7 @@ else
     private TrackGlimpse? _glimpse;
     private bool _notFound;
     private IReadOnlyList<HeldFileInfo> _held = [];
-    private bool _formatting, _levelling;
+    private bool _formatting, _levelling, _movingRelease;
     private QualityButton? _quality;
     private TrackFile? _replacing, _removing;
     private bool _busy;

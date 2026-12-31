@@ -747,7 +747,14 @@ public sealed record TrackAppearance(
     bool InLibrary,
     AlbumStatus AlbumStatus,
     bool PartlyCovered = false,
-    string? CoverUrl = null);
+    string? CoverUrl = null)
+{
+    /// <summary>Whose album it is: its artist credit.</summary>
+    public string? AlbumArtist { get; init; }
+
+    /// <summary>The album is the song's own artist's, not a compilation's or another artist's (#449).</summary>
+    public bool Own { get; init; }
+}
 
 /// <summary>A file of the song in the library, and the tags it has.</summary>
 /// <param name="Path">Relative to the music folder.</param>
