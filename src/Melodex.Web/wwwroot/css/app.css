@@ -1054,6 +1054,16 @@ button.icon.play .spinner { margin: 0; vertical-align: middle; }
 @keyframes np-in { from { opacity: 0; transform: translateY(2rem); } }
 .now-playing.closing { animation: np-out .2s ease-in forwards; pointer-events: none; }
 @keyframes np-out { to { opacity: 0; transform: translateY(2rem); } }
+/* Swiped open or shut (#439, playerswipe.js), it's where the finger has it, without its own opening; closing it
+   otherwise still plays its way out. While it's open the page behind it stays still, not scrolled by a swipe on it. */
+.now-playing.swiped { animation: none; }
+.now-playing.swiped.closing { animation: np-out .2s ease-in forwards; }
+/* While it moves with a finger, the panel's frosted glass, redrawn every frame, gives way to its plain tint. */
+.now-playing.moving .np-panel { backdrop-filter: none; }
+html:has(.now-playing), html:has(.now-playing) body { overflow: hidden; overscroll-behavior: none; }
+/* A finger on the mini-player or the full-screen player is for swiping it, never for scrolling the page or pulling it to
+   refresh; the queue and lyrics, which scroll in boxes of their own, still scroll. */
+.player-bar, .now-playing { touch-action: none; overscroll-behavior: contain; }
 .np-backdrop {
     position: absolute; inset: -15%; background-size: cover; background-position: center;
     filter: blur(70px) saturate(1.5); opacity: .6; transition: background-image .6s;

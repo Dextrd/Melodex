@@ -6,6 +6,11 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ### Added
 
+- On a phone, swipe up on the mini-player to open the full-screen player, and swipe the full-screen player down to close
+  it (#439). It follows your finger, fading in as it rises and out as it lowers, and carries on at your finger's speed
+  once you've swiped far enough or flicked it; otherwise it eases back. Tapping the mini-player raises it the same way.
+  The progress bar, volume, queue and lyrics still work as they did, and while the full-screen player is open the page
+  behind it stays still.
 - Right-clicking anywhere opens Melodex's own menu, not the browser's (#448). A song's, album's or artist's name offers
   to play it, queue it, start a radio or go there, and a row's own name its row's menu; any other link, such as the
   navigation bar's, offers to open it, open it in a new tab or copy it. The player, bar or full-screen, opens the playing
