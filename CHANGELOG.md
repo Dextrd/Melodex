@@ -8,6 +8,8 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 - A song's **Cover…** is in its page's header menu, as an album's is, not its File section (#459): the cover is the
   song's, not one file's.
+- **Partly covered** looks different from **Partly owned** (#465): it's covered's blue with a soft yellow outline, from
+  partly owned, the two it falls between.
 
 ### Fixed
 

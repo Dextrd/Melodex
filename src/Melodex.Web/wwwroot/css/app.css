@@ -350,6 +350,11 @@ label { display: inline-flex; align-items: center; gap: .4rem; }
 .badge.complete, .badge.owned { color: var(--owned); background: var(--owned-bg); }
 .badge.partial { color: var(--partial); background: var(--partial-bg); }
 .badge.covered, .badge.ownedElsewhere { color: var(--covered); background: var(--covered-bg); }
+/* Partly covered falls between partly owned and covered (#465): covered's colours, in a soft outline of partly owned's. */
+.badge.partly-covered {
+    color: var(--covered); background: var(--covered-bg);
+    border: 1.5px solid color-mix(in srgb, var(--partial-fill) 55%, var(--partial-bg)); padding: calc(.2rem - 1.5px) calc(.7rem - 1.5px);
+}
 .badge.missing { color: var(--missing); background: var(--missing-bg); }
 .badge.neutral, .badge.ignored, .badge.elsewhere { color: var(--muted); background: var(--bg); border: 1px solid var(--border); }
 
