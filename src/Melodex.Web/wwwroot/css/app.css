@@ -925,9 +925,10 @@ button.song-mark { cursor: pointer; }
 .song-mark .mark-keep { display: none; }
 .player .song-mark.star:not(.on) { visibility: hidden; }
 @media (hover: hover) {
-    .player:hover .song-mark.keep .mark-listen { display: none; }
-    .player:hover .song-mark.keep .mark-keep { display: block; }
-    .player:hover .song-mark.star:not(.on) { visibility: visible; }
+    /* Its own hover or any of its parts': after a menu opened over it closes, a browser may say only the part (#448). */
+    .player:is(:hover, :has(:hover)) .song-mark.keep .mark-listen { display: none; }
+    .player:is(:hover, :has(:hover)) .song-mark.keep .mark-keep { display: block; }
+    .player:is(:hover, :has(:hover)) .song-mark.star:not(.on) { visibility: visible; }
 }
 /* On a touch screen a tap on the mini player opens the big player, where Keep and the star are: here they only mark it. */
 @media (hover: none) { .player .song-mark { pointer-events: none; } }
@@ -1507,6 +1508,24 @@ svg.flip { transform: scaleY(-1); }
 .menu.up { top: auto; bottom: calc(100% + .3rem); }
 .tile-wrap > .tile-menu > .menu.up { top: auto; bottom: .4rem; }
 .menu hr { border: none; border-top: 1px solid var(--border); margin: .25rem 0; }
+/* A menu opening (#446): with a mouse it fades in; on a touch screen it grows from where it was opened, the finger or its
+   button (songmenu.js sets where), and shrinks back there as it closes. Those who'd rather nothing moved see it at once. */
+.menu.menu-in { animation: menu-fade-in .12s ease-out; }
+.menu.menu-out { animation: menu-fade-out .1s ease-in forwards; pointer-events: none; }
+@media (pointer: coarse) {
+    .menu.menu-in { animation: menu-grow .18s cubic-bezier(.2, .9, .3, 1.15); }
+    .menu.menu-out { animation: menu-shrink .14s ease-in forwards; }
+}
+@keyframes menu-fade-in { from { opacity: 0; } }
+@keyframes menu-fade-out { to { opacity: 0; } }
+@keyframes menu-grow { from { opacity: 0; transform: scale(.55); } }
+@keyframes menu-shrink { to { opacity: 0; transform: scale(.55); } }
+@media (prefers-reduced-motion: reduce) { .menu.menu-in, .menu.menu-out { animation: none; } }
+/* A menu's words aren't for selecting: a finger held on one as it opens would select them instead of choosing (#446). */
+.menu, .menu-backdrop { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* What a sliding finger is on, in a menu opened by pressing and holding. */
+.menu :is(button, a).slide-on { background: var(--bg); }
+.menu button.menu-danger.slide-on { color: var(--missing); background: var(--missing-bg); }
 
 /* The account button at the top right, and its menu. */
 .account-menu { position: relative; display: inline-flex; margin-left: .5rem; }
@@ -2193,7 +2212,14 @@ input[type=search]:disabled { opacity: .6; }
 /* A row's menu with no button of its own in sight (RowMenu Hidden, #336): opened by right-clicking or pressing the row,
    or from the keyboard, when its button shows. The page's menu (PageMenu) is one too. */
 .row-menu-hidden { position: static; }
-.row-menu-hidden > .icon-button:not(:focus-visible):not(.on) { position: absolute; width: 1px; height: 1px; min-width: 0; padding: 0; overflow: hidden; clip-path: inset(50%); border: none; }
+/* The menus for anywhere on the page, a link and text (#448) aren't in any row: their buttons, when the keyboard shows
+   them, float in the corner rather than pushing the page down. */
+.page-menu, .link-menu, .text-menu { position: fixed; top: .5rem; left: .5rem; z-index: 70; }
+:is(.page-menu, .link-menu, .text-menu) > .menu.right { left: 0; right: auto; }
+/* The song playing's menu is out of the player bar's grid, so its columns stay where they are. */
+.player-bar > .player-menu { position: absolute; top: .25rem; left: .25rem; }
+/* Its button stays out of sight while its menu is open too, unless the keyboard is on it (#448). */
+.row-menu-hidden > .icon-button:not(:focus-visible) { position: absolute; width: 1px; height: 1px; min-width: 0; padding: 0; overflow: hidden; clip-path: inset(50%); border: none; }
 .page-menu { position: fixed; top: 0; left: 0; }
 .song-menu .menu .menu-note { padding: .45rem .7rem; max-width: 16rem; white-space: normal; }
 /* A song's row opens its menu when held on a touch screen, rather than the system's own. */

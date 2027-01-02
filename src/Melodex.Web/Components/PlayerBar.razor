@@ -1,6 +1,7 @@
 @inject AuthState Auth
 @implements IDisposable
 @inject Player Player
+@inject NavigationManager Nav
 
 @*
     The player along the bottom of every page, once something has been played: what's playing on the left, the controls
@@ -22,10 +23,19 @@
         {
             @* The lyrics in a pop-up, as the queue's (#305); its button opens them in the full-screen player. *@
             <div class="player-queue player-lyrics card">
-                <div class="section-head" style="margin: 0 0 .25rem;">
+                @* Right-clicking the header opens the lyrics' own menu (#448). *@
+                <div class="section-head menu-host" style="margin: 0 0 .25rem;">
                     <h3>Lyrics</h3>
                     <span class="spacer"></span>
                     <IconButton Icon="open" Class="small" Title="Open the lyrics in the full-screen player" OnClick="ExpandLyrics" />
+                    <RowMenu What="lyrics" Hidden="true">
+                        <MenuItem Icon="open" OnClick="ExpandLyrics">Open them in the full-screen player</MenuItem>
+                        @if (now is not null)
+                        {
+                            <MenuLink Icon="song" Href="@($"tracks/{now.TrackId}")">Go to the song</MenuLink>
+                        }
+                        <MenuItem Icon="cancel" OnClick="() => _showLyrics = false">Close</MenuItem>
+                    </RowMenu>
                 </div>
                 <LyricsView Class="lyrics-pop" />
             </div>
@@ -40,6 +50,36 @@
             else
             {
                 <div class="player-progress" aria-hidden="true"><span style="width: @(Player.Duration > 0 ? (Player.Position / Player.Duration * 100).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) : "0")%"></span></div>
+            }
+            @* The song playing's menu, opened by right-clicking the player, bar or full-screen (#448); its button shows only
+               to the keyboard. *@
+            @if (now is not null)
+            {
+                <RowMenu What="song playing" Hidden="true" Class="player-menu">
+                    <MenuItem Icon="open" OnClick="() => Player.Expand()">Open the full-screen player</MenuItem>
+                    @if (Auth.May(UserPermissions.Listen))
+                    {
+                        <MenuItem Icon="playlist" OnClick="() => _adding = now">Add to a playlist…</MenuItem>
+                        <MenuItem Icon="radio" OnClick="() => Player.StartRadioAsync(now.TrackId)">Start radio</MenuItem>
+                    }
+                    <hr />
+                    @if (now.TrackHref is { } song)
+                    {
+                        <MenuLink Icon="song" Href="@song">Go to song</MenuLink>
+                    }
+                    @if (now.AlbumHref is { } album)
+                    {
+                        <MenuLink Icon="album" Href="@album">Go to album</MenuLink>
+                    }
+                    @if (now.ArtistId is { } artist)
+                    {
+                        <MenuLink Icon="artist" Href="@($"artists/{artist}")">Go to artist</MenuLink>
+                    }
+                    @if (now.TrackHref is { } link)
+                    {
+                        <MenuCopy Text="@Nav.ToAbsoluteUri(link).ToString()">Copy link to the song</MenuCopy>
+                    }
+                </RowMenu>
             }
             <div class="player-track">
                 <button class="player-art" title="Open the full-screen player" @onclick="() => Player.Expand()">

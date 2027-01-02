@@ -9,12 +9,17 @@
     to go back to. It opens at the song playing, its header staying put as the songs scroll under it. In the player bar's pop-up and the full-screen player, either of which
     can open it as a page of its own.
 *@
-<div class="section-head" style="margin: 0 0 .25rem;">
+@* Right-clicking the header opens the queue's own menu (#448). *@
+<div class="section-head menu-host" style="margin: 0 0 .25rem;">
     <h3>Queue</h3>
     <span class="muted small">@Player.Left to go</span>
     <span class="spacer"></span>
     <button class="link small" @onclick="Player.ClearAsync">Clear</button>
     <IconButton Icon="open" Class="small" Title="Open the queue as a page" OnClick="OpenPage" />
+    <RowMenu What="queue" Hidden="true">
+        <MenuItem Icon="open" OnClick="OpenPage">Open the queue as a page</MenuItem>
+        <MenuItem Icon="discard" Danger="true" Disabled="Player.Queue.Count == 0" OnClick="Player.ClearAsync">Clear the queue</MenuItem>
+    </RowMenu>
 </div>
 @* The songs scroll under the header, which stays put, and fade where there are more out of sight (#431). *@
 <div class="queue-scroll" @ref="_scroll">
