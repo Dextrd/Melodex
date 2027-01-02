@@ -4,6 +4,11 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+### Changed
+
+- A song's **Cover…** is in its page's header menu, as an album's is, not its File section (#459): the cover is the
+  song's, not one file's.
+
 ## [2.1.2] - 2026-12-31
 
 ### Added
