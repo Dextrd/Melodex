@@ -9,6 +9,11 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 - A song's **Cover…** is in its page's header menu, as an album's is, not its File section (#459): the cover is the
   song's, not one file's.
 
+### Fixed
+
+- On a phone or tablet, a tapped button or tile no longer keeps its pointed-at look, and one tap opens a tile, row or
+  button (#457): pointed-at looks are only for a mouse or trackpad.
+
 ## [2.1.2] - 2026-12-31
 
 ### Added

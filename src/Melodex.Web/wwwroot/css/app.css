@@ -124,7 +124,10 @@ html, body {
 }
 
 a { color: var(--accent); text-decoration: none; }
-a:hover { text-decoration: underline; }
+/* Pointed-at looks are only for a mouse or trackpad (#457): on a touch screen a tap would leave them showing, and Safari
+   takes a first tap that would change something on hover as only a hover, so a tile or row needed two taps. What they'd
+   reveal is shown on a touch screen all the time, or is in the item's menu. */
+@media (hover: hover) { a:hover { text-decoration: underline; } }
 
 h1 { font-size: 1.6rem; margin: 0 0 .25rem; }
 /* A page's own title under a section's heading, such as a playlist's under Library: as big, a level down. */
@@ -142,7 +145,7 @@ h2 { font-size: 1.15rem; margin: 1.75rem 0 .5rem; }
 /* A dialog opened from the top bar (the Scan menu's) is drawn in it, so the bar comes above the player while it's open. */
 .topbar:has(.dialog-backdrop) { z-index: 100; }
 .brand { display: inline-flex; align-items: center; gap: .5rem; font-weight: 700; font-size: 1.1rem; color: var(--text); }
-.brand:hover { text-decoration: none; }
+@media (hover: hover) { .brand:hover { text-decoration: none; } }
 .logo { width: 1.6rem; height: 1.6rem; flex: none; }
 .nav { display: flex; gap: .25rem; flex-wrap: nowrap; }
 .nav a { display: inline-flex; align-items: center; padding: .3rem .6rem; border-radius: 6px; color: var(--muted); white-space: nowrap; }
@@ -152,7 +155,7 @@ h2 { font-size: 1.15rem; margin: 1.75rem 0 .5rem; }
 .topbar.compact .nav a { padding: .4rem .55rem; }
 .topbar.compact .nav-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .nav a.active { background: var(--bg); color: var(--text); font-weight: 600; }
-.nav a:hover { text-decoration: none; color: var(--text); }
+@media (hover: hover) { .nav a:hover { text-decoration: none; color: var(--text); } }
 /* Between a phone and a wide screen, everything closer together, and the file count left to the Library page, so the bar stays one line. */
 @media (max-width: 1100px) {
     .topbar { gap: .75rem; }
@@ -225,7 +228,7 @@ main { max-width: 1100px; margin: 0 auto; padding: 1.25rem 1rem 3rem; }
     ::-webkit-scrollbar { width: 12px; height: 12px; background: transparent; }
     ::-webkit-scrollbar-corner { background: transparent; }
     ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--muted) 45%, transparent); border: 3px solid transparent; border-radius: 6px; background-clip: padding-box; }
-    ::-webkit-scrollbar-thumb:hover { background-color: var(--muted); }
+    @media (hover: hover) { ::-webkit-scrollbar-thumb:hover { background-color: var(--muted); } }
     ::-webkit-scrollbar-thumb:active { background-color: var(--accent); }
 }
 @supports not selector(::-webkit-scrollbar) {
@@ -258,7 +261,7 @@ input[type=checkbox]:checked::before { transform: rotate(45deg) scale(1); }
 /* Some of them, rather than all or none: filled, with a dash. */
 input[type=checkbox].mixed { background: var(--check, var(--accent)); border-color: var(--check, var(--accent)); }
 input[type=checkbox].mixed::before { width: .5rem; height: 0; margin-top: 0; border-width: 0 0 2px 0; transform: none; }
-input[type=checkbox]:hover:not(:disabled) { border-color: var(--check, var(--accent)); }
+@media (hover: hover) { input[type=checkbox]:hover:not(:disabled) { border-color: var(--check, var(--accent)); } }
 input[type=checkbox]:focus-visible { outline: 2px solid var(--check, var(--accent)); outline-offset: 2px; }
 input[type=checkbox]:disabled { opacity: .45; cursor: default; }
 /* Radio buttons are drawn as the tick circles are, their dot in the same colour as a tick (#444), not the browser's own. */
@@ -274,7 +277,7 @@ input[type=radio]::before {
 }
 input[type=radio]:checked { background: var(--accent); border-color: var(--accent); }
 input[type=radio]:checked::before { transform: scale(1); }
-input[type=radio]:hover:not(:disabled) { border-color: var(--accent); }
+@media (hover: hover) { input[type=radio]:hover:not(:disabled) { border-color: var(--accent); } }
 input[type=radio]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 input[type=radio]:disabled { opacity: .45; cursor: default; }
 @media (prefers-reduced-motion: reduce) { input[type=checkbox], input[type=checkbox]::before, input[type=radio], input[type=radio]::before { transition: none; } }
@@ -291,7 +294,7 @@ input[type=file]::file-selector-button {
     font: inherit; padding: .4rem .8rem; margin-right: .6rem; border-radius: 6px; cursor: pointer;
     border: 1px solid var(--border); background: var(--surface); color: var(--text);
 }
-input[type=file]::file-selector-button:hover { border-color: var(--accent); }
+@media (hover: hover) { input[type=file]::file-selector-button:hover { border-color: var(--accent); } }
 input[type=file]:focus-visible { outline: none; }
 input[type=file]:focus-visible::file-selector-button { outline: 2px solid var(--accent); outline-offset: 2px; }
 input[type=search], input[type=text], input[type=number], select, textarea {
@@ -304,7 +307,8 @@ input[type=search], input[type=text], input[type=number], select, textarea {
     display: inline-flex; align-items: center; gap: .5rem; max-width: 100%; min-width: 0; font: inherit; text-align: left;
     padding: .4rem .5rem .4rem .6rem; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); cursor: pointer;
 }
-.dropdown-button:hover:not(:disabled), .dropdown-button.on { border-color: var(--accent); }
+.dropdown-button.on { border-color: var(--accent); }
+@media (hover: hover) { .dropdown-button:hover:not(:disabled) { border-color: var(--accent); } }
 .dropdown > .dropdown-button { flex: 1; }
 .dropdown-current { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dropdown-button svg { flex: none; width: 1rem; height: 1rem; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .15s; }
@@ -484,7 +488,7 @@ p.error { max-width: none; white-space: normal; }
     display: flex; flex-direction: column; gap: .4rem; padding: .75rem; color: var(--text);
     background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); min-width: 0;
 }
-.tile:hover { text-decoration: none; border-color: var(--accent); }
+@media (hover: hover) { .tile:hover { text-decoration: none; border-color: var(--accent); } }
 .tile .tile-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tile .meter { min-width: 0; }
 @media (max-width: 640px) { .tiles { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: .75rem; } }
@@ -638,7 +642,7 @@ h2.section { margin: 1.5rem 0 .5rem; }
 }
 @keyframes badge-shimmer { from { background-position: 150% 0; } to { background-position: -50% 0; } }
 @media (prefers-reduced-motion: reduce) { .badge.active:not(.waiting) { animation: none; } }
-a.badge:hover { text-decoration: none; filter: brightness(1.1); }
+@media (hover: hover) { a.badge:hover { text-decoration: none; filter: brightness(1.1); } }
 td.actions { white-space: nowrap; }
 td.actions > * + * { margin-left: .6rem; }
 
@@ -653,7 +657,7 @@ td.actions > * + * { margin-left: .6rem; }
 .suggestion-row .cover { width: 3rem; }
 /* A song's title links to its page, but reads like the titles beside it. */
 .suggestion-title a { color: inherit; }
-.suggestion-title a:hover { text-decoration: underline; }
+@media (hover: hover) { .suggestion-title a:hover { text-decoration: underline; } }
 .suggestion-text { min-width: 0; }
 .suggestion-text .suggestion { display: flex; gap: .5rem; align-items: baseline; min-width: 0; flex-wrap: nowrap; }
 /* A long title wraps to two lines, then ends with an ellipsis, rather than running under the buttons. */
@@ -672,7 +676,7 @@ td.actions > * + * { margin-left: .6rem; }
 .confidence.medium { color: var(--partial); background: var(--partial-bg); }
 .confidence.low { color: var(--missing); background: var(--missing-bg); }
 a.button { display: inline-block; color: var(--text); }
-a.button:hover { text-decoration: none; border-color: var(--accent); }
+@media (hover: hover) { a.button:hover { text-decoration: none; border-color: var(--accent); } }
 @media (max-width: 640px) {
     .review-item { grid-template-columns: 1fr; gap: .6rem; }
     .review-actions { justify-content: flex-start; }
@@ -712,7 +716,7 @@ button.request-toggle, div.request-toggle { cursor: pointer; }
 .request-title a.by { color: var(--accent); font-weight: 400; }
 /* The artist, and a song's album, on a line under the title. */
 .request-by { display: block; font-weight: 400; }
-.request-title a:hover { text-decoration: underline; }
+@media (hover: hover) { .request-title a:hover { text-decoration: underline; } }
 .request-state { min-width: 0; }
 .request-time { text-align: right; white-space: nowrap; }
 .request-actions { display: flex; justify-content: flex-end; gap: .3rem; }
@@ -808,7 +812,7 @@ code { font-size: .85em; background: var(--bg); padding: .05rem .3rem; border-ra
     mask-image: linear-gradient(90deg, #000 calc(100% - 1.5em), transparent);
 }
 [data-ticking]::after { content: attr(data-ticker); content: attr(data-ticker) / ""; padding-left: 2.5em; }
-[data-ticking]:hover { animation-play-state: paused; }
+@media (hover: hover) { [data-ticking]:hover { animation-play-state: paused; } }
 /* The copy is plain text in the line's own style, so what's in the line takes that style too while it moves, or the
    loop would show where it starts again. */
 [data-ticking] :is(a, span, strong) { color: inherit; font-weight: inherit; }
@@ -859,7 +863,7 @@ h2.section-title { margin: 1.5rem 0 0; }
     font: inherit; color: var(--text); text-align: left; cursor: pointer; padding: .75rem 1rem;
     display: flex; flex-direction: column; align-items: flex-start; gap: .35rem;
 }
-.template:hover:not(:disabled) { border-color: var(--accent); }
+@media (hover: hover) { .template:hover:not(:disabled) { border-color: var(--accent); } }
 .template:disabled { cursor: default; opacity: .7; }
 .dialog.wide { width: min(44rem, 100%); }
 .dialog .templates { margin: 0; }
@@ -893,7 +897,8 @@ h2.section-title { margin: 1.5rem 0 0; }
     position: absolute; top: .2rem; right: .2rem; width: 1.1rem; height: 1.1rem; padding: .1rem; border-radius: 999px;
     background: rgb(0 0 0 / .6); stroke: white; stroke-width: 2.5; fill: none; opacity: 0; transition: opacity .15s;
 }
-.player-art:hover > svg, .player-art:focus-visible > svg { opacity: 1; }
+.player-art:focus-visible > svg { opacity: 1; }
+@media (hover: hover) { .player-art:hover > svg { opacity: 1; } }
 .player-text { min-width: 0; }
 .player-title, .player-title a { color: var(--text); font-weight: 600; }
 /* Beside the playing song's title in both players (SongMark, #266, #323): the Listen now glyph, turning into Keep, or the
@@ -911,7 +916,7 @@ button.song-mark { cursor: pointer; }
 .song-mark:has(> .spinner) { vertical-align: calc(.5cap - .45em); }
 .song-mark.listen { color: var(--owned-fill); }
 .song-mark.star.on { color: var(--accent); }
-button.song-mark:hover { color: var(--accent); }
+@media (hover: hover) { button.song-mark:hover { color: var(--accent); } }
 .song-mark .mark-keep { display: none; }
 .player .song-mark.star:not(.on) { visibility: hidden; }
 @media (hover: hover) {
@@ -927,7 +932,7 @@ button.song-mark:hover { color: var(--accent); }
 .np-title-row > .song-mark { flex: none; width: 2.25rem; height: 2.25rem; margin: 0; font-size: 1.4rem; }
 .np-title-row > .song-mark.keep .mark-listen { display: none; }
 .np-title-row > .song-mark.keep .mark-keep { display: block; }
-.np-title-row > button.song-mark:hover { background: var(--surface); }
+@media (hover: hover) { .np-title-row > button.song-mark:hover { background: var(--surface); } }
 .player-centre { display: flex; flex-direction: column; align-items: center; gap: .1rem; min-width: 0; }
 .player-centre .player-seek { width: 100%; max-width: 40rem; }
 .player-controls, .player-end { display: flex; gap: .35rem; align-items: center; }
@@ -947,10 +952,11 @@ button.icon {
     display: inline-grid; place-items: center; width: 2.25rem; height: 2.25rem; padding: 0; border-radius: 999px;
     border: none; background: none; color: var(--text);
 }
-button.icon:hover:not(:disabled), button.icon.on { background: var(--bg); }
+button.icon.on { background: var(--bg); }
+@media (hover: hover) { button.icon:hover:not(:disabled) { background: var(--bg); } }
 button.icon svg { width: 1.2rem; height: 1.2rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 button.icon.play { width: 2.75rem; height: 2.75rem; background: var(--accent); color: var(--accent-text); }
-button.icon.play:hover:not(:disabled) { background: var(--accent); filter: brightness(1.1); }
+@media (hover: hover) { button.icon.play:hover:not(:disabled) { background: var(--accent); filter: brightness(1.1); } }
 button.icon.play svg { fill: currentColor; }
 /* Loading, the spinner is all there is in the button: none of the room it leaves beside a button's text (#83). */
 button.icon.play .spinner { margin: 0; vertical-align: middle; }
@@ -993,8 +999,8 @@ button.icon.play .spinner { margin: 0; vertical-align: middle; }
 /* A song's menu and its remove button, small and grey beside it, in the theme's colour when pointed at. */
 .queue-list .song-menu > .icon-button { min-width: 1.4rem; height: 1.4rem; border: none; background: none; color: var(--muted); }
 .queue-list li > button.link.small { min-width: 1.4rem; color: var(--muted); }
-.queue-list .song-menu > .icon-button:hover:not(:disabled), .queue-list .song-menu > .icon-button.on,
-.queue-list li > button.link.small:hover { color: var(--accent); }
+.queue-list .song-menu > .icon-button.on { color: var(--accent); }
+@media (hover: hover) { .queue-list .song-menu > .icon-button:hover:not(:disabled), .queue-list li > button.link.small:hover { color: var(--accent); } }
 /* Narrower, the right takes only the room its buttons need, and the volume folds into a button. */
 @media (max-width: 1100px) {
     .player-bar { grid-template-columns: minmax(0, 1fr) minmax(13.5rem, 1.6fr) auto; }
@@ -1062,9 +1068,10 @@ button.icon.play .spinner { margin: 0; vertical-align: middle; }
 .np-from > .muted { flex: none; text-transform: uppercase; letter-spacing: .06em; font-size: .72rem; margin-right: .4rem; }
 .np-from-name { min-width: 0; color: var(--text); font-weight: 600; }
 .np-from a { color: var(--text); font-weight: 600; }
-.now-playing button.icon:hover:not(:disabled), .now-playing button.icon.on { background: color-mix(in srgb, var(--text) 12%, transparent); }
+.now-playing button.icon.on { background: color-mix(in srgb, var(--text) 12%, transparent); }
+@media (hover: hover) { .now-playing button.icon:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 12%, transparent); } }
 /* The play button keeps its colour: a phone counts a tapped button as under the pointer until something else is (#82). */
-.now-playing button.icon.play:hover:not(:disabled) { background: var(--accent); }
+@media (hover: hover) { .now-playing button.icon.play:hover:not(:disabled) { background: var(--accent); } }
 .now-playing button.icon.on { color: var(--accent); }
 .np-body {
     flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2.5rem;
@@ -1098,7 +1105,7 @@ button.icon.play .spinner { margin: 0; vertical-align: middle; }
 .np-lyrics { padding: 30vh 2rem; font-size: clamp(1.25rem, 2.2vw, 2rem); font-weight: 700; line-height: 1.35; scrollbar-width: none; }
 .np-lyrics::-webkit-scrollbar { display: none; }
 .np-lyrics .line { margin: .45em 0; opacity: .4; cursor: pointer; transition: opacity .35s, color .35s, transform .35s; transform-origin: left center; }
-.np-lyrics .line:hover { opacity: .75; }
+@media (hover: hover) { .np-lyrics .line:hover { opacity: .75; } }
 .np-lyrics .line.past { opacity: .6; }
 .np-lyrics .line.active { opacity: 1; color: var(--accent); transform: scale(1.03); }
 .np-lyrics .line.gap { opacity: .3; }
@@ -1246,9 +1253,9 @@ tr.playing td:nth-child(2) { color: var(--accent); font-weight: 600; }
 .icon-button svg .fill { fill: currentColor; stroke: none; }
 /* After .icon-button's own display, or buttons meant to go on a phone stay. */
 @media (max-width: 640px) { .icon-button.hide-narrow { display: none; } }
-.icon-button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+@media (hover: hover) { .icon-button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); } }
 .icon-button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
-.icon-button.primary:hover:not(:disabled) { color: var(--accent-text); filter: brightness(1.1); }
+@media (hover: hover) { .icon-button.primary:hover:not(:disabled) { color: var(--accent-text); filter: brightness(1.1); } }
 .icon-button.large { min-width: 2.5rem; height: 2.5rem; }
 .icon-button.large svg { width: 1.2rem; height: 1.2rem; }
 .icon-button:has(span:not(.spinner)) { padding: 0 .9rem 0 .7rem; }
@@ -1265,7 +1272,7 @@ tr.playing td:nth-child(2) { color: var(--accent); font-weight: 600; }
    is filled red in place of the accent. */
 .icon-button.failed:not(.primary) { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 55%, transparent); }
 .icon-button.primary.failed { background: var(--danger); border-color: var(--danger); color: #fff; }
-.icon-button.primary.failed:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 85%, #fff); }
+@media (hover: hover) { .icon-button.primary.failed:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 85%, #fff); } }
 /* Its gap spaces a label, so the spinner needs none of the margin it has beside a button's text: alone, it's centred (#83). */
 .icon-button .spinner { width: .9rem; height: .9rem; margin: 0; vertical-align: middle; }
 /* Buttons that open a menu are spaced like any other. */
@@ -1279,8 +1286,8 @@ td.actions > :is(.icon-button, .queue-menu, .song-menu) + .badge, td.actions > .
 .rating-star svg { width: 1.1rem; height: 1.1rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
 .rating-star svg .fill { fill: currentColor; stroke: none; }
 .rating-star.on { color: var(--accent); }
-.rating:hover .rating-star { color: var(--accent); }
-.rating-star:hover ~ .rating-star { color: var(--muted); }
+@media (hover: hover) { .rating:hover .rating-star { color: var(--accent); } }
+@media (hover: hover) { .rating-star:hover ~ .rating-star { color: var(--muted); } }
 .rating-star:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .track-list col.icons-2-col { width: 5.5rem; }
 .track-list col.icons-3-col { width: 9.5rem; }
@@ -1379,7 +1386,7 @@ button.with-glyph { display: inline-flex; align-items: center; gap: .45rem; }
 button.with-glyph .glyph { width: 1rem; height: 1rem; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 /* A link that reads as text until pointed at, such as a song's title in an album's track list. */
 a.plain { color: inherit; }
-a.plain:hover { color: var(--accent); }
+@media (hover: hover) { a.plain:hover { color: var(--accent); } }
 
 /* A track page's files, and the tags each has. */
 .track-file { padding: .75rem 1rem; margin-bottom: .75rem; }
@@ -1407,13 +1414,14 @@ a.plain:hover { color: var(--accent); }
 .format-choices select, .format-choices .dropdown { width: 100%; }
 @media (max-width: 480px) { .format-choices label { grid-template-columns: 1fr; gap: .25rem; } }
 button.danger { background: transparent; border: 1.5px solid var(--danger); color: var(--danger); font-weight: 600; }
-button.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 12%, transparent); }
+@media (hover: hover) { button.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 12%, transparent); } }
 button .spinner { width: .85rem; height: .85rem; vertical-align: -2px; margin-right: .3rem; }
 
 /* A tile, with its menu, or a button in its corner shown on hover or focus. */
 .tile-wrap { position: relative; display: grid; min-width: 0; }
 .tile-corner { position: absolute; top: .4rem; right: .4rem; opacity: 0; transition: opacity .15s; }
-.tile-wrap:hover .tile-corner, .tile-wrap:focus-within .tile-corner { opacity: 1; }
+.tile-wrap:focus-within .tile-corner { opacity: 1; }
+@media (hover: hover) { .tile-wrap:hover .tile-corner { opacity: 1; } }
 @media (hover: none) { .tile-corner { opacity: 1; } }
 /* A mix's play button (#5), round over its tile's corner. */
 /* A mix's play button: a circle centred inside its picture's top right corner, so well over a quarter of it shows, cut off by the picture's edges. Behind it, a circle the colour of the tile a little larger reads as a gap
@@ -1435,23 +1443,25 @@ button .spinner { width: .85rem; height: .85rem; vertical-align: -2px; margin-ri
 }
 /* The icon sits in the part that shows, toward the picture. */
 .mix-corner > .mix-play svg { width: 1.3rem; height: 1.3rem; transform: translate(-.35rem, .35rem); }
-.mix-corner > .mix-play:hover:not(:disabled), .mix-corner > .mix-play:focus-visible { transform: scale(1.2); filter: brightness(1.1); }
+.mix-corner > .mix-play:focus-visible { transform: scale(1.2); filter: brightness(1.1); }
+@media (hover: hover) { .mix-corner > .mix-play:hover:not(:disabled) { transform: scale(1.2); filter: brightness(1.1); } }
 /* The gap grows less than the button, so the button takes up most of it: from 6px to about 3px. */
-.mix-corner:has(> .mix-play:hover:not(:disabled), > .mix-play:focus-visible)::before { transform: scale(1.1); }
+@media (hover: hover) { .mix-corner:has(> .mix-play:hover:not(:disabled), > .mix-play:focus-visible)::before { transform: scale(1.1); } }
 @media (prefers-reduced-motion: reduce) { .mix-corner::before, .mix-corner > .mix-play { transition: none; } }
 /* The button in the tile's corner, and its menu below it, as wide as it needs; songmenu.js keeps it on screen whichever
    column the tile is in. More specific than .song-menu's own place in a row, which comes later. */
 .tile-wrap > .song-menu.tile-menu { position: static; opacity: 0; transition: opacity .15s; }
 .tile-wrap > .tile-menu > .icon-button { position: absolute; top: .4rem; right: .4rem; }
 .tile-wrap > .tile-menu > .menu { top: 2.6rem; left: auto; right: .4rem; width: max-content; }
-.tile-wrap:hover > .tile-menu, .tile-wrap:focus-within > .tile-menu, .tile-wrap > .tile-menu:has(.menu) { opacity: 1; }
+.tile-wrap:focus-within > .tile-menu, .tile-wrap > .tile-menu:has(.menu) { opacity: 1; }
+@media (hover: hover) { .tile-wrap:hover > .tile-menu { opacity: 1; } }
 @media (hover: none) { .tile-menu { display: none; } .tile-wrap:has(.tile-menu) { -webkit-touch-callout: none; } }
 /* Opened by a press, its menu shows though its button doesn't. */
 @media (hover: none) { .tile-wrap > .tile-menu:has(.menu) { display: block; } .tile-wrap > .tile-menu:has(.menu) > .icon-button { visibility: hidden; } }
 /* A mix's play button has the right-hand corner, so its menu button and menu are in the left-hand one (#447). */
 .tile-wrap:has(> .mix-corner) > .tile-menu > .icon-button { right: auto; left: .4rem; }
 .tile-wrap:has(> .mix-corner) > .tile-menu > .menu { right: auto; left: .4rem; }
-.icon-button.remove:hover:not(:disabled) { color: var(--missing); border-color: var(--missing); }
+@media (hover: hover) { .icon-button.remove:hover:not(:disabled) { color: var(--missing); border-color: var(--missing); } }
 
 /* The library's sort: what by, and which way. */
 /* Toolbar controls share one height, so a row of them lines up. */
@@ -1482,7 +1492,7 @@ svg.flip { transform: scaleY(-1); }
     box-shadow: 0 8px 24px rgb(0 0 0 / .3);
 }
 .menu button { border: none; background: none; text-align: left; padding: .45rem .7rem; border-radius: 6px; white-space: nowrap; }
-.menu button:hover { background: var(--bg); }
+@media (hover: hover) { .menu button:hover { background: var(--bg); } }
 .menu button:has(> .glyph), .menu a:has(> .glyph) { display: flex; align-items: center; gap: .6rem; }
 .menu .glyph { width: 1rem; height: 1rem; flex: none; color: var(--muted); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .menu .glyph .fill { fill: currentColor; stroke: none; }
@@ -1499,11 +1509,11 @@ svg.flip { transform: scaleY(-1); }
 .avatar { font-weight: 600; font-size: .9rem; }
 /* Settings, beside the account: a gear the size of the account button, filled in while you're there. */
 .topbar-icon { width: 2.1rem; height: 2.1rem; flex: none; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: var(--muted); }
-.topbar-icon:hover { color: var(--text); background: var(--bg); text-decoration: none; }
+@media (hover: hover) { .topbar-icon:hover { color: var(--text); background: var(--bg); text-decoration: none; } }
 .topbar-icon.active { color: var(--text); background: var(--bg); }
 .topbar-icon svg { width: 1.2rem; height: 1.2rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .menu a { color: var(--text); text-decoration: none; padding: .45rem .7rem; border-radius: 6px; white-space: nowrap; }
-.menu a:hover { background: var(--bg); }
+@media (hover: hover) { .menu a:hover { background: var(--bg); } }
 .menu-note { display: flex; flex-direction: column; padding: .45rem .7rem; max-width: 16rem; }
 .dialog-choice.dim { opacity: .55; }
 
@@ -1514,7 +1524,7 @@ svg.flip { transform: scaleY(-1); }
 .split-button > button.more svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .scan-menu { min-width: 17rem; }
 .scan-menu button, .scan-menu a { display: flex; flex-direction: column; gap: .1rem; color: var(--text); text-decoration: none; padding: .45rem .7rem; border-radius: 6px; }
-.scan-menu a:hover { background: var(--bg); }
+@media (hover: hover) { .scan-menu a:hover { background: var(--bg); } }
 .scan-menu .small { white-space: normal; }
 
 /* The library's toolbar keeps to one line; when it runs short of room the filter box becomes a button that opens it
@@ -1613,7 +1623,7 @@ svg.flip { transform: scaleY(-1); }
     padding: 0 .3rem 0 .8rem; border: 1px solid var(--border); border-radius: 999px; background: var(--surface);
     transition: border-color .15s;
 }
-.chip:hover { border-color: var(--accent); }
+@media (hover: hover) { .chip:hover { border-color: var(--accent); } }
 .chip a { display: inline-flex; align-items: center; gap: .45rem; min-width: 0; color: var(--text); text-decoration: none; }
 .chip a svg { width: .95rem; height: .95rem; flex: none; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; }
 .chip-remove {
@@ -1621,7 +1631,7 @@ svg.flip { transform: scaleY(-1); }
     border: none; border-radius: 50%; background: none; color: var(--muted); cursor: pointer;
 }
 .chip-remove svg { width: .85rem; height: .85rem; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
-.chip-remove:hover { color: var(--missing); background: var(--missing-bg); }
+@media (hover: hover) { .chip-remove:hover { color: var(--missing); background: var(--missing-bg); } }
 .toolbar.one-line .search-box { max-width: none; }
 /* The search box with its button at the end, inside it (#302). */
 .search-field { position: relative; display: flex; align-items: center; min-width: 0; flex: 1; }
@@ -1711,11 +1721,11 @@ body:has(.player-space) { --player-room: 5.75rem; }
     .settings-nav { max-height: calc(100dvh - 12rem - var(--player-room, 0rem)); }
 }
 .settings-nav a { padding: .45rem .75rem; border-radius: 6px; color: var(--muted); text-decoration: none; }
-.settings-nav a:hover { background: var(--surface); color: var(--text); }
+@media (hover: hover) { .settings-nav a:hover { background: var(--surface); color: var(--text); } }
 .settings-nav a.active { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: inset 3px 0 0 var(--accent); }
 /* Your account first, as a large button with your initial and name (#238); the rest in titled groups. */
 .settings-nav a.settings-account { display: flex; align-items: center; gap: .65rem; padding: .6rem .7rem; margin-bottom: 1.4rem; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
-.settings-nav a.settings-account:hover { border-color: var(--accent); }
+@media (hover: hover) { .settings-nav a.settings-account:hover { border-color: var(--accent); } }
 .settings-nav a.settings-account.active { border-color: var(--accent); box-shadow: none; }
 .settings-account .avatar { flex: none; width: 2.6rem; height: 2.6rem; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--accent); color: var(--accent-text); font-size: 1.15rem; }
 .settings-account-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
@@ -1780,7 +1790,7 @@ body:has(.player-space) { --player-room: 5.75rem; }
     display: flex; align-items: center; gap: .6rem; padding: .55rem .7rem; font: inherit; color: var(--text); cursor: pointer;
     background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
 }
-.swatch:hover { border-color: var(--muted); }
+@media (hover: hover) { .swatch:hover { border-color: var(--muted); } }
 .swatch.selected { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 600; }
 .swatch-dot {
     width: 1.5rem; height: 1.5rem; flex: none; border-radius: 50%; border: 1px solid var(--border);
@@ -1830,7 +1840,7 @@ body:has(.player-space) { --player-room: 5.75rem; }
     background: var(--bg); border: 1px solid var(--border); font-size: .85rem; font-weight: 600; color: var(--text);
     transition: background .15s, border-color .15s;
 }
-.setup-dot:not(:disabled):hover .setup-number { border-color: var(--accent); }
+@media (hover: hover) { .setup-dot:not(:disabled):hover .setup-number { border-color: var(--accent); } }
 .setup-dot.passed .setup-number { border-color: var(--accent); color: var(--accent); }
 .setup-dot.current { color: var(--text); }
 .setup-dot.current .setup-number { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
@@ -1892,7 +1902,7 @@ body:has(.player-space) { --player-room: 5.75rem; }
 .stepper button {
     font: inherit; border: none; background: none; color: var(--muted); width: 1.75rem; padding: 0; cursor: pointer; line-height: 1;
 }
-.stepper button:hover:not(:disabled) { color: var(--text); background: var(--bg); }
+@media (hover: hover) { .stepper button:hover:not(:disabled) { color: var(--text); background: var(--bg); } }
 .stepper button:disabled { opacity: .35; cursor: default; }
 .stepper input[type=number] {
     border: none; border-radius: 0; padding: 0; background: none; text-align: center; font-variant-numeric: tabular-nums;
@@ -1911,14 +1921,16 @@ body:has(.player-space) { --player-room: 5.75rem; }
     position: relative; display: inline-grid; place-items: center; width: 1rem; height: 1rem; flex: none; border-radius: 50%;
     border: 1px solid var(--border); color: var(--muted); font: italic 600 .65rem/1 Georgia, serif; cursor: help;
 }
-.info:hover, .info:focus-visible { color: var(--text); border-color: var(--muted); outline: none; }
+.info:focus-visible { color: var(--text); border-color: var(--muted); outline: none; }
+@media (hover: hover) { .info:hover { color: var(--text); border-color: var(--muted); outline: none; } }
 .info::after {
     content: attr(data-tip); position: absolute; left: -.6rem; bottom: calc(100% + .4rem); z-index: 5;
     width: max-content; max-width: 14rem; padding: .35rem .55rem; border-radius: 6px; background: var(--text); color: var(--surface);
     font: 400 .78rem/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; white-space: normal; text-align: left;
     opacity: 0; pointer-events: none; transition: opacity .12s;
 }
-.info:hover::after, .info:focus::after { opacity: 1; }
+.info:focus::after { opacity: 1; }
+@media (hover: hover) { .info:hover::after { opacity: 1; } }
 .release-row .segmented { flex: none; font-size: .85rem; }
 .release-row .segmented button { padding: .25rem .75rem; }
 .segmented.showing.show .thumb { background: var(--owned-bg); }
@@ -1955,7 +1967,7 @@ input[type=search]:disabled { opacity: .6; }
     display: flex; flex-direction: column; align-items: stretch; gap: .25rem; padding: .4rem; text-align: left;
     background: none; border: 2px solid transparent; border-radius: 8px; font: inherit; color: inherit; height: auto; line-height: 1.3;
 }
-.cover-choice:hover { border-color: var(--border); background: var(--bg); }
+@media (hover: hover) { .cover-choice:hover { border-color: var(--border); background: var(--bg); } }
 .cover-choice.selected { border-color: var(--accent); }
 .cover-choice-title { font-size: .85rem; display: flex; gap: .3rem; align-items: center; flex-wrap: wrap; overflow-wrap: anywhere; }
 .cover-choice .muted.small { font-size: .75rem; overflow-wrap: anywhere; }
@@ -2000,9 +2012,9 @@ input[type=search]:disabled { opacity: .6; }
 .playlist-list { list-style: none; margin: 0; padding: 0; }
 .playlist-list .playlist-list { padding-left: 1.4rem; }
 .playlist-row { display: flex; align-items: center; gap: .5rem; padding: .3rem .4rem; border-radius: var(--radius); }
-.playlist-row:hover { background: var(--bg); }
+@media (hover: hover) { .playlist-row:hover { background: var(--bg); } }
 .playlist-link { display: flex; align-items: center; gap: .75rem; flex: 1; min-width: 0; color: inherit; }
-.playlist-link:hover { text-decoration: none; }
+@media (hover: hover) { .playlist-link:hover { text-decoration: none; } }
 .playlist-text { display: flex; flex-direction: column; min-width: 0; }
 .folder-toggle { display: flex; align-items: center; gap: .5rem; padding: .25rem 0; color: inherit; background: none; border: 0; min-width: 0; }
 .folder-toggle svg { width: 1.1rem; height: 1.1rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
@@ -2011,7 +2023,8 @@ input[type=search]:disabled { opacity: .6; }
 .folder-toggle .chevron { border: 0; transition: transform .15s ease-out; }
 .folder-toggle .chevron.open { transform: rotate(90deg); }
 .playlist-folder > .playlist-row .icon-button { opacity: .6; }
-.playlist-folder > .playlist-row:hover .icon-button, .playlist-folder > .playlist-row .icon-button:focus-visible { opacity: 1; }
+.playlist-folder > .playlist-row .icon-button:focus-visible { opacity: 1; }
+@media (hover: hover) { .playlist-folder > .playlist-row:hover .icon-button { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .folder-toggle .chevron { transition: none; } }
 
 /* Adding to a playlist: a new one at the top, then the rest, most recently changed first. */
@@ -2035,7 +2048,7 @@ input[type=search]:disabled { opacity: .6; }
     display: flex; align-items: center; gap: .75rem; width: 100%; padding: .6rem .75rem; text-align: left; cursor: pointer;
     background: none; border: 0; border-radius: 0; color: inherit; font: inherit;
 }
-.picker-row:hover { background: var(--bg); }
+@media (hover: hover) { .picker-row:hover { background: var(--bg); } }
 .picker-row > .cover { width: 3rem; height: 3rem; flex: none; }
 /* In the box's place, its size, so folders' pictures line up with playlists'. */
 .picker-row > .chevron { width: 1.1rem; height: 1.1rem; margin: 0 .1rem; flex: none; border: 0; transform: none; fill: none; stroke: var(--muted); stroke-width: 2; }
@@ -2057,10 +2070,10 @@ input[type=search]:disabled { opacity: .6; }
 .page-tabs::-webkit-scrollbar { display: none; }
 .page-tabs a, .page-tabs button { flex: none; white-space: nowrap; }
 .page-tabs a { padding: .5rem .9rem; color: var(--muted); text-decoration: none; border-bottom: 2px solid transparent; font-weight: 600; }
-.page-tabs a:hover { color: var(--text); }
+@media (hover: hover) { .page-tabs a:hover { color: var(--text); } }
 .page-tabs a.active { color: var(--text); border-bottom-color: var(--accent); }
 .page-tabs button { padding: .5rem .9rem; color: var(--muted); background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; font: inherit; font-weight: 600; cursor: pointer; }
-.page-tabs button:hover { color: var(--text); background: none; }
+@media (hover: hover) { .page-tabs button:hover { color: var(--text); background: none; } }
 .page-tabs button.active { color: var(--text); border-bottom-color: var(--accent); }
 /* A tab with something to fix on it, after a save that didn't go through. */
 .page-tabs .tab-problem::after { content: ""; display: inline-block; width: .45rem; height: .45rem; margin-left: .4rem; border-radius: 50%; background: var(--missing); vertical-align: middle; }
@@ -2080,7 +2093,8 @@ input[type=search]:disabled { opacity: .6; }
 .tile-pin { left: .4rem; right: auto; }
 .tile-pin.pinned, .row-pin.pinned { opacity: 1; color: var(--accent); }
 .row-pin { opacity: .45; }
-.playlist-row:hover .row-pin, .row-pin:focus-visible { opacity: 1; }
+.row-pin:focus-visible { opacity: 1; }
+@media (hover: hover) { .playlist-row:hover .row-pin { opacity: 1; } }
 .pinned-row { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(150px, 180px); overflow-x: auto; padding-bottom: .25rem; }
 .tiles .playlist-mosaic, .tiles .cover { width: 100%; }
 
@@ -2185,11 +2199,11 @@ input[type=search]:disabled { opacity: .6; }
 .row-actions { display: flex; gap: .3rem; align-items: center; justify-content: flex-end; }
 .menu button:disabled { opacity: .45; cursor: default; background: none; }
 /* What can't be undone without asking: red as it's pointed at. */
-.menu button.menu-danger:hover:not(:disabled) { color: var(--missing); background: var(--missing-bg); }
-.menu button.menu-danger:hover:not(:disabled) .glyph { color: inherit; }
+@media (hover: hover) { .menu button.menu-danger:hover:not(:disabled) { color: var(--missing); background: var(--missing-bg); } }
+@media (hover: hover) { .menu button.menu-danger:hover:not(:disabled) .glyph { color: inherit; } }
 /* A song's failed Listen now (#450), red as its button is. */
 .menu button.menu-failed, .menu button.menu-failed .glyph { color: var(--danger); }
-.menu button.menu-failed:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 14%, transparent); }
+@media (hover: hover) { .menu button.menu-failed:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 14%, transparent); } }
 .menu button.menu-red, .menu button.menu-red .glyph { color: var(--missing); }
 
 /* Shuffle and repeat: quieter than the transport until they're on, then in the accent, with a dot beneath. */
@@ -2206,7 +2220,7 @@ button.icon.mode.on::after {
 [data-reorder] [draggable=true] { cursor: grab; }
 .drag-handle { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 1rem; height: 1.6rem; color: var(--muted); opacity: .55; touch-action: none; }
 .drag-handle svg { width: .6rem; height: 1rem; fill: currentColor; }
-.drag-handle:hover, [data-reorder] li:hover > .drag-handle, [data-reorder] tr:hover .drag-handle { opacity: 1; }
+@media (hover: hover) { .drag-handle:hover, [data-reorder] li:hover > .drag-handle, [data-reorder] tr:hover .drag-handle { opacity: 1; } }
 .drag-handle:active { cursor: grabbing; }
 .drag-handle.off { opacity: .2; cursor: default; }
 /* The handle at the start of a row's number cell, the number at its end. */
@@ -2292,7 +2306,7 @@ table.slots thead th { height: 32px; box-sizing: border-box; }
 .tool-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: .75rem; margin: 1rem 0; }
 button.card.tool-card { font: inherit; text-align: left; width: 100%; cursor: pointer; }
 :is(a, button).card.tool-card { display: flex; gap: .85rem; align-items: flex-start; padding: 1rem; color: var(--text); text-decoration: none; transition: border-color .15s; }
-:is(a, button).card.tool-card:hover { border-color: var(--accent); text-decoration: none; }
+@media (hover: hover) { :is(a, button).card.tool-card:hover { border-color: var(--accent); text-decoration: none; } }
 .tool-card > .glyph { flex: none; width: 1.6rem; height: 1.6rem; color: var(--accent); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .tool-card > span { display: flex; flex-direction: column; gap: .3rem; }
 .tool-card > .glyph .fill { fill: currentColor; stroke: none; }
@@ -2310,7 +2324,7 @@ button.card.tool-card { font: inherit; text-align: left; width: 100%; cursor: po
 .import-columns td { max-width: 16rem; }
 .chips { display: flex; flex-wrap: wrap; gap: .4rem; }
 .chip { font: inherit; font-size: .85rem; padding: .25rem .7rem; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--muted); cursor: pointer; }
-.chip:hover { color: var(--text); }
+@media (hover: hover) { .chip:hover { color: var(--text); } }
 .chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-text, #fff); }
 .notice .progress { height: 4px; border-radius: 2px; margin-top: .5rem; background: color-mix(in srgb, var(--text) 12%, transparent); overflow: hidden; }
 .notice .progress > span { display: block; height: 100%; background: var(--accent); transition: width .4s; }
@@ -2333,7 +2347,7 @@ table.slots > tbody > tr.dim > td.actions > * { opacity: 1; }
 
 /* Export: which playlists, as what; the library's columns. */
 a.button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
-a.button.primary:hover { filter: brightness(1.1); }
+@media (hover: hover) { a.button.primary:hover { filter: brightness(1.1); } }
 .export-playlists { display: flex; flex-direction: column; gap: .15rem; padding: .5rem 1rem; max-height: 22rem; overflow-y: auto; max-width: 40rem; }
 .export-playlists label.check { display: flex; align-items: center; gap: .5rem; padding: .2rem 0; min-width: 0; }
 .export-playlists label.check .ellipsis { flex: 1; min-width: 0; }
@@ -2348,9 +2362,10 @@ a.button.primary:hover { filter: brightness(1.1); }
 /* A song whose request ended without a copy: a note by its title, and a button to Review outlined in the "to review" yellow. */
 .fetch-note { margin-left: .4rem; font-size: .75rem; color: var(--partial); white-space: nowrap; }
 .icon-button.review-flag { border-color: var(--partial); color: var(--partial); text-decoration: none; }
-.icon-button.review-flag:hover { background: var(--partial-bg); text-decoration: none; }
+@media (hover: hover) { .icon-button.review-flag:hover { background: var(--partial-bg); text-decoration: none; } }
 /* Something that takes time, in place of play or Listen now (#278): a spinner the size of the button, opening it in Activity. */
-.icon-button.request-spinner, .icon-button.request-spinner:hover { text-decoration: none; }
+.icon-button.request-spinner { text-decoration: none; }
+@media (hover: hover) { .icon-button.request-spinner:hover { text-decoration: none; } }
 .icon-button.request-spinner:not(.primary) .spinner { color: var(--accent); }
 .icon-button.request-spinner.large .spinner { width: 1.1rem; height: 1.1rem; }
 
@@ -2381,7 +2396,7 @@ body:has(.player) .toasts { bottom: 6.5rem; }
 .toast.failed .toast-glyph { background: color-mix(in srgb, var(--missing) 14%, transparent); }
 .toast-art { width: 2.5rem; flex: none; }
 .toast-body { display: flex; flex-direction: column; min-width: 0; flex: 1; color: var(--text); text-decoration: none; }
-a.toast-body:hover .toast-title { text-decoration: underline; }
+@media (hover: hover) { a.toast-body:hover .toast-title { text-decoration: underline; } }
 .toast-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .toast-text { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 /* Dismissed as a song is taken out of the queue. */
@@ -2412,7 +2427,7 @@ a.toast-body:hover .toast-title { text-decoration: underline; }
 /* Tiles and songs on their way (TileSlots, SongSlots): shaped as they'll be, shimmering. */
 .shimmer-line.small { height: .7rem; }
 .tile-slot { gap: .55rem; pointer-events: none; }
-.tile-slot:hover { border-color: var(--border); }
+@media (hover: hover) { .tile-slot:hover { border-color: var(--border); } }
 .slot-row { display: flex; gap: 1rem; overflow: hidden; padding: .1rem 0; }
 .slot-row > .tile-slot { flex: 0 0 150px; }
 .tile-slot .cover, .song-slot .cover { border-color: transparent; }
@@ -2464,7 +2479,7 @@ a.toast-body:hover .toast-title { text-decoration: underline; }
 .picker-row > .move-chevron.chosen { stroke: var(--accent); }
 .move-editions { display: flex; flex-direction: column; padding: 0 .75rem .5rem 2.4rem; }
 .move-edition { display: flex; align-items: center; gap: .6rem; padding: .35rem .5rem; border-radius: 6px; cursor: pointer; }
-.move-edition:hover { background: var(--bg); }
+@media (hover: hover) { .move-edition:hover { background: var(--bg); } }
 .move-edition.now { cursor: default; color: var(--muted); }
 .move-release .move-cover { margin: 0 0 .25rem; }
 @media (prefers-reduced-motion: reduce) { .move-chevron { transition: none; } }
