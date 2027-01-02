@@ -1,0 +1,56 @@
+@using Microsoft.JSInterop
+@implements IDisposable
+@inject IJSRuntime Js
+@inject NavigationManager Nav
+@inject AuthState Auth
+
+@*
+    The menu for a field, or for text selected on the page, right-clicked (#448): Melodex's own, not the browser's, to cut,
+    copy, paste and select all, and to search for what's selected. songmenu.js says what it's for, then opens it where it
+    was right-clicked, and does what's chosen. Shift with a right-click still gives the browser's.
+*@
+<RowMenu What="text" Hidden="true" Class="text-menu">
+    @if (_field)
+    {
+        <MenuItem Icon="cut" Disabled="@(!_editable || _secret || _words.Length == 0)" OnClick="@(() => ActAsync("cut"))">Cut</MenuItem>
+    }
+    <MenuItem Icon="copy" Disabled="@(_secret || _words.Length == 0)" OnClick="@(() => ActAsync("copy"))">Copy</MenuItem>
+    @if (_field)
+    {
+        <MenuItem Icon="paste" Disabled="@(!_editable || !_canPaste)" Title="@(_canPaste ? null : "This browser doesn't let a page paste here: use Ctrl+V")"
+                  OnClick="@(() => ActAsync("paste"))">Paste</MenuItem>
+    }
+    <MenuItem Icon="select-all" OnClick="@(() => ActAsync("all"))">Select all</MenuItem>
+    @if (!_secret && _words.Trim() is { Length: > 0 and <= 200 } words && Auth.Status is { SignedIn: true } or { LetIn: true })
+    {
+        <hr />
+        <MenuItem Icon="search" OnClick="@(() => Nav.NavigateTo($"search?q={Uri.EscapeDataString(words)}"))">Search for “@(words.Length > 30 ? words[..29] + "…" : words)”</MenuItem>
+    }
+</RowMenu>
+
+@code {
+    private DotNetObjectReference<TextMenu>? _self;
+    private string _words = "";
+    private bool _editable, _secret, _field, _canPaste;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+        _self = DotNetObjectReference.Create(this);
+        await Js.InvokeVoidAsync("melodexTextMenu.register", _self);
+    }
+
+    /// <summary>Readies it for a field, or for text selected on the page: what's selected, and what can be done to it.</summary>
+    [JSInvokable]
+    public Task<bool> Ready(string words, bool editable, bool secret, bool field, bool canPaste)
+    {
+        (_words, _editable, _secret, _field, _canPaste) = (words ?? "", editable, secret, field, canPaste);
+        StateHasChanged();
+        return Task.FromResult(true);
+    }
+
+    private Task ActAsync(string what) => Js.InvokeVoidAsync("melodexTextMenu.act", what).AsTask();
+
+    public void Dispose() => _self?.Dispose();
+}

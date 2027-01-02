@@ -52,9 +52,14 @@ queue, and plugins, users, API keys and webhooks in Settings. Each has what its 
 pages it's linked to: a fetch's song, album and artist, say, its lines in the log, or copying a file's path. A task that
 failed or was cancelled can be run again from its menu.
 
-Right-clicking anywhere else opens a general menu: Scan, Search, Settings, Help and About. Links, boxes you type in
-and selected text keep the browser's own menu, so copying and pasting work as ever, and holding **Shift** as you
-right-click opens the browser's menu anywhere.
+Links have one too: a song's, album's or artist's name offers to play it, queue it, start a radio or go there, and any
+other link to open it, open it in a new tab or copy it. The player, at the bottom or full-screen, opens the playing
+song's menu, and the queue and lyrics pop-ups their own. Boxes you type in, and text you've selected, open a menu to
+cut, copy, paste, select all, or search Melodex for it.
+
+Right-clicking anywhere else opens a general menu: Scan, Search, Settings, Help and About. Inside an open menu or a
+dialog, right-clicking does nothing. Whenever you need the browser's own menu, hold **Shift** as you right-click: it
+opens anywhere.
 
 Next: [Plugins](plugins.md).
 

@@ -1,0 +1,111 @@
+@using System.Text.RegularExpressions
+@using Microsoft.JSInterop
+@implements IDisposable
+@inject IJSRuntime Js
+@inject NavigationManager Nav
+@inject Player Player
+@inject AuthState Auth
+
+@*
+    The menu for a link right-clicked anywhere (#448), rather than the browser's: a song's, album's or artist's name opens
+    what fits that song, album or artist, and any other link, such as the navigation bar's, opens it, opens it in a new
+    tab, or copies it; another site's, opens it in a new tab or copies it. songmenu.js says which link, then opens it
+    where it was right-clicked. Shift with a right-click still gives the browser's.
+*@
+@if (Auth.Status is { SignedIn: true } or { LetIn: true })
+{
+    <RowMenu What="link" Hidden="true" Class="link-menu">
+        @if (_kind is { } kind && _id is { } id)
+        {
+            @if (Auth.May(UserPermissions.Listen))
+            {
+                @switch (kind)
+                {
+                    case "tracks":
+                        <MenuItem Icon="play" Title="Play it now, fetching it to listen to if it isn't in your library" OnClick="() => Player.ListenAsync(id)">Play</MenuItem>
+                        <MenuItem Icon="play-next" OnClick="() => Player.QueueListenAsync(id, true)">Play next</MenuItem>
+                        <MenuItem Icon="play-last" OnClick="() => Player.QueueListenAsync(id, false)">Play last</MenuItem>
+                        <MenuItem Icon="radio" OnClick="() => Player.StartRadioAsync(id)">Start radio</MenuItem>
+                        break;
+                    case "albums":
+                        <MenuItem Icon="play" OnClick="() => Player.PlayAlbumAsync(id)">Play</MenuItem>
+                        <MenuItem Icon="play-next" OnClick="() => Player.QueueAlbumAsync(id, true)">Play next</MenuItem>
+                        <MenuItem Icon="play-last" OnClick="() => Player.QueueAlbumAsync(id, false)">Play last</MenuItem>
+                        <MenuItem Icon="radio" OnClick="() => Player.StartRadioAsync(id)">Start radio</MenuItem>
+                        break;
+                    case "artists":
+                        <MenuItem Icon="radio" OnClick="() => Player.StartRadioAsync(id)">Start radio</MenuItem>
+                        break;
+                }
+                <hr />
+            }
+            @if (!Here)
+            {
+                <MenuLink Icon="@(kind switch { "tracks" => "song", "albums" => "album", _ => "artist" })" Href="@_href">@(kind switch { "tracks" => "Go to song", "albums" => "Go to album", _ => "Go to artist" })</MenuLink>
+            }
+        }
+        else if (_href is not null && !Here && !_external)
+        {
+            <MenuLink Icon="open" Href="@_href">Open</MenuLink>
+        }
+        @if (_href is not null)
+        {
+            <MenuItem Icon="open" OnClick="OpenInTabAsync">Open in a new tab</MenuItem>
+            <MenuCopy Text="@Absolute">Copy link</MenuCopy>
+        }
+    </RowMenu>
+}
+
+@code {
+    private static readonly Regex Entity = new(@"^(tracks|albums|artists)/([0-9a-fA-F-]{36})(?:[/?#]|$)", RegexOptions.Compiled);
+
+    private DotNetObjectReference<LinkMenu>? _self;
+    private string? _href, _kind;
+    // A link to another site's page: it can only be opened in a new tab or copied.
+    private bool _external;
+    private Guid? _id;
+
+    // The page it's on already: no point going there.
+    private bool Here => _href is not null && !_external && Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0] == _href.Split('?', '#')[0];
+
+    private string? Absolute => _href is null ? null : _external ? _href : Nav.ToAbsoluteUri(_href).ToString();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+        _self = DotNetObjectReference.Create(this);
+        await Js.InvokeVoidAsync("melodexLinkMenu.register", _self);
+    }
+
+    /// <summary>
+    /// Readies it for a link, by its address as the browser has it. False for one it has nothing for, such as a mail
+    /// program's, for which the page's own menu opens instead.
+    /// </summary>
+    [JSInvokable]
+    public Task<bool> Ready(string link)
+    {
+        (_href, _kind, _id, _external) = (null, null, null, false);
+        if (!Uri.TryCreate(link, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
+            return Task.FromResult(false);
+        if (!uri.ToString().StartsWith(Nav.BaseUri, StringComparison.OrdinalIgnoreCase))
+        {
+            (_href, _external) = (uri.ToString(), true);
+            StateHasChanged();
+            return Task.FromResult(true);
+        }
+        _href = Nav.ToBaseRelativePath(uri.ToString());
+        if (Entity.Match(_href) is { Success: true } match && Guid.TryParse(match.Groups[2].Value, out var id))
+            (_kind, _id) = (match.Groups[1].Value, id);
+        StateHasChanged();
+        return Task.FromResult(true);
+    }
+
+    private async Task OpenInTabAsync()
+    {
+        if (Absolute is { } url)
+            await Js.InvokeVoidAsync("open", url, "_blank", "noopener");
+    }
+
+    public void Dispose() => _self?.Dispose();
+}

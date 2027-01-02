@@ -4,12 +4,25 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+### Added
+
+- Right-clicking anywhere opens Melodex's own menu, not the browser's (#448). A song's, album's or artist's name offers
+  to play it, queue it, start a radio or go there, and a row's own name its row's menu; any other link, such as the
+  navigation bar's, offers to open it, open it in a new tab or copy it. The player, bar or full-screen, opens the playing
+  song's menu, and the queue and lyrics pop-ups their own. A field, or selected text, opens a text menu to cut, copy,
+  paste, select all or search for it. In an open menu or a dialog, right-clicking does nothing. Shift with a right-click
+  still gives the browser's own menu, anywhere.
+
 ### Changed
 
 - A song's **Cover…** is in its page's header menu, as an album's is, not its File section (#459): the cover is the
   song's, not one file's.
 - **Partly covered** looks different from **Partly owned** (#465): it's covered's blue with a soft yellow outline, from
   partly owned, the two it falls between.
+- Menus open with a little movement (#446): on a phone they grow from your finger or their button and shrink away as
+  they close, and with a mouse they fade. A menu opened by pressing and holding no longer chooses whatever ends up under
+  your finger, nor selects its words: slide to what you want and let go, or let go without moving and tap. Those who'd
+  rather nothing moved see menus appear and go at once.
 
 ### Fixed
 
