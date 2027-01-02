@@ -1,6 +1,7 @@
 @*
     Shows an album or track status as a coloured label. A missing album some of whose songs you have on other albums
-    says it's partly covered, in partly owned's colour; a song you have on another album is covered, as an album is.
+    says it's partly covered, in covered's colours with partly owned's outline, the two it falls between (#465); a song you
+    have on another album is covered, as an album is.
 *@
 <span class="badge @CssClass" title="@Hint">@Label</span>
 
@@ -13,7 +14,7 @@
 
     private bool Partly => PartlyCovered && Album == AlbumStatus.Missing;
 
-    private string CssClass => Partly ? "partial" : Album?.ToString().ToLowerInvariant() ?? Track switch
+    private string CssClass => Partly ? "partly-covered" : Album?.ToString().ToLowerInvariant() ?? Track switch
     {
         TrackStatus.OwnedElsewhere => "ownedElsewhere",
         { } t => t.ToString().ToLowerInvariant(),
