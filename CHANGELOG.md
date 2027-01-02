@@ -4,6 +4,8 @@ What changed in each release of Melodex. Versions follow [semantic versioning](h
 
 ## [Unreleased]
 
+## [2.1.3] - 2027-01-02
+
 ### Added
 
 - On a phone, swipe up on the mini-player to open the full-screen player, and swipe the full-screen player down to close
